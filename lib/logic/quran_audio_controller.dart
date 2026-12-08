@@ -14,30 +14,14 @@ import 'audio_repository.dart';
 import 'audio_playback_backend.dart';
 import '../models/everyayah_pcm_proof.dart';
 
+import 'offline_audio_downloads.dart';
+
+export 'offline_audio_downloads.dart' show AudioDownloadState;
+
 part 'quran_audio_pcm_proof.dart';
+part 'audio_listening_progress.dart';
 
 enum QuranAudioErrorKind { none, connectionRequired, playback }
-
-class AudioDownloadState {
-  const AudioDownloadState({
-    required this.active,
-    required this.completed,
-    required this.total,
-    required this.message,
-    this.fraction,
-  });
-  const AudioDownloadState.idle()
-    : active = false,
-      completed = 0,
-      total = 0,
-      message = '',
-      fraction = null;
-  final bool active;
-  final int completed, total;
-  final String message;
-  final double? fraction;
-  double? get progress => fraction ?? (total == 0 ? null : completed / total);
-}
 
 class _QueueEntry {
   _QueueEntry(this.occurrence) : primarySource = occurrence.item.source;
@@ -48,6 +32,8 @@ class _QueueEntry {
   AudioFailure? failure;
   String? path;
   bool urgentPreparation = false;
+  bool retriedRenderedPosition = false;
+  bool invertRightChannel = false;
   int attempts = 0, decoderRestarts = 0, alternative = 0;
   QuranPlaybackCursor get cursor => occurrence.cursor;
   QuranAudioItem get item => occurrence.item;
@@ -64,6 +50,7 @@ class QuranAudioController extends ChangeNotifier {
     bool trackJourney = true,
     ListeningTracker? listeningTracker,
     this.retryDelay = const Duration(seconds: 1),
+    this.stallTimeout = const Duration(seconds: 30),
     this.loadTimeout = const Duration(seconds: 20),
     this.resolveIntroduction = BismillahSources.resolve,
     Future<List<AudioSource>> Function(AudioPlaybackPlan)? prepareSources,
@@ -83,17 +70,7 @@ class QuranAudioController extends ChangeNotifier {
                : player == null && ContinuousPcmBackend.supported
                ? (() => ContinuousPcmBackend())
                : null) {
-    _tracker = listeningTracker;
-    if (trackJourney) {
-      _tracker = ListeningTracker(
-        onListen: (verse) {
-          unawaited(JourneyStore.recordListen(verse));
-          unawaited(ReadingProgressStore.recordReadingActivity());
-        },
-        onSeconds: (seconds) =>
-            unawaited(JourneyStore.recordTime(listening: seconds)),
-      );
-    }
+    _tracker = trackJourney ? _journeyListeningTracker() : listeningTracker;
     _legacyBackend = JustAudioBackend(_player);
     _bindBackend(_legacyBackend);
   }
@@ -139,6 +116,7 @@ class QuranAudioController extends ChangeNotifier {
     BismillahResolver resolveIntroduction = BismillahSources.resolve,
     ListeningTracker? listeningTracker,
     Duration retryDelay = Duration.zero,
+    Duration stallTimeout = const Duration(seconds: 30),
     Duration loadTimeout = const Duration(seconds: 20),
   }) => QuranAudioController._(
     player: player,
@@ -151,6 +129,7 @@ class QuranAudioController extends ChangeNotifier {
     resolveIntroduction: resolveIntroduction,
     retryDelay: retryDelay,
     loadTimeout: loadTimeout,
+    stallTimeout: stallTimeout,
   );
 
   static const nativeQueueLimit = 6;
@@ -179,14 +158,14 @@ class QuranAudioController extends ChangeNotifier {
       usingContinuousPcm ? 'continuous-pcm' : 'just_audio';
   final AudioRecordingRepository _repository;
   final BismillahResolver resolveIntroduction;
-  final Duration retryDelay, loadTimeout;
+  final Duration retryDelay, loadTimeout, stallTimeout;
   final Future<List<AudioSource>> Function(AudioPlaybackPlan)? _legacyPreparer;
   final _subscriptions = <StreamSubscription<dynamic>>[];
   final _queue = <_QueueEntry>[];
   final _pending = <_QueueEntry>[];
   final _omittedIntroductions = <String>{};
   final _deferredFailures = <String, AudioFailure>{};
-  ListeningTracker? _tracker;
+  late final ListeningTracker? _tracker;
   AudioPlaybackPlan? _plan;
   QuranPlaybackCursor? _cursor;
   _QueueEntry? _current, _waiting, _failed;
@@ -194,7 +173,14 @@ class QuranAudioController extends ChangeNotifier {
   String? _error;
   QuranPlaybackPhase _phase = QuranPlaybackPhase.idle;
   AudioDownloadState _download = const AudioDownloadState.idle();
-  AudioDownloadState _offlineDownload = const AudioDownloadState.idle();
+  late final _offline = OfflineAudioDownloads(
+    repository: _repository,
+    retryDelay: retryDelay,
+    resolveIntroduction: resolveIntroduction,
+    resolveItem: _resolvedItem,
+    isOmittedIntroduction: _omittedIntroductions.contains,
+    onChanged: _publish,
+  );
   bool _active = false, _intent = false, _installing = false, _begun = false;
   bool _exhausted = false, _disposed = false;
   bool _starting = false;
@@ -206,8 +192,6 @@ class QuranAudioController extends ChangeNotifier {
   int? _fillRevision;
   int recoveryAttempt = 0;
   CancelToken _token = CancelToken();
-  CancelToken? _offlineToken;
-  bool _offlineNeedsRefresh = false;
   Future<void> _nativeTail = Future.value();
   Timer? _stall;
   Uri? _artwork;
@@ -217,8 +201,8 @@ class QuranAudioController extends ChangeNotifier {
   AudioPlaybackPlan? get plan => _plan;
   QuranPlaybackPhase get phase => _phase;
   AudioDownloadState get downloadState =>
-      _download.active ? _download : _offlineDownload;
-  bool get offlineDownloading => _offlineDownload.active;
+      _download.active ? _download : _offline.state;
+  bool get offlineDownloading => _offline.state.active;
   String? get error => _error;
   QuranAudioErrorKind get errorKind => failure == null
       ? QuranAudioErrorKind.none
@@ -497,28 +481,41 @@ class QuranAudioController extends ChangeNotifier {
   void _watchStall() {
     if (!_intent || (_stall?.isActive ?? false)) return;
     final generation = _session, revision = _revision;
-    _stall = Timer(const Duration(seconds: 30), () {
-      if (_valid(generation, revision) && _intent && _current != null) {
-        unawaited(_recoverCurrent(invalidate: false));
+    final entry = _current, backend = _backend;
+    final position = backend.position, buffered = backend.bufferedPosition;
+    _stall = Timer(stallTimeout, () async {
+      bool watching() =>
+          _valid(generation, revision) &&
+          _active &&
+          _intent &&
+          !_installing &&
+          !_exhausted &&
+          identical(backend, _backend);
+      if (!watching()) return;
+      Object? clockError;
+      if (backend is ContinuousPcmBackend) {
+        try {
+          await backend.refreshClock().timeout(loadTimeout);
+        } catch (error) {
+          clockError = error;
+        }
+      }
+      if (!watching()) return;
+      if (backend.processingState == ProcessingState.ready && backend.playing) {
+        return;
+      }
+      if (_current != entry ||
+          backend.position > position ||
+          backend.bufferedPosition > buffered) {
+        _watchStall();
+        return;
+      }
+      if (clockError != null) {
+        await _fallbackContinuous(clockError);
+      } else {
+        await _recoverCurrent(invalidate: false);
       }
     });
-  }
-
-  void _trackListening() {
-    if (_pcmActive) {
-      _trackPcmListening();
-      return;
-    }
-    final entry = _current;
-    if (!_begun || entry == null) return;
-    _tracker?.sample(
-      occurrence: entry.occurrence.occurrenceId,
-      verse: '${entry.item.surah}:${entry.item.ayah}',
-      countVerse: !entry.item.isIntroduction,
-      position: _backend.position,
-      duration: _backend.duration,
-      playing: audible && _backend.playing,
-    );
   }
 
   Future<void> playPlan(AudioPlaybackPlan plan) async {
@@ -633,8 +630,9 @@ class QuranAudioController extends ChangeNotifier {
         return source.uri.toString();
       }
       final generation = _session, revision = _revision;
-      return _repository.recording(
-        _plan!.reciter,
+      final reciter = _plan!.reciter;
+      final path = await _repository.recording(
+        reciter,
         entry.item,
         _token,
         urgent: urgent,
@@ -652,14 +650,31 @@ class QuranAudioController extends ChangeNotifier {
               }
             : null,
       );
+      if (generation == _session &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android &&
+          reciter.id == 'abdullah_juhany') {
+        entry.invertRightChannel = await _repository.needsStereoCorrection(
+          path,
+        );
+      }
+      return path;
     }();
   }
 
-  AudioSource _source(_QueueEntry entry, String path) =>
-      entry.source ??= AudioSource.uri(
-        _legacyPreparer == null ? Uri.file(path) : Uri.parse(path),
-        tag: entry.occurrence,
-      );
+  AudioSource _source(_QueueEntry entry, String path) {
+    final uri = _legacyPreparer == null ? Uri.file(path) : Uri.parse(path);
+    return entry.source ??= entry.invertRightChannel
+        ? ProgressiveAudioSource(
+            uri,
+            tag: entry.occurrence,
+            options: const ProgressiveAudioSourceOptions(
+              invertRightChannel: true,
+            ),
+          )
+        : AudioSource.uri(uri, tag: entry.occurrence);
+  }
+
   AudioFailure _problem(Object error) => error is AudioFailure
       ? error
       : const AudioFailure(
@@ -691,10 +706,7 @@ class QuranAudioController extends ChangeNotifier {
   }
 
   Future<void> _repair(_QueueEntry entry) async {
-    if (_offlineToken != null && !_offlineToken!.isCancelled) {
-      cancelDownload();
-      _offlineNeedsRefresh = true;
-    }
+    _offline.interruptForRepair();
     await _repository.invalidate(_plan!.reciter, entry.item);
     _deferredFailures.remove(entry.item.recordingId);
     entry.preparation = null;
@@ -808,10 +820,7 @@ class QuranAudioController extends ChangeNotifier {
             ? QuranPlaybackPhase.preparing
             : QuranPlaybackPhase.paused;
         if (_intent) _startNative(generation, revision);
-        if (_offlineNeedsRefresh) {
-          _offlineNeedsRefresh = false;
-          unawaited(downloadSelection(_plan!));
-        }
+        _offline.resumeAfterRepair(_plan!);
         _publish();
         return;
       } catch (error) {
@@ -831,10 +840,7 @@ class QuranAudioController extends ChangeNotifier {
   }
 
   _QueueEntry _omitIntroduction(_QueueEntry entry) {
-    if (_offlineToken != null && !_offlineToken!.isCancelled) {
-      cancelDownload();
-      _offlineNeedsRefresh = true;
-    }
+    _offline.interruptForRepair();
     final source = entry.primarySource;
     if (source != null) _omittedIntroductions.add(source.id);
     introductionNotice =
@@ -1221,12 +1227,14 @@ class QuranAudioController extends ChangeNotifier {
 
   Future<void> _fallbackContinuous(Object reason) async {
     if (!usingContinuousPcm || !_active || _continuousHandoff) return;
-    _continuousHandoff = true;
     final failedBackend = _backend;
-    _retiringBackend = failedBackend;
+    final pcm = failedBackend is ContinuousPcmBackend ? failedBackend : null;
     // Only the rendered cursor is authoritative. A failure in a future decode
     // must never skip from the audible ayah to the failed future recording.
-    final entry = _current ?? _waiting;
+    final entry = _installing ? _waiting : _current ?? _waiting;
+    final position = _installing || entry == null || entry != _current
+        ? null
+        : pcm?.recoveryPosition(entry.occurrence.occurrenceId, entry.source);
     final generation = _session, revision = ++_revision;
     _token.cancel('Continuous backend handoff');
     _token = CancelToken();
@@ -1235,14 +1243,28 @@ class QuranAudioController extends ChangeNotifier {
     _starting = false;
     _playRequest++;
     _stall?.cancel();
-    continuousFallbackReason = reason.toString();
-    debugPrint('Quran audio fallback: $continuousFallbackReason');
-    if (failedBackend is ContinuousPcmBackend) {
+    final retryNative = position != null && !entry!.retriedRenderedPosition;
+    if (!kReleaseMode) {
       debugPrint(
-        'Quran audio handoff at ${entry?.item.key}: '
-        '${failedBackend.diagnostics}',
+        'Quran PCM recovery reciter=${_plan!.reciter.id} recording=${entry?.item.recordingId} '
+        'occurrence=${entry?.occurrence.occurrenceId} repeat=${entry?.cursor.repetition} '
+        'generation=$generation revision=$revision position=$position nativeRetry=$retryNative '
+        'reason=$reason ${pcm?.diagnostics}',
       );
     }
+    if (retryNative) {
+      entry.retriedRenderedPosition = true;
+      _pending.clear();
+      // _install reuses this occurrence's prepared source and the same decoder.
+      // prepare cancels its old output before installing the new generation.
+      await _install(entry, generation, revision, position: position);
+      if (_valid(generation, revision)) _kickFill();
+      return;
+    }
+    _continuousHandoff = true;
+    _retiringBackend = failedBackend;
+    continuousFallbackReason =
+        '$reason (legacy seek equivalence unverified; restart current occurrence)';
     try {
       // Release output before the legacy player can activate the shared session.
       await failedBackend.dispose();
@@ -1420,107 +1442,12 @@ class QuranAudioController extends ChangeNotifier {
     _publish();
   }
 
-  Future<void> downloadSelection(AudioPlaybackPlan selection) async {
-    if (_pcmActive && selection.matches(_plan)) return;
-    _offlineToken?.cancel('New offline selection');
-    final token = _offlineToken = CancelToken();
-    final items = <String, QuranAudioItem>{};
-    var unavailable = 0;
-    for (final verse in selection.uniqueVerses()) {
-      if (verse.ayah == 1) {
-        final resolution = resolveIntroduction(selection.reciter, verse.surah);
-        if (resolution.kind == BismillahPolicyKind.unverified) unavailable++;
-        if (resolution.kind == BismillahPolicyKind.separateVerifiedRecording &&
-            resolution.source != null) {
-          items[resolution.source!.id] = QuranAudioItem(
-            surah: verse.surah,
-            source: resolution.source,
-          );
-        }
-      }
-      final item = _resolvedItem(
-        selection.reciter,
-        QuranAudioItem(surah: verse.surah, ayah: verse.ayah),
-      );
-      // A canonical 001001 can also be the numbered Fatihah 1:1 recording.
-      items.putIfAbsent(item.recordingId, () => item);
-    }
-    var done = 0;
-    var failed = 0;
-    try {
-      for (final item in items.values) {
-        if (token.isCancelled) throw token.cancelError!;
-        if (item.isIntroduction &&
-            _omittedIntroductions.contains(item.recordingId)) {
-          failed++;
-          continue;
-        }
-        _offlineDownload = AudioDownloadState(
-          active: true,
-          completed: done,
-          total: items.length,
-          message: 'Saving audio offline · $done/${items.length}',
-        );
-        _publish();
-        var saved = false;
-        for (var attempt = 0; attempt < 4; attempt++) {
-          try {
-            await _repository.recording(
-              selection.reciter,
-              item,
-              token,
-              urgent: false,
-            );
-            saved = true;
-            break;
-          } catch (error) {
-            if (token.isCancelled) throw token.cancelError!;
-            final problem = _problem(error);
-            if (!problem.recoverable || attempt == 3) break;
-            await Future.any([
-              Future<void>.delayed(retryDelay * (1 << attempt)),
-              token.whenCancel.then<void>((_) {}),
-            ]);
-            if (token.isCancelled) throw token.cancelError!;
-          }
-        }
-        if (saved) {
-          done++;
-        } else {
-          failed++;
-        }
-      }
-      if (!token.isCancelled && _offlineToken == token) {
-        _offlineDownload = AudioDownloadState(
-          active: false,
-          completed: done,
-          total: items.length,
-          message: unavailable == 0 && failed == 0
-              ? 'Selection available offline'
-              : 'Offline audio incomplete · $failed recording(s) unavailable'
-                    '${unavailable == 0 ? "" : "; Bismillah unavailable for $unavailable opening(s)"}',
-        );
-      }
-    } catch (error) {
-      if (!token.isCancelled && _offlineToken == token) {
-        _offlineDownload = AudioDownloadState(
-          active: false,
-          completed: done,
-          total: items.length,
-          message: 'Offline saving stopped: $error',
-        );
-      }
-    }
-    _publish();
+  Future<void> downloadSelection(AudioPlaybackPlan selection) {
+    if (_pcmActive && selection.matches(_plan)) return Future.value();
+    return _offline.save(selection);
   }
 
-  void cancelDownload() {
-    _offlineToken?.cancel();
-    _offlineToken = null;
-    _offlineNeedsRefresh = false;
-    _offlineDownload = const AudioDownloadState.idle();
-    _publish();
-  }
+  void cancelDownload() => _offline.cancel();
 
   Future<void> prepareArtwork() async {
     try {
@@ -1537,7 +1464,7 @@ class QuranAudioController extends ChangeNotifier {
     _disposed = true;
     _active = false;
     _token.cancel();
-    _offlineToken?.cancel();
+    _offline.dispose();
     _stall?.cancel();
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());

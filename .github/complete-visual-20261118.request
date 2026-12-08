@@ -7,3 +7,19 @@ Verify centred fitting unfolded landscape spreads and the exact scroll endpoints
 2026-11-19: Run the same native verification on v7 from app source c5947e5f9d8c2016b8860cd9879c753e836a9cc4. Capture all requested pages 6–7 layouts and zoom endpoints freshly; retain strict geometry and screenshot validation.
 
 2026-11-20: Repeat the complete 32-capture verification from latest v7 app source a6ae6a6ee8e0a248447a7afad535cf2d82585cb7. Capture fresh pages 6–7, all existing min/max zoom and posture cases, iPad mini portrait and landscape at 100%, and exact landscape scroll endpoints. Preserve strict source, geometry and screenshot checks.
+
+2026-11-27: Repeat the native visual verification for v9 app source aaac9a66079de274da39f3d676d565c3c0e09352. Capture fresh pages 6–7, the existing Duo and both Android foldable posture/zoom endpoints, iPad mini portrait and landscape at 100%, and exact landscape scroll endpoints. Preserve all source, geometry and original screenshot checks.
+
+2026-11-27: Verify the v9 reader, translation, audio-controller and storage refactor at app revision b5e6208. Run the existing pages 6–7 posture, zoom and geometry checks.
+
+Verify the permanent folded Duo dock and compare page geometry and original pixels against the preceding successful v9 run.
+Trace clear cover buttons and an ongoing paused recitation across a native unfold and refold.
+Compare screenshots screenshots=15212349918 screenshots-ipad=15214666030
+
+Match the unfolded reference dock state at each endpoint and verify actual folded zoom button touches before the idle capture.
+Verify UIKit and Flutter touch coordinates, selected and unselected zoom, and original page geometries.
+Trace clear cover buttons and an ongoing paused recitation across a native unfold and refold.
+Compare screenshots screenshots=15212349918 screenshots-ipad=15214666030
+Verify the actual cover controls after resolving first-launch permission on the disposable simulator.
+
+Final v9 release visual verification: rerun the existing complete screenshot checks using unchanged application source d45d33d7a166630c1e417ea9614193bcb042ebcd. Preserve all existing native geometry, interaction and baseline comparison assertions.

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:mushaf_two_page/utils/page_ayah_index.dart';
+import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/utils/navigator.dart';
 import 'package:mushaf_two_page/utils/juz_list.dart';
@@ -7,6 +9,215 @@ import 'package:mushaf_two_page/utils/surah_mapper.dart';
 import 'package:mushaf_two_page/components/nav_tile.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(PageAyahIndex.load);
+
+  final panel = find.byKey(const ValueKey('surah-juz-panel'));
+
+  Future<void> openPanel(WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => SurahJuzNavigator.show(
+              context: context,
+              mushaf: 'madani',
+              onJumpToPage: (_) {},
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+  }
+
+  testWidgets('panel slides and fades over the opening and dismissal frames', (
+    tester,
+  ) async {
+    await openPanel(tester);
+    final width = tester.getSize(find.byType(Navigator)).width;
+    final openLeft = width - tester.getSize(panel).width;
+    final fade = tester.widget<FadeTransition>(
+      find.ancestor(of: panel, matching: find.byType(FadeTransition)).first,
+    );
+    void expectFrame(double progress) {
+      expect(fade.opacity.value, closeTo(progress, .001));
+      expect(
+        tester.getTopLeft(panel).dx,
+        closeTo(openLeft + width * .18 * (1 - progress), .1),
+      );
+    }
+
+    expectFrame(0);
+    for (final t in [.25, .5, .75, 1.0]) {
+      await tester.pump(const Duration(milliseconds: 75));
+      expectFrame(Curves.easeInOut.transform(t));
+    }
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(const Offset(10, 10)); // Dismiss via the scrim.
+    await tester.pump();
+    expectFrame(1);
+    for (final t in [.75, .5, .25]) {
+      await tester.pump(const Duration(milliseconds: 95));
+      expectFrame(Curves.easeOutCubic.transform(t));
+    }
+    await tester.pump(const Duration(milliseconds: 95));
+    expectFrame(0);
+    await tester.pumpAndSettle();
+    expect(panel, findsNothing);
+  });
+
+  for (final features in [
+    const FakeAccessibilityFeatures(disableAnimations: true),
+    const FakeAccessibilityFeatures(accessibleNavigation: true),
+  ]) {
+    testWidgets('panel opens and dismisses immediately with $features', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = features;
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await openPanel(tester);
+      final route = ModalRoute.of(tester.element(panel))!;
+      expect(route.animation!.isCompleted, isTrue);
+      expect(
+        tester.getRect(panel).right,
+        tester.getSize(find.byType(Navigator)).width,
+      );
+      expect(route.reverseTransitionDuration, Duration.zero);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump();
+      expect(route.animation!.isDismissed, isTrue);
+      await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+    });
+  }
+
+  testWidgets(
+    'only the chevron expands quarters and the child supplies its surah',
+    (tester) async {
+      final jumps = <(int, int)>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppPalette.blackDark.toThemeData(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => SurahJuzNavigator.show(
+                context: context,
+                mushaf: 'indopak',
+                onJumpToPage: (_) => fail('Lost surah'),
+                onJumpToSurah: (s, p) => jumps.add((s, p)),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Juz'));
+      await tester.pumpAndSettle();
+      expect(find.text('¼ Juz'), findsNothing);
+      await tester.tap(find.byTooltip('Show quarters of Juz 2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Show quarters of Juz 1'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Show quarters of Juz 2'), findsOneWidget);
+      for (final fraction in ['¼', '½', '¾']) {
+        final row = find.widgetWithText(NavTile, '$fraction Juz');
+        expect(row, findsOneWidget);
+        expect(
+          find.descendant(of: row, matching: find.text(fraction)),
+          findsOneWidget,
+        );
+      }
+      await tester.tap(find.text('Surah'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Juz'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Hide quarters of Juz 1'), findsOneWidget);
+      await tester.tap(find.text('¼ Juz'));
+      await tester.pumpAndSettle();
+      expect(jumps, [(2, 12)]);
+    },
+  );
+
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'quarter height, opacity and chevron follow motion settings: reduced=$reduced',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: reduced),
+              child: Scaffold(
+                body: JuzList(mushaf: 'indopak', onJump: (_) {}),
+              ),
+            ),
+          ),
+        );
+        double nextRowY() => tester.getTopLeft(find.text('Juz 2')).dy;
+        double arrowCosine() => tester
+            .widget<Transform>(
+              find.descendant(
+                of: find.byTooltip('Hide quarters of Juz 1'),
+                matching: find.byType(Transform),
+              ),
+            )
+            .transform
+            .storage[0];
+        final closed = nextRowY();
+        await tester.tap(find.byTooltip('Show quarters of Juz 1'));
+        await tester.pump();
+        if (!reduced) {
+          expect(nextRowY(), closed);
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(arrowCosine(), allOf(greaterThan(-1), lessThan(1)));
+          final opacity = tester.widget<Opacity>(
+            find
+                .ancestor(
+                  of: find.text('¼ Juz'),
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          );
+          expect(opacity.opacity, allOf(greaterThan(0), lessThan(1)));
+        }
+        final intermediate = nextRowY();
+        await tester.pump(const Duration(milliseconds: 150));
+        final open = nextRowY();
+        expect(open, greaterThan(closed));
+        expect(arrowCosine(), closeTo(-1, 0.001));
+        expect(
+          intermediate,
+          reduced ? equals(open) : inExclusiveRange(closed, open),
+        );
+        await tester.tap(find.byTooltip('Hide quarters of Juz 1'));
+        await tester.pump();
+        if (!reduced) {
+          expect(nextRowY(), open);
+          await tester.pump(const Duration(milliseconds: 100));
+          final closing = nextRowY();
+          expect(closing, inExclusiveRange(closed, open));
+          // A different section can open before the first has finished closing.
+          await tester.tap(find.byTooltip('Show quarters of Juz 2'));
+          await tester.pump();
+          expect(nextRowY(), closing);
+          await tester.pump(const Duration(milliseconds: 250));
+          expect(find.byTooltip('Hide quarters of Juz 2'), findsOneWidget);
+        } else {
+          expect(find.text('¼ Juz'), findsNothing);
+        }
+        expect(nextRowY(), closed);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final mushaf in ['indopak_tajweed', 'madani']) {
     for (final portrait in [true, false]) {
       for (final scale in [1.0, 1.5]) {

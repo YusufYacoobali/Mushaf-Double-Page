@@ -7,11 +7,27 @@ from pathlib import Path
 import subprocess
 import time
 
+from PIL import Image, ImageOps
+
 from verify_fitted_capture import MODES, assert_capture_state, bounds, check_geometry, check_pair, verify
 
 
 def read(path):
     return json.loads(path.read_text())
+
+
+def assert_clear_duo_page(png, frame):
+    # The failed native zoom and swipe had valid geometry and textured pages
+    # behind a SpringBoard dialog. Sample the visible, printed page itself.
+    with Image.open(png) as image:
+        screen = ImageOps.exif_transpose(image).convert("RGB")
+        dpr = frame["pixelRatio"]
+        for page in frame["pages"].values():
+            l, t, r, b = (round(v * dpr) for v in bounds(page))
+            crop = screen.crop((max(0, l), max(0, t), min(screen.width, r), min(screen.height, b)))
+            samples = crop.resize((192, 256), Image.Resampling.BILINEAR)
+            ratio = sum(min(pixel) >= 245 for pixel in samples.getdata()) / (192 * 256)
+            assert ratio >= .08, f"possible obscuring overlay: near-white paper fraction {ratio:.3f}"
 
 
 def capture(source, png, posture, percent, after, phase, before, state, udid, expected_page=None):
@@ -27,17 +43,11 @@ def capture(source, png, posture, percent, after, phase, before, state, udid, ex
             frame = read(source)
             assert_capture_state(frame, percent, mode, after, expected_page)
             check_geometry(frame, posture, phase, state)
+            if posture.startswith("duo-unfolded") or posture == "duo-half-open-book":
+                # These reference frames were captured after the ordinary dock hid.
+                assert not frame["navigationExpanded"], "waiting for the reference dock state"
             if previous:
                 check_pair(previous, frame, phase)
-            if (
-                posture == "duo-folded"
-                and percent == 100
-                and phase == "initial"
-                and not frame["navigationExpanded"]
-            ):
-                tap_tab(frame["controls"]["Open navigation"])
-                time.sleep(0.5)
-                continue
             command = (
                 ["xcrun", "simctl", "io", udid, "screenshot"]
                 if ipad
@@ -62,6 +72,8 @@ def capture(source, png, posture, percent, after, phase, before, state, udid, ex
             # Allow an in-progress hide/scroll to publish its settled state.
             time.sleep(0.5)
             assert immediately_after == frame == read(source), "reader changed during screenshot"
+            if not ipad:
+                assert_clear_duo_page(png, frame)
             layout.write_text(json.dumps(frame, indent=2) + "\n")
             verify(
                 png,
@@ -109,12 +121,10 @@ def capture(source, png, posture, percent, after, phase, before, state, udid, ex
     raise RuntimeError(f"{png}: no matching stable capture within 35s: {error}")
 
 
-def tap_tab(tab):
-    x, y = tab["left"] + tab["width"] / 2, tab["top"] + tab["height"] / 2
-    subprocess.run(["duoctl", "tap", str(round(x)), str(round(y))], check=True, timeout=30)
+def swipe_to_bottom(source):
+    from duo_native_input import NativeInput
 
-
-def swipe_to_bottom(frame):
+    frame = read(source)
     # Touch the currently focused leaf. Both leaves share this viewport.
     page = frame["pages"][str(frame["focusedPage"])]
     l, t, r, b = bounds(frame["scroll"]["viewport"])
@@ -124,11 +134,11 @@ def swipe_to_bottom(frame):
     assert l < x < r
     nl, nt, nr, nb = bounds(frame["navigation"])
     assert not (nl <= x <= nr and target <= nb and y >= nt), "gesture intersects dock"
-    subprocess.run(
-        ["duoctl", "swipe", str(x), str(y), str(x), str(target), "--duration", ".3"],
-        check=True,
-        timeout=30,
-    )
+    device = NativeInput(source)
+    try:
+        device.gesture('Scroll focused spread to bottom', [x, y], [x, target])
+    finally:
+        device.close()
 
 
 if __name__ == "__main__":
@@ -138,7 +148,7 @@ if __name__ == "__main__":
     parser.add_argument("posture", choices=MODES)
     parser.add_argument("percent", type=int)
     parser.add_argument("after", type=float)
-    parser.add_argument("--phase", choices=["initial", "collapsed", "bottom"], default="initial")
+    parser.add_argument("--phase", choices=["initial", "idle", "bottom"], default="initial")
     parser.add_argument("--before", type=Path)
     parser.add_argument("--state", type=Path)
     parser.add_argument("--udid")
@@ -149,9 +159,11 @@ if __name__ == "__main__":
         assert args.before and args.state
         if args.phase == "bottom":
             args.after = time.time()
-            swipe_to_bottom(read(args.source))
-        # For the folded endpoint, observe the actual ten-second auto-hide.
-        # Sending an input while the tab moves can select the ayah underneath.
+            swipe_to_bottom(args.source)
+        elif args.phase == "idle":
+            assert args.posture == "duo-folded"
+            # Take another real screenshot after the ordinary ten-second hide timer.
+            time.sleep(11)
     capture(
         args.source,
         args.png,

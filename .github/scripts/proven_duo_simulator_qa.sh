@@ -14,6 +14,14 @@ diagnose() {
   xcrun simctl list runtimes -j > screenshots/available-runtimes.json 2>&1 || true
   (sysctl hw.memsize; vm_stat; df -h .) > screenshots/runner-resources.txt 2>&1 || true
   if [[ -n "$UDID" ]]; then
+    local data
+    data="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)" || true
+    if [[ -n "$data" && -d "$data/Documents" ]]; then
+      ls -l "$data/Documents" > screenshots/reader-documents.txt
+      for trace in reader-geometry.json duo-hit.json duo-notification.json duo-snapshot.json duo-flutter.jsonl duo-uikit.jsonl; do
+        [[ ! -f "$data/Documents/$trace" ]] || cp "$data/Documents/$trace" screenshots/
+      done
+    fi
     xcrun simctl listapps "$UDID" > screenshots/installed-apps.txt 2>&1 || true
     xcrun simctl spawn "$UDID" log show --last 4m --style compact --predicate 'process == "Runner"' > screenshots/runner-app-log.txt 2>&1 || true
     duoctl state > screenshots/last-duo-state.json 2>&1 || true
@@ -55,6 +63,13 @@ start_app() {
   echo "Installing on freshly booted Duo $UDID"
   xcrun simctl install "$UDID" "$APP" || return 1
   bash .github/scripts/seed_simulator_reading_page.sh "$UDID" "$BUNDLE_ID" || return 1
+  # Give this disposable reader the same notification decision as a returning
+  # user. The independent native status and screenshot checks still have to pass.
+  if applesimutils --byId "$UDID" --bundle "$BUNDLE_ID" --setPermissions notifications=NO; then
+    xcrun simctl bootstatus "$UDID" -b || return 1
+  else
+    echo "::warning::Preflight unavailable; handle the observed system prompt on screen"
+  fi
   sleep 5
   local n
   for n in 1 2 3 4; do
@@ -101,21 +116,17 @@ if [[ "$ready" != 1 ]]; then
   exit 1
 fi
 export DUOCTL_UDID="$UDID"
-# A clean iOS 27 Duo displays a first-run notification permission alert on
-# top of the actual Quran reader (seen in artifact 14371470393). Dismiss
-# the system alert using a real active-display touch before any captures.
-# The "Don't Allow" button is centred at (120, 385) logical points on the
-# 466 x 678 cover display; this changes ONLY the disposable simulator.
-duoctl screenshot screenshots/duo-first-launch-permission.png || true
-echo "Dismissing first-run iOS notification permission alert"
-duoctl tap 120 385
-sleep 3
-duoctl screenshot screenshots/duo-after-permission.png || true
-# AXe's describe-ui times out on GitHub's iOS 27 Duo simulator even
-# when the app and its 851 real pages are loaded. Never gate screenshots on
-# that unrelated accessibility service.
-sleep 2
-duoctl state > screenshots/duo-initial-state.json
+# Target only an observed notification prompt. A blind tap also selects a
+# printed ayah if the permission sheet was already dismissed.
+data="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)"
+duoctl -d "$UDID" state > screenshots/duo-initial-state.json
+# This display stays active until the first explicit posture command.
+export DUO_PERMISSION_DISPLAY
+DUO_PERMISSION_DISPLAY="$(jq -er '.displayId' screenshots/duo-initial-state.json)"
+python3 .github/scripts/dismiss_duo_notification.py "$UDID" screenshots/permission --bundle "$BUNDLE_ID" \
+  --authorization "$data/Documents/duo-notification.json"
+python3 tools/ios_ui_qa/duo/seed_cover_audio.py "$data/Documents" | tee screenshots/cover-audio-sha256.txt
+unset DUO_PERMISSION_DISPLAY
 echo "App launched; 851 Quran images exist. Capturing actual reader renders."
 
 failures=0

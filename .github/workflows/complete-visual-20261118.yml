@@ -2,7 +2,7 @@ name: Proven Duo and iPad mini visual check
 run-name: Pages 6–7 · Duo endpoints and iPad mini at 100%
 on:
   push:
-    branches: [v6, v7]
+    branches: [v6, v7, v9]
     paths:
       - '.github/complete-visual-20261118.request'
 
@@ -48,6 +48,8 @@ jobs:
           CFG
           File.write(path, text.sub(marker, marker + override.lines.map { |line| '    ' + line }.join))
           RUBY
+      - name: Install disposable touch diagnostics for the Duo
+        run: python3 tools/ios_ui_qa/duo/install_probes.py
       - name: Build Flutter simulator app (arm64)
         run: FLUTTER_XCODE_ARCHS=arm64 flutter build ios --simulator --debug --no-pub --dart-define=READER_LAYOUT_QA=true
       - name: Archive simulator application with permissions preserved
@@ -81,7 +83,8 @@ jobs:
           test -d ci-app/Runner.app
       - name: Install Duo controls (no accessibility dependency)
         run: |
-          brew install skarol/tap/duoctl
+          brew install skarol/tap/duoctl xcodegen tesseract wix/brew/applesimutils
+          bash .github/scripts/build_ipad_rotation_harness.sh
           python3 -m venv .qa-venv
           .qa-venv/bin/pip install Pillow
           echo "$PWD/.qa-venv/bin" >> "$GITHUB_PATH"
@@ -140,6 +143,9 @@ jobs:
     needs: [iphone-duo, ipad-mini]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -182,3 +188,8 @@ jobs:
             screenshots-ipad/ipad-mini-landscape.png
           if-no-files-found: error
           retention-days: 14
+      - name: Compare originals with the requested v9 baseline
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .qa-venv/bin/python .github/scripts/compare_requested_screenshots.py .github/complete-visual-20261118.request
