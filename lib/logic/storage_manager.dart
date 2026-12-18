@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/bookmark.dart';
 import '../models/mushaf_edition.dart';
+import '../utils/cache.dart';
 import '../utils/page_ayah_index.dart';
 import 'mushaf_installer.dart';
 
@@ -200,6 +202,26 @@ class StorageManager {
       MushafInstaller.isMushafUpToDate(mushaf, version);
   static Future<bool> isMushafAvailable(String mushaf) =>
       MushafInstaller.isMushafAvailable(mushaf);
+
+  /// Only the local WebP pages and installation flag belong to the download.
+  /// The source pack, audio, bookmarks and per-edition progress are independent.
+  static Future<void> removeMushafDownload(String mushaf) async {
+    final id = MushafEdition.of(mushaf).id;
+    final documents = await getApplicationDocumentsDirectory();
+    final pages = Directory('${documents.path}/$id');
+    final prefs = await SharedPreferences.getInstance();
+    final type = await FileSystemEntity.type(pages.path, followLinks: false);
+    if (await getMushaf() == id) {
+      throw StateError('Switch to another Mushaf before removing this one.');
+    }
+    if (type == FileSystemEntityType.directory) {
+      await pages.delete(recursive: true);
+    } else if (type != FileSystemEntityType.notFound) {
+      throw StateError('Unexpected Mushaf directory');
+    }
+    QuranPageCache.evictDirectory(pages);
+    await prefs.remove('${id}_version3');
+  }
   static Future<void> markMushafDownloaded(String mushaf, int version) =>
       MushafInstaller.markMushafDownloaded(mushaf, version);
   static Future<File> downloadMushafZip(

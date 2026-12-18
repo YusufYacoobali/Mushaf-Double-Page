@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:ui' show Offset, Rect;
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../models/mushaf_edition.dart';
+
 /// A single ayah's highlight regions on a page, as rectangles in normalised
 /// page coordinates (0..1 of the page image, left/top/right/bottom).
 class AyahRegion {
@@ -17,23 +19,38 @@ class AyahRectIndex {
   AyahRectIndex._();
 
   static final Map<String, Map<int, List<AyahRegion>>> _byMushaf = {};
+  static final Map<String, Map<int, double>> _ratios = {};
 
-  static bool get isReady =>
-      _byMushaf.containsKey('indopak') && _byMushaf.containsKey('madani');
+  /// Some scans are wider to retain a marginal symbol or a section label.
+  static double? pageAspectRatio(String mushaf, int page) =>
+      _ratios[_keyFor(mushaf)]?[page];
 
+  static bool get isReady => _byMushaf.length == MushafEdition.all.length;
+
+  /// For whole-catalogue validation. The reader loads just the active edition.
   static Future<void> load() async {
-    if (isReady) return;
-    _byMushaf['indopak'] ??= await _loadAsset(
-      'assets/arabic-text/indopak_ayah_rects.json',
-    );
-    _byMushaf['madani'] ??= await _loadAsset(
-      'assets/arabic-text/madani_ayah_rects.json',
-    );
+    for (final edition in MushafEdition.all) {
+      await ensureLoaded(edition.id);
+    }
   }
 
-  static Future<Map<int, List<AyahRegion>>> _loadAsset(String path) async {
-    final raw = await rootBundle.loadString(path);
+  static Future<void> ensureLoaded(String mushaf) async {
+    final edition = MushafEdition.find(mushaf);
+    if (edition == null || supportsMushaf(mushaf)) return;
+    _byMushaf[edition.mapKey] = await _loadAsset(edition);
+  }
+
+  static Future<Map<int, List<AyahRegion>>> _loadAsset(
+    MushafEdition edition,
+  ) async {
+    final raw = await rootBundle.loadString(edition.ayahRegions);
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
+    final ratios = decoded.remove('_ratios') as Map<String, dynamic>?;
+    if (ratios != null) {
+      _ratios[edition.mapKey] = ratios.map(
+        (page, value) => MapEntry(int.parse(page), (value as num).toDouble()),
+      );
+    }
     final map = <int, List<AyahRegion>>{};
     decoded.forEach((pageStr, rows) {
       final regions = <AyahRegion>[];
@@ -97,10 +114,11 @@ class AyahRectIndex {
     // page-relative margin so a tap on a vowel mark or in the narrow gap
     // between connected glyphs still selects the intended ayah. Exact hits
     // above always win; for a near hit, choose the closest rectangle.
-    final horizontalSlop = mushaf == 'madani' ? 25 / 2096 : 10 / 721;
-    final verticalSlop = mushaf == 'madani' ? 34 / 3008 : 12 / 1058;
-    final sourceWidth = mushaf == 'madani' ? 2096.0 : 721.0;
-    final sourceHeight = mushaf == 'madani' ? 3008.0 : 1058.0;
+    final edition = MushafEdition.find(mushaf);
+    if (edition == null) return null;
+    final horizontalSlop = edition.isMadani ? 25 / 2096 : 10 / 721;
+    final verticalSlop = edition.isMadani ? 34 / 3008 : 12 / 1058;
+    final ratio = pageAspectRatio(mushaf, logicalPage) ?? edition.aspectRatio;
     ({int surah, int ayah, double distance})? nearest;
     for (final region in forPage(logicalPage, mushaf: mushaf)) {
       for (final rect in region.rects) {
@@ -116,10 +134,9 @@ class AyahRectIndex {
             : 0.0;
         if (dx > horizontalSlop || dy > verticalSlop) continue;
 
-        // Compare in source-image pixels so x/y distances have equal weight.
-        final distance =
-            (dx * sourceWidth) * (dx * sourceWidth) +
-            (dy * sourceHeight) * (dy * sourceHeight);
+        // Express both distances in page heights for this printed layout.
+        final scaledX = dx * ratio;
+        final distance = scaledX * scaledX + dy * dy;
         if (nearest == null || distance < nearest.distance) {
           nearest = (
             surah: region.surah,

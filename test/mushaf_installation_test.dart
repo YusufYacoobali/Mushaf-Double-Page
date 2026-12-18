@@ -31,6 +31,41 @@ void main() {
   });
 
   test(
+    'offload preserves bookmarks, position, audio and the active Mushaf',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      await StorageManager.saveCurrentPage(49, mushaf: 'madani');
+      final audio = await File(
+        '${documents.path}/audio/recitation.mp3',
+      ).create(recursive: true);
+      final active = await File(
+        '${documents.path}/indopak_tajweed/1.webp',
+      ).create(recursive: true);
+      final pages = await Directory('${documents.path}/madani').create();
+      await File('${pages.path}/1.webp').create();
+      await expectLater(
+        StorageManager.removeMushafDownload('indopak'),
+        throwsStateError,
+      );
+      await expectLater(
+        StorageManager.removeMushafDownload('../audio'),
+        throwsArgumentError,
+      );
+      await StorageManager.removeMushafDownload('madani');
+      expect(await pages.exists(), isFalse);
+      expect(prefs.containsKey('madani_version3'), isFalse);
+      expect(prefs.getInt('CurrentPage1_madani'), 49);
+      expect(
+        (await StorageManager.getBookmarks('madani')).single.pageNumber,
+        45,
+      );
+      expect(await audio.exists(), isTrue);
+      expect(await active.exists(), isTrue);
+      expect(await StorageManager.getMushaf(), 'indopak_tajweed');
+    },
+  );
+
+  test(
     'opens an existing edition and restores its files if a replacement fails',
     () async {
       final installed = await Directory('${documents.path}/madani').create();

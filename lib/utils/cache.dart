@@ -11,4 +11,12 @@ class QuranPageCache {
     }
     return _cache[path]!;
   }
+
+  static void evictDirectory(Directory directory) {
+    final prefix = '${directory.path}/';
+    final paths = _cache.keys.where((path) => path.startsWith(prefix)).toList();
+    for (final path in paths) {
+      _cache.remove(path)?.image.evict();
+    }
+  }
 }

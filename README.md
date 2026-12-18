@@ -7,14 +7,17 @@ The app is live and actively maintained.
 ## Features
 
 - Eleven Indo-Pak and Madani editions in **Settings → Pick Mushaf**, with
-  zoomable previews, download sizes and offline availability.
+  filters, recommended editions, zoomable previews and offline availability.
+  To free space, open an inactive edition and choose **Remove download**.
+  Bookmarks, reading position and recitation audio stay on the device.
 - Single pages in ordinary phone/tablet portrait, facing pages where the layout
   supports them, and display-region handling for foldable devices.
+  Facing scans share a height even when marginal symbols make one page wider.
 - RTL page-turn animation. Single-page turns use a printed front and blank
   reverse; two-page turns carry the corresponding page content.
 - EveryAyah recitation with ranges, surah queues, repeats, background/media
   controls and offline audio saving. Tap selection and printed ayah highlighting
-  are available on the original Indo-Pak Tajweed and Madani Classic editions.
+  are available on all eleven editions, including ayahs split across pages.
 - Automatic page navigation as recitation advances. Scrollable two-page views
   bring the current page's ayah into view; fitted single-page views stay fixed.
 - Page and ayah bookmarks, selected-ayah actions, translations, tafsir and surah

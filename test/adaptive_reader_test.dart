@@ -10,6 +10,7 @@ import 'package:mushaf_two_page/components/quran_page_turn_view.dart';
 import 'package:mushaf_two_page/models/mushaf_edition.dart';
 import 'package:mushaf_two_page/pages/page_view.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
+import 'package:mushaf_two_page/utils/ayah_rect_index.dart';
 import 'package:mushaf_two_page/utils/reader_layout.dart';
 import 'package:mushaf_two_page/utils/reader_paging.dart';
 
@@ -29,6 +30,54 @@ void main() {
     picture.dispose();
   });
   tearDownAll(() async => dir.delete(recursive: true));
+
+  testWidgets('Madani 1441H shares a baseline and maps taps to each scan', (
+    tester,
+  ) async {
+    const id = 'madani_1441h_15';
+    await tester.runAsync(() => AyahRectIndex.ensureLoaded(id));
+    double ratio(int page) => AyahRectIndex.pageAspectRatio(id, page)!;
+    // Page 522 has a wide marginal symbol on the right. 523 has none.
+    expect(ratio(522) / ratio(523), greaterThan(1.14));
+    final taps = <(int, double, double)>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: QuranPageView.doublePage(
+          spreadIndex: 259,
+          rightFilePage: 522,
+          firstPage: 4,
+          totalPages: 608,
+          imagePath: (_) => image,
+          pageScale: 1,
+          isDarkMode: false,
+          fitToViewport: true,
+          aspectRatio: MushafEdition.of(id).aspectRatio,
+          scanRatio: ratio,
+          onTap: (page, x, y) => taps.add((page, x, y)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Rect bounds(int page) => tester.getRect(
+      find.descendant(
+        of: find.byKey(ValueKey('quran-page-$page')),
+        matching: find.byType(Image),
+      ),
+    );
+    final left = bounds(523);
+    final right = bounds(522);
+    expect(left.top, closeTo(right.top, .01));
+    expect(left.bottom, closeTo(right.bottom, .01));
+    expect(left.width / left.height, closeTo(ratio(523), .0001));
+    expect(right.width / right.height, closeTo(ratio(522), .0001));
+    expect(right.left - left.right, closeTo(1, .01));
+    await tester.tapAt(
+      left.topLeft + Offset(left.width * .12, left.height * .3),
+    );
+    expect(taps.single.$1, 523);
+    expect(taps.single.$2, closeTo(.12, .001));
+    expect(taps.single.$3, closeTo(.3, .001));
+  });
   testWidgets(
     'accessibility scroll actions turn RTL and stop at each boundary',
     (tester) async {

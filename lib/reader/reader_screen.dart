@@ -191,7 +191,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     await TranslationManager.load();
     await SurahSummaryManager.load();
     _recordSurahVisit();
-    await AyahRectIndex.load();
+    await AyahRectIndex.ensureLoaded(_mushaf);
     final savedHighlight = await ReaderHighlightPreferences.load(_mushaf);
     if (!mounted) return;
     _restoreHighlight(savedHighlight, maxFilePage);
@@ -377,7 +377,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   }
 
   void _highlightAyah(int page, int surah, int ayah) {
-    if (!_ayahHighlightingEnabled || !_edition.hasAyahRegions) return;
+    if (!_ayahHighlightingEnabled) return;
     _selectionKeptOpenOnUnfold = false;
     if (!_controlsArrowOnly) _hideScrollbarTimer?.cancel();
     setState(() {
@@ -447,6 +447,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     if (mushaf != _mushaf) {
       _audioVerticalFollower.invalidate();
       await PageAyahIndex.ensureLoaded(mushaf);
+      await AyahRectIndex.ensureLoaded(mushaf);
       final page = await StorageManager.getCurrentPage();
       if (!mounted) return;
       setState(() {

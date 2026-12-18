@@ -46,6 +46,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MushafPicker), findsOneWidget);
     expect(find.text('In use'), findsOneWidget);
+    expect(find.text('Recommended'), findsNWidgets(2));
+    for (final id in ['indopak_tajweed', 'madani_1441h_15']) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('mushaf-$id')),
+          matching: find.text('Recommended'),
+        ),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(find.text('Madani'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recommended'), findsOneWidget);
+    expect(find.text('In use'), findsNothing);
+    expect(find.text('Madani 1441H'), findsOneWidget);
+    await tester.tap(find.text('Indo-Pak'));
+    await tester.pumpAndSettle();
+    expect(find.text('Madani 1441H'), findsNothing);
+    expect(find.text('Recommended'), findsOneWidget);
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mushaf-indopak_classic_11')));
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsOneWidget);
@@ -56,8 +77,8 @@ void main() {
 
     for (final edition
         in MushafEdition.all
-            .where((e) => !e.isMadani)
-            .followedBy(MushafEdition.all.where((e) => e.isMadani))) {
+            .where((e) => e.recommended)
+            .followedBy(MushafEdition.all.where((e) => !e.recommended))) {
       final card = find.byKey(ValueKey('mushaf-${edition.id}'));
       await tester.scrollUntilVisible(
         card,
@@ -75,6 +96,69 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('only an inactive download can be removed after confirmation', (
+    tester,
+  ) async {
+    final docs = await tester.runAsync(() async {
+      final dir = await Directory.systemTemp.createTemp('offload');
+      for (final id in ['indopak_tajweed', 'madani_1441h_15']) {
+        final folder = await Directory('${dir.path}/$id').create();
+        await File('${folder.path}/1.webp').create();
+        await File(
+          '${folder.path}/${MushafEdition.of(id).fileCount}.webp',
+        ).create();
+      }
+      return dir;
+    });
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (_) async => docs!.path,
+    );
+    addTearDown(() async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      );
+      await tester.runAsync(() => docs!.delete(recursive: true));
+    });
+    SharedPreferences.setMockInitialValues({
+      'indopak_tajweed_version3': 1,
+      'madani_1441h_15_version3': 1,
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppPalette.emerald.toThemeData(),
+        home: const MushafPicker(selected: 'indopak_tajweed'),
+      ),
+    );
+    await pumpUntil(tester, find.text('Downloaded'));
+    await tester.tap(find.text('In use'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove download'), findsNothing);
+    await tester.ensureVisible(find.text('Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Downloaded'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Remove download'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove download'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep'));
+    await tester.pumpAndSettle();
+    expect(Directory('${docs!.path}/madani_1441h_15').existsSync(), isTrue);
+    await tester.tap(find.text('Remove download'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pump();
+    await pumpUntil(tester, find.text('117 MB'));
+    expect(Directory('${docs.path}/madani_1441h_15').existsSync(), isFalse);
+    expect(Directory('${docs.path}/indopak_tajweed').existsSync(), isTrue);
+    expect(find.text('Downloaded'), findsNothing);
   });
 
   testWidgets(

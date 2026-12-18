@@ -167,6 +167,7 @@ class QuranPageView {
     required double pageScale,
     required bool isDarkMode,
     double aspectRatio = pageAspectRatio,
+    double? Function(int page)? scanRatio,
     List<Rect> Function(int logicalPage)? highlightFor,
     Color highlightColor = const Color(0x5580643B),
     void Function(int logicalPage, double nx, double ny)? onTap,
@@ -187,6 +188,15 @@ class QuranPageView {
         physical == 0 ? leftPageNumber : rightPageNumber;
     bool visible(int page) => page >= firstPage && page < totalPages;
 
+    // The text frames have the same height. Fit the wider scan first, then
+    // give its neighbour that height too, keeping any padding on the outside.
+    final leftRatio = scanRatio?.call(leftPageNumber);
+    final rightRatio = scanRatio?.call(rightPageNumber);
+    final spreadRatio = math.max(
+      leftRatio ?? rightRatio ?? aspectRatio,
+      rightRatio ?? leftRatio ?? aspectRatio,
+    );
+
     Widget buildPage(int index, GlobalKey surfaceKey) {
       final path = imagePath(index);
       Widget image = QuranPageCache.getPage(path);
@@ -198,7 +208,11 @@ class QuranPageView {
       return _PageContent(
         surfaceKey: surfaceKey,
         image: image,
-        aspectRatio: aspectRatio,
+        aspectRatio:
+            (index == leftPageNumber ? leftRatio : rightRatio) ?? aspectRatio,
+        alignment: index == leftPageNumber
+            ? Alignment.centerRight
+            : Alignment.centerLeft,
         highlightRects: highlightFor?.call(index) ?? const [],
         highlightColor: highlightColor,
         onTap: onTap == null && onFocus == null
@@ -217,7 +231,7 @@ class QuranPageView {
     Widget framedPage(int index, AudioViewportHandle viewport) {
       final leaf = AspectRatio(
         key: ValueKey('quran-page-$index'),
-        aspectRatio: aspectRatio,
+        aspectRatio: spreadRatio,
         child: buildPage(index, viewport.pageKey(index)),
       );
       return wrapLeaf?.call(index, leaf) ?? leaf;
@@ -243,7 +257,7 @@ class QuranPageView {
                           .map(
                             (region) => math.min(
                               region.width,
-                              region.height * aspectRatio,
+                              region.height * spreadRatio,
                             ),
                           )
                           .reduce(math.min) *
@@ -260,7 +274,7 @@ class QuranPageView {
                         onScrollFocus: onFocus,
                         transformIdentity: (
                           clamped,
-                          aspectRatio,
+                          spreadRatio,
                           pageRegions[physical],
                           bookWidth,
                         ),
@@ -295,7 +309,7 @@ class QuranPageView {
             final width =
                 math.min(
                   (constraints.maxWidth - 1) / 2,
-                  constraints.maxHeight * aspectRatio,
+                  constraints.maxHeight * spreadRatio,
                 ) *
                 clamped;
             return AudioVerticalViewport(
@@ -305,7 +319,7 @@ class QuranPageView {
               ],
               follower: verticalFollower,
               onScrollFocus: onFocus,
-              transformIdentity: (width, aspectRatio, constraints.biggest),
+              transformIdentity: (width, spreadRatio, constraints.biggest),
               builder: (viewport) => Center(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -340,7 +354,7 @@ class QuranPageView {
             onScrollFocus: onFocus,
             transformIdentity: (
               clamped,
-              aspectRatio,
+              spreadRatio,
               constraints.biggest,
               centerShortLandscapeSpread,
             ),
@@ -396,6 +410,7 @@ class QuranPageView {
 
 class _PageContent extends StatelessWidget {
   final Key? surfaceKey;
+  final Alignment alignment;
   final Widget image;
   final double aspectRatio;
   final bool stretchToFit;
@@ -405,6 +420,7 @@ class _PageContent extends StatelessWidget {
 
   const _PageContent({
     this.surfaceKey,
+    this.alignment = Alignment.center,
     required this.image,
     required this.aspectRatio,
     this.stretchToFit = false,
@@ -454,7 +470,8 @@ class _PageContent extends StatelessWidget {
     if (stretchToFit) {
       return SizedBox.expand(key: surfaceKey, child: surface);
     }
-    return Center(
+    return Align(
+      alignment: alignment,
       child: AspectRatio(
         key: surfaceKey,
         aspectRatio: aspectRatio,

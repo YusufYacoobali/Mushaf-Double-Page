@@ -6,6 +6,23 @@ import '../models/mushaf_edition.dart';
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 
+enum _Filter {
+  all('All'),
+  indoPak('Indo-Pak'),
+  madani('Madani');
+
+  const _Filter(this.label);
+  final String label;
+
+  bool includes(MushafEdition edition) => switch (this) {
+    all => true,
+    indoPak => !edition.isMadani,
+    madani => edition.isMadani,
+  };
+}
+
+enum _PreviewResult { selected, removed }
+
 class MushafPicker extends StatefulWidget {
   const MushafPicker({
     super.key,
@@ -24,6 +41,7 @@ class MushafPicker extends StatefulWidget {
 
 class _MushafPickerState extends State<MushafPicker> {
   final _installed = <String>{};
+  _Filter _filter = _Filter.all;
 
   @override
   void initState() {
@@ -51,7 +69,7 @@ class _MushafPickerState extends State<MushafPicker> {
   }
 
   Future<void> _preview(MushafEdition edition) async {
-    final selected = await showDialog<bool>(
+    final result = await showDialog<_PreviewResult>(
       context: context,
       animationStyle: AppMotion.style(context),
       builder: (_) => _PreviewDialog(
@@ -65,7 +83,70 @@ class _MushafPickerState extends State<MushafPicker> {
         ),
       ),
     );
-    if (mounted && selected == true) Navigator.pop(context, edition.id);
+    if (!mounted) return;
+    if (result == _PreviewResult.selected) {
+      Navigator.pop(context, edition.id);
+    } else if (result == _PreviewResult.removed) {
+      setState(() => _installed.remove(edition.id));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('${edition.title} removed from this device.')),
+        );
+    }
+  }
+
+  Widget _filters(AppPalette palette) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: palette.surfaceRaised,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: palette.border),
+      ),
+      child: Row(
+        children: [
+          for (final filter in _Filter.values)
+            Expanded(
+              child: Semantics(
+                selected: filter == _filter,
+                button: true,
+                child: Material(
+                  color: filter == _filter
+                      ? palette.accent
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(11),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => setState(() => _filter = filter),
+                    child: SizedBox(
+                      height: 44,
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              filter.label,
+                              style: TextStyle(
+                                color: filter == _filter
+                                    ? palette.onAccent
+                                    : palette.surfaceText,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -90,23 +171,16 @@ class _MushafPickerState extends State<MushafPicker> {
             final columns = ((width + 12) / (148 * scale.clamp(1, 1.8)))
                 .floor()
                 .clamp(1, 4);
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+            return Column(
               children: [
-                for (final madani in [false, true]) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8, bottom: 12),
-                    child: Text(
-                      madani ? 'Madani' : 'Indo-Pak',
-                      style: TextStyle(
-                        color: palette.text,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                _filters(palette),
+                Expanded(
+                  child: ListView(
+                    key: ValueKey(_filter),
+                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 28),
+                    children: _rows(columns, palette).toList(),
                   ),
-                  ..._rows(madani, columns, palette),
-                ],
+                ),
               ],
             );
           },
@@ -115,10 +189,12 @@ class _MushafPickerState extends State<MushafPicker> {
     );
   }
 
-  Iterable<Widget> _rows(bool madani, int columns, AppPalette palette) sync* {
-    final editions = MushafEdition.all
-        .where((e) => e.isMadani == madani)
-        .toList();
+  Iterable<Widget> _rows(int columns, AppPalette palette) sync* {
+    final visible = MushafEdition.all.where(_filter.includes);
+    final editions = [
+      ...visible.where((e) => e.recommended),
+      ...visible.where((e) => !e.recommended),
+    ];
     for (var start = 0; start < editions.length; start += columns) {
       yield Padding(
         padding: const EdgeInsets.only(bottom: 14),
@@ -180,12 +256,22 @@ class _MushafPickerState extends State<MushafPicker> {
                   borderRadius: BorderRadius.circular(7),
                   child: AspectRatio(
                     aspectRatio: 1.04,
-                    child: Image.asset(
-                      edition.preview,
-                      fit: BoxFit.cover,
-                      alignment: Alignment.topCenter,
-                      excludeFromSemantics: true,
-                      cacheWidth: 540,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.asset(
+                          edition.preview,
+                          fit: BoxFit.cover,
+                          alignment: Alignment.topCenter,
+                          excludeFromSemantics: true,
+                          cacheWidth: 540,
+                        ),
+                        if (edition.recommended)
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: _Recommendation(palette: palette),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -231,6 +317,38 @@ class _MushafPickerState extends State<MushafPicker> {
   }
 }
 
+class _Recommendation extends StatelessWidget {
+  const _Recommendation({required this.palette});
+  final AppPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: palette.accent,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.star_rounded, size: 15, color: palette.onAccent),
+            const SizedBox(width: 4),
+            Text(
+              'Recommended',
+              style: TextStyle(
+                color: palette.onAccent,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _PreviewDialog extends StatefulWidget {
   const _PreviewDialog({
     required this.edition,
@@ -249,14 +367,14 @@ class _PreviewDialog extends StatefulWidget {
 
 class _PreviewDialogState extends State<_PreviewDialog> {
   MushafDownloadProgress? _progress;
-  bool _failed = false;
+  String? _error;
   bool _cancelling = false;
 
   Future<void> _use() async {
     if (_progress != null) return;
     final edition = widget.edition;
     setState(() {
-      _failed = false;
+      _error = null;
       _progress = const MushafDownloadProgress('Checking local Mushaf');
     });
     try {
@@ -269,14 +387,64 @@ class _PreviewDialogState extends State<_PreviewDialog> {
       );
       if (!mounted || _cancelling) return;
       await widget.select();
-      if (mounted) Navigator.pop(context, true);
+      if (mounted) Navigator.pop(context, _PreviewResult.selected);
     } catch (_) {
-      if (mounted && !_cancelling) setState(() => _failed = true);
+      if (mounted && !_cancelling) {
+        setState(
+          () => _error =
+              "Couldn't open this Mushaf. Check your connection and free space, then try again.",
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {
           _progress = null;
           _cancelling = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _remove() async {
+    if (_progress != null || widget.current || !widget.installed) return;
+    final edition = widget.edition;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Remove download?'),
+        content: Text(
+          'Remove ${edition.title} from this device? Your bookmarks, reading progress and audio will stay. You can download the pages again at any time.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() {
+      _error = null;
+      _progress = const MushafDownloadProgress('Removing download');
+    });
+    try {
+      await StorageManager.removeMushafDownload(edition.id);
+      if (mounted) Navigator.pop(context, _PreviewResult.removed);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _progress = null;
+          _error =
+              "Couldn't remove this download. Make sure another Mushaf is in use and try again.";
         });
       }
     }
@@ -336,18 +504,6 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                if (!edition.hasAyahRegions)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      'Ayah highlighting isn’t available for this edition.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: palette.surfaceMuted,
-                      ),
-                    ),
-                  ),
                 if (progress != null) ...[
                   Text(
                     _cancelling ? 'Cancelling…' : progress.message,
@@ -364,13 +520,19 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                       child: const Text('Cancel download'),
                     ),
                 ] else ...[
-                  if (_failed)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 12),
-                      child: Text(
-                        'Couldn’t open this Mushaf. Check your connection and free space, then try again.',
-                        textAlign: TextAlign.center,
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(_error!, textAlign: TextAlign.center),
+                    ),
+                  if (widget.current)
+                    Text(
+                      'In use. Switch to another Mushaf before removing this download.',
+                      style: TextStyle(
+                        color: palette.surfaceMuted,
+                        fontSize: 13,
                       ),
+                      textAlign: TextAlign.center,
                     ),
                   if (!widget.current)
                     FilledButton(
@@ -385,6 +547,15 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                             : 'Download and use · ${edition.downloadSize}',
                         textAlign: TextAlign.center,
                       ),
+                    ),
+                  if (widget.installed && !widget.current)
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                      ),
+                      onPressed: _remove,
+                      icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                      label: const Text('Remove download'),
                     ),
                   TextButton(
                     onPressed: () => Navigator.pop(context),

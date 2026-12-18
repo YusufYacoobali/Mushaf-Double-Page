@@ -440,17 +440,16 @@ class _SettingsState extends State<Settings> {
               ),
               _sectionTitle('QURAN READER', textPrimary),
 
-              if (MushafEdition.of(selectedMushaf).hasAyahRegions)
-                _settingsCard(
-                  _buildSwitch(
-                    'Ayah highlighting',
-                    ayahHighlightingEnabled,
-                    palette,
-                    _updateAyahHighlighting,
-                    icon: Icons.highlight_alt_rounded,
-                  ),
+              _settingsCard(
+                _buildSwitch(
+                  'Ayah highlighting',
+                  ayahHighlightingEnabled,
                   palette,
+                  _updateAyahHighlighting,
+                  icon: Icons.highlight_alt_rounded,
                 ),
+                palette,
+              ),
 
               _settingsCard(
                 _buildSwitch(
@@ -462,9 +461,8 @@ class _SettingsState extends State<Settings> {
                     if (mounted) setState(() => controlsArrowOnly = value);
                   },
                   icon: Icons.touch_app_outlined,
-                  subtitle: MushafEdition.of(selectedMushaf).hasAyahRegions
-                      ? 'Highlight ayahs without opening the navigation and audio bars.'
-                      : 'Tap the arrow to open the navigation and audio bars.',
+                  subtitle:
+                      'Highlight ayahs without opening the navigation and audio bars.',
                 ),
                 palette,
               ),

@@ -118,7 +118,21 @@ class AudioRepository implements AudioRecordingRepository {
   Future<void> invalidate(Reciter reciter, QuranAudioItem item) async {
     final file = await fileFor(reciter, item);
     _stereo?.forget(file.path);
-    if (await file.exists()) await file.delete();
+    // A cancelled offline verification can still be closing its read handle.
+    // Windows refuses to unlink the recording until that handle is released.
+    for (var attempt = 0; await file.exists(); attempt++) {
+      try {
+        await file.delete();
+        return;
+      } on FileSystemException catch (error) {
+        if (!Platform.isWindows ||
+            error.osError?.errorCode != 32 ||
+            attempt >= 3) {
+          rethrow;
+        }
+        await Future<void>.delayed(Duration(milliseconds: 10 << attempt));
+      }
+    }
   }
 
   @override

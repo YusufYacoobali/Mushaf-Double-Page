@@ -24,3 +24,26 @@ Quran reading order, then trace line rectangles from one marker to the next.
 The Madani detector uses a strict corpus-wide floral-template threshold. The
 single joined marker at page 580 / ayah 75:12 is documented as a full-resolution
 source-image-verified exception in `scan_madani_template_peaks.py`.
+
+## Nine additional WebP editions
+
+Run `python tool/cv_work/build_variant_geometry.py PATH_TO_PACKS` with Python
+3.10+, NumPy and OpenCV. The folder should contain the original
+`quran_<edition>.zip` downloads matching the hashes in `MushafEdition`.
+
+`variant_markers.json` contains the measured frames and ayah endings for
+each scan. These came from matching the printed medallions, checking their
+count against each page map and reviewing exceptions on the images. Examples
+include inverted juz panels, overlapping letters, show-through on the Madani
+Tajweed scans and the word boundary for 57:13 on Indo-Pak Classic 15 file
+540, which lacks a visible numeral. The first two decorated pages of each
+edition have individually measured line boundaries.
+
+The generator traces the ruled or unruled text lines, skips headings and
+continues split ayahs across file boundaries. Each generated asset stores
+normalised rectangles per page plus a `_ratios` dictionary of native WebP
+widths divided by heights. This lets the reader align both scans at the spine
+and use the painted image bounds for taps and recitation highlights.
+
+Run `flutter test test/ayah_rect_index_test.dart test/adaptive_reader_test.dart`
+after rebuilding. Replacing or recropping a pack requires new measurements.

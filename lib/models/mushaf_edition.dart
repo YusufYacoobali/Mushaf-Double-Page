@@ -14,7 +14,6 @@ class MushafEdition {
     this.version = 1,
     this.sha256,
     this.includeCovers = false,
-    this.hasAyahRegions = false,
   });
 
   final String id, name;
@@ -22,7 +21,7 @@ class MushafEdition {
   final int firstPrintedNumber, version;
   final double aspectRatio;
   final String? sha256;
-  final bool includeCovers, hasAyahRegions;
+  final bool includeCovers;
 
   String get title => '$name ($lines lines)';
   String get downloadSize => '${(bytes / 1000000).ceil()} MB';
@@ -30,7 +29,9 @@ class MushafEdition {
   String get preview => 'assets/mushaf/${id}_preview.webp';
   String get mapKey => id == 'indopak_tajweed' ? 'indopak' : id;
   String get pageMap => 'assets/arabic-text/${mapKey}_page_map.json';
+  String get ayahRegions => 'assets/arabic-text/${mapKey}_ayah_rects.json';
   bool get isMadani => id.startsWith('madani');
+  bool get recommended => id == 'indopak_tajweed' || id == 'madani_1441h_15';
   int get firstPage => includeCovers ? 1 : firstAyahPage;
   int get lastPage => includeCovers ? fileCount : lastAyahPage;
   int printedNumber(int page) => page - firstAyahPage + firstPrintedNumber;
@@ -56,7 +57,6 @@ class MushafEdition {
       lastAyahPage: 850,
       aspectRatio: 721 / 1058,
       includeCovers: true,
-      hasAyahRegions: true,
     ),
     MushafEdition(
       id: 'madani',
@@ -69,7 +69,6 @@ class MushafEdition {
       aspectRatio: 2096 / 3008,
       version: 2,
       includeCovers: true,
-      hasAyahRegions: true,
     ),
     MushafEdition(
       id: 'indopak_classic_11',

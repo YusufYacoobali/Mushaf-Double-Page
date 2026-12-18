@@ -4,6 +4,7 @@ import '../pages/page_view.dart';
 import '../utils/reader_layout.dart';
 import '../utils/reader_paging.dart';
 import '../utils/audio_vertical_follower.dart';
+import '../utils/ayah_rect_index.dart';
 
 /// Shared by the reader and resize regressions; old controller callbacks are
 /// rejected by generation before they can change/persist a Quran page.
@@ -42,6 +43,7 @@ class AdaptiveQuranPages extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     paging.configure(layout.pageMode);
+    double? scanRatio(int page) => AyahRectIndex.pageAspectRatio(mushaf, page);
     final geometry = (
       mushaf,
       MediaQuery.sizeOf(context),
@@ -93,7 +95,7 @@ class AdaptiveQuranPages extends StatelessWidget {
                   pageScale: singleScale,
                   imagePath: imagePath,
                   isDarkMode: isDarkMode,
-                  aspectRatio: aspectRatio,
+                  aspectRatio: scanRatio(page) ?? aspectRatio,
                   highlightRects: highlightFor(page),
                   highlightColor: highlightColor,
                   onTap: active ? onTap : null,
@@ -122,6 +124,7 @@ class AdaptiveQuranPages extends StatelessWidget {
           imagePath: imagePath,
           isDarkMode: isDarkMode,
           aspectRatio: aspectRatio,
+          scanRatio: scanRatio,
           highlightFor: highlightFor,
           highlightColor: highlightColor,
           onTap: active ? onTap : null,
