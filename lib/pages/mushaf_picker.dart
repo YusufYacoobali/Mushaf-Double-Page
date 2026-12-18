@@ -51,7 +51,6 @@ class _MushafPickerState extends State<MushafPicker> {
   }
 
   Future<void> _checkDownloads() async {
-    final installed = <String>{};
     for (final edition in MushafEdition.all) {
       if (!mounted) return;
       try {
@@ -60,13 +59,12 @@ class _MushafPickerState extends State<MushafPicker> {
               edition.version,
             ) &&
             await StorageManager.isMushafAvailable(edition.id)) {
-          installed.add(edition.id);
+          if (mounted) setState(() => _installed.add(edition.id));
         }
       } catch (_) {
         // The installer checks again when the reader confirms their choice.
       }
     }
-    if (mounted) setState(() => _installed.addAll(installed));
   }
 
   Future<void> _preview(MushafEdition edition) async {

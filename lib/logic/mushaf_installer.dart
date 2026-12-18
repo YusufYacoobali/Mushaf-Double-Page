@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
@@ -9,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/mushaf_edition.dart';
+import '../utils/cache.dart';
 
 typedef MushafProgressCallback = void Function(MushafDownloadProgress progress);
 
@@ -100,30 +102,29 @@ abstract final class MushafInstaller {
     onProgress?.call(const MushafDownloadProgress('Checking local Mushaf'));
 
     final upToDate = await isMushafUpToDate(mushaf, version);
-    final filesReady = await isMushafAvailable(mushaf);
-
-    if (upToDate && filesReady) return;
+    if (upToDate && await isMushafAvailable(mushaf)) return;
 
     onProgress?.call(const MushafDownloadProgress('Downloading Mushaf', 0));
     final zipFile = await downloadMushafZip(mushaf, onProgress: onProgress);
+    Directory? pending;
 
     try {
       onProgress?.call(const MushafDownloadProgress('Checking download'));
       await verifyDownload(zipFile, MushafEdition.of(mushaf));
       onProgress?.call(const MushafDownloadProgress('Preparing pages', 0));
-      final tempDir = await unzipMushaf(
-        zipFile,
-        mushaf,
-        onProgress: onProgress,
-      );
+      pending = await unzipMushaf(zipFile, mushaf, onProgress: onProgress);
 
       onProgress?.call(const MushafDownloadProgress('Installing pages'));
-      await installMushafDirectory(tempDir, mushaf);
+      await installMushafDirectory(pending, mushaf);
+      pending = null;
       await markMushafDownloaded(mushaf, version);
 
       onProgress?.call(const MushafDownloadProgress('Opening Mushaf', 1));
     } finally {
       if (await zipFile.exists()) await zipFile.delete();
+      if (pending != null && await pending.exists()) {
+        await pending.delete(recursive: true);
+      }
     }
   }
 
@@ -157,10 +158,14 @@ abstract final class MushafInstaller {
 
     if (!await mushafDir.exists()) return false;
 
-    final firstPage = File('${mushafDir.path}/1.webp');
-    final lastPage = File('${mushafDir.path}/$expectedPageCount.webp');
-
-    return await firstPage.exists() && await lastPage.exists();
+    try {
+      await validateMushafDirectory(mushafDir, expectedPageCount);
+      return true;
+    } on StateError {
+      return false;
+    } on FileSystemException {
+      return false;
+    }
   }
 
   static Future<void> markMushafDownloaded(String mushaf, int version) async {
@@ -319,16 +324,41 @@ abstract final class MushafInstaller {
     Directory mushafDir,
     int expectedPageCount,
   ) async {
-    final files = await mushafDir
-        .list()
-        .where((entity) => entity is File && entity.path.endsWith('.webp'))
-        .length;
-
-    if (files < expectedPageCount) {
-      throw StateError(
-        'Downloaded mushaf is incomplete: $files/$expectedPageCount pages',
-      );
-    }
+    final path = mushafDir.path;
+    // Keep filesystem work off the UI isolate. Reading only the header of
+    // each expected file avoids decoding hundreds of MB at every launch.
+    await Isolate.run(() {
+      if (FileSystemEntity.typeSync(path, followLinks: false) !=
+          FileSystemEntityType.directory) {
+        throw FileSystemException('Missing Mushaf directory', path);
+      }
+      final header = Uint8List(20);
+      final data = ByteData.sublistView(header);
+      for (var page = 1; page <= expectedPageCount; page++) {
+        final file = File('$path/$page.webp');
+        if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
+            FileSystemEntityType.file) {
+          throw StateError('Missing Mushaf page $page');
+        }
+        final input = file.openSync();
+        try {
+          final length = input.lengthSync();
+          if (input.readIntoSync(header) != header.length ||
+              data.getUint32(0) != 0x52494646 || // RIFF
+              data.getUint32(8) != 0x57454250 || // WEBP
+              data.getUint32(4, Endian.little) + 8 != length ||
+              !const {0x56503820, 0x5650384c, 0x56503858}.contains(
+                data.getUint32(12), // VP8, VP8L or VP8X
+              ) ||
+              data.getUint32(16, Endian.little) == 0 ||
+              data.getUint32(16, Endian.little) + header.length > length) {
+            throw StateError('Damaged Mushaf page $page');
+          }
+        } finally {
+          input.closeSync();
+        }
+      }
+    });
   }
 
   static Future<void> installMushafDirectory(
@@ -340,6 +370,8 @@ abstract final class MushafInstaller {
     final mushafDir = Directory('${dir.path}/$mushaf');
     final backupDir = Directory('${dir.path}/${mushaf}_backup');
 
+    // A failed repair must leave the current pages and any backup intact.
+    await validateMushafDirectory(pendingDir, expectedMushafPageCount(mushaf));
     if (backupDir.existsSync()) {
       await backupDir.delete(recursive: true);
     }
@@ -362,5 +394,6 @@ abstract final class MushafInstaller {
       }
       rethrow;
     }
+    QuranPageCache.evictDirectory(mushafDir);
   }
 }

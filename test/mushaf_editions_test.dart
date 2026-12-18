@@ -107,6 +107,67 @@ void main() {
   }
 
   test(
+    'Madani 1441H page 300 survives repeated switches and restarts',
+    () async {
+      const madani = 'madani_1441h_15';
+      const indoPak = 'indopak_tajweed';
+      SharedPreferences.setMockInitialValues({'mushaf': madani});
+      await StorageManager.saveCurrentPage(300);
+      for (var i = 0; i < 3; i++) {
+        await StorageManager.selectMushaf(indoPak, source: madani, page: 300);
+        expect(await StorageManager.getCurrentPage(), 415);
+        await StorageManager.saveCurrentPage(415);
+        await (await SharedPreferences.getInstance()).reload();
+        await StorageManager.selectMushaf(madani);
+        expect(await StorageManager.getCurrentPage(), 300);
+      }
+      await StorageManager.selectMushaf(indoPak);
+      await StorageManager.saveCurrentPage(416);
+      await StorageManager.saveCurrentPage(415);
+      await StorageManager.selectMushaf(madani);
+      // Turning away and back establishes a new starting point at 18:26.
+      expect(await StorageManager.getCurrentPage(), 299);
+    },
+  );
+
+  test(
+    'all edition pairs return to the exact file, including split ayahs and covers',
+    () async {
+      for (final origin in MushafEdition.all) {
+        final id = origin.id;
+        final split = [
+          for (var i = origin.firstAyahPage + 1; i <= origin.lastAyahPage; i++)
+            if (PageAyahIndex.ayahsForPage(i, mushaf: id).first ==
+                PageAyahIndex.ayahsForPage(i - 1, mushaf: id).last)
+              i,
+        ].firstOrNull;
+        for (final page in {
+          origin.firstPage,
+          origin.lastPage,
+          ?split,
+          origin.firstAyahPage + 160,
+        }) {
+          SharedPreferences.setMockInitialValues({'mushaf': id});
+          await StorageManager.saveCurrentPage(page);
+          for (final target in MushafEdition.all.where((e) => e != origin)) {
+            await StorageManager.selectMushaf(target.id);
+            expect(
+              await StorageManager.getCurrentPage(),
+              PageAyahIndex.correspondingPage(page, from: id, to: target.id),
+            );
+          }
+          await StorageManager.selectMushaf(id);
+          expect(
+            await StorageManager.getCurrentPage(),
+            page,
+            reason: '$id page $page',
+          );
+        }
+      }
+    },
+  );
+
+  test(
     'switching follows the passage, including across the original 851 limit',
     () async {
       SharedPreferences.setMockInitialValues({'CurrentPage1': 842});

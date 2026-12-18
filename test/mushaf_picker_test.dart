@@ -11,6 +11,8 @@ import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:mushaf_two_page/utils/page_ayah_index.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fixtures/mushaf_files.dart';
+
 // Real filesystem futures need an event-loop turn between fake-async frames.
 Future<void> pumpUntil(WidgetTester tester, Finder finder) async {
   for (var i = 0; i < 100 && finder.evaluate().isEmpty; i++) {
@@ -104,11 +106,7 @@ void main() {
     final docs = await tester.runAsync(() async {
       final dir = await Directory.systemTemp.createTemp('offload');
       for (final id in ['indopak_tajweed', 'madani_1441h_15']) {
-        final folder = await Directory('${dir.path}/$id').create();
-        await File('${folder.path}/1.webp').create();
-        await File(
-          '${folder.path}/${MushafEdition.of(id).fileCount}.webp',
-        ).create();
+        writeTestMushaf(dir, id);
       }
       return dir;
     });
@@ -166,11 +164,7 @@ void main() {
     (tester) async {
       final docs = await tester.runAsync(() async {
         final dir = await Directory.systemTemp.createTemp('picker');
-        final pages = await Directory(
-          '${dir.path}/indopak_classic_11',
-        ).create();
-        await File('${pages.path}/1.webp').create();
-        await File('${pages.path}/1215.webp').create();
+        writeTestMushaf(dir, 'indopak_classic_11');
         return dir;
       });
       const channel = MethodChannel('plugins.flutter.io/path_provider');

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/bookmark.dart';
 import '../models/mushaf_edition.dart';
+import '../models/quran_audio.dart' show quranAyahCounts;
 import '../utils/cache.dart';
 import '../utils/page_ayah_index.dart';
 import 'mushaf_installer.dart';
@@ -26,15 +27,21 @@ class StorageManager {
 
   static String _pageKey(String id) => '${_kCurrentPageKey}_$id';
 
+  static String _originKey(String id) => 'reading_origin_v1_$id';
+
   static Future<void> saveCurrentPage(
     int page, {
     int? maxPage,
     String? mushaf,
   }) async {
     if (page < 1 || (maxPage != null && page > maxPage)) return;
-    final id = mushaf ?? await getMushaf();
+    final id = MushafEdition.of(mushaf ?? await getMushaf()).id;
     final prefs = await SharedPreferences.getInstance();
+    final moved = prefs.getInt(_pageKey(id)) != page;
     await prefs.setInt(_pageKey(id), page);
+    if (moved && prefs.containsKey(_originKey(id))) {
+      await prefs.remove(_originKey(id));
+    }
   }
 
   static Future<int> getCurrentPage() async {
@@ -49,62 +56,122 @@ class StorageManager {
     return page.clamp(edition.firstPage, edition.lastPage);
   }
 
-  /// Write the mapped position before making the new edition active so that
-  /// closing the app from Settings cannot resume at an unrelated file number.
+  /// Keep the original page across edition changes. A new layout may start
+  /// earlier, and even the same ayah can span two pages. Reusing the origin
+  /// preserves the exact leaf on return, including after an app restart.
   static Future<void> selectMushaf(
     String id, {
     String? source,
     int? page,
   }) async {
-    final from = source ?? await getMushaf();
+    final from = MushafEdition.of(source ?? await getMushaf());
+    final target = MushafEdition.of(id);
     final current = page ?? await getCurrentPage();
-    await PageAyahIndex.ensureLoaded(from);
-    await PageAyahIndex.ensureLoaded(id);
-    final mapped = PageAyahIndex.correspondingPage(current, from: from, to: id);
-    await saveCurrentPage(mapped, mushaf: id);
-    await saveMushaf(id);
+    final prefs = await SharedPreferences.getInstance();
+    var origin = from;
+    var originPage = current;
+    final saved = prefs.get(_originKey(from.id));
+    if (saved case [String mapped, String originalId, String originalPage]) {
+      final edition = MushafEdition.find(originalId);
+      final number = int.tryParse(originalPage);
+      if (mapped == '$current' &&
+          edition != null &&
+          number != null &&
+          number >= edition.firstPage &&
+          number <= edition.lastPage) {
+        origin = edition;
+        originPage = number;
+      }
+    }
+    await PageAyahIndex.ensureLoaded(origin.id);
+    await PageAyahIndex.ensureLoaded(target.id);
+    final mapped = PageAyahIndex.correspondingPage(
+      originPage,
+      from: origin.id,
+      to: target.id,
+    );
+    // Write both pieces before publishing the new selection. The mapped
+    // page guard above also rejects a stale origin after a partial write.
+    await prefs.setInt(_pageKey(target.id), mapped);
+    await prefs.setStringList(_originKey(target.id), [
+      '$mapped',
+      origin.id,
+      '$originPage',
+    ]);
+    await saveMushaf(target.id);
   }
 
-  /// Persists the list of bookmarks
-  /// Each bookmark is stored as a JSON string
+  static Iterable<String> _storedBookmarks(SharedPreferences prefs) {
+    final rows = prefs.get(_kBookmarkKey);
+    return rows is List ? rows.whereType<String>() : const <String>[];
+  }
+
+  /// Treat each bookmark independently. Older page bookmarks may omit
+  /// the edition or display name. A verse bookmark needs both coordinates.
+  static Bookmark? _readBookmark(String raw) {
+    final Object? value;
+    try {
+      value = jsonDecode(raw);
+    } on FormatException {
+      return null;
+    }
+    if (value is! Map<String, dynamic>) return null;
+    final id = value['mushaf'] ?? 'indopak_tajweed';
+    final edition = id is String ? MushafEdition.find(id) : null;
+    final page = value['pageNumber'];
+    if (edition == null ||
+        page is! int ||
+        page < edition.firstPage ||
+        page > edition.lastPage) {
+      return null;
+    }
+    final surah = value['surahNumber'];
+    final ayah = value['ayah'];
+    if (surah != null &&
+        (surah is! int || surah < 1 || surah > quranAyahCounts.length)) {
+      return null;
+    }
+    if (ayah != null &&
+        (surah is! int ||
+            ayah is! int ||
+            ayah < 1 ||
+            ayah > quranAyahCounts[surah - 1])) {
+      return null;
+    }
+    final name = value['surah'];
+    return Bookmark(
+      pageNumber: page,
+      mushaf: edition.id,
+      surahNumber: surah as int?,
+      ayah: ayah as int?,
+      surah: name is String ? name : null,
+    );
+  }
+
   static Future<void> saveBookmarks(
     List<Bookmark> bookmarks, {
     String? mushaf,
   }) async {
+    final id = mushaf ?? bookmarks.firstOrNull?.mushaf;
+    if (id == null) return;
+    final target = MushafEdition.of(id).id;
     final prefs = await SharedPreferences.getInstance();
-
-    final List<String>? existingJson = prefs.getStringList(_kBookmarkKey);
-
-    final existing = existingJson == null
-        ? <Bookmark>[]
-        : existingJson.map((e) => Bookmark.fromMap(jsonDecode(e))).toList();
-
-    final targetMushaf =
-        mushaf ?? (bookmarks.isNotEmpty ? bookmarks.first.mushaf : null);
-
-    if (targetMushaf != null) {
-      // remove old bookmarks for this mushaf only
-      existing.removeWhere((b) => b.mushaf == targetMushaf);
-
-      // add the updated ones
-      existing.addAll(bookmarks);
-    }
-
-    final jsonList = existing.map((b) => jsonEncode(b.toMap())).toList();
-
-    await prefs.setStringList(_kBookmarkKey, jsonList);
+    // Leave other editions and unreadable entries untouched. Reading and
+    // updating a healthy bookmark must never depend on decoding every row.
+    await prefs.setStringList(_kBookmarkKey, [
+      for (final row in _storedBookmarks(prefs))
+        if (_readBookmark(row)?.mushaf != target) row,
+      for (final bookmark in bookmarks) jsonEncode(bookmark.toMap()),
+    ]);
   }
 
-  /// Retrieves all saved bookmarks
-  /// Returns an empty list if none exist
   static Future<List<Bookmark>> getBookmarks(String currentMushaf) async {
     final prefs = await SharedPreferences.getInstance();
-    final List<String>? jsonList = prefs.getStringList(_kBookmarkKey);
-    if (jsonList == null) return [];
-
-    return jsonList
-        .map((s) => Bookmark.fromMap(jsonDecode(s)))
-        .where((b) => b.mushaf == currentMushaf)
+    final id = MushafEdition.of(currentMushaf).id;
+    return _storedBookmarks(prefs)
+        .map(_readBookmark)
+        .whereType<Bookmark>()
+        .where((bookmark) => bookmark.mushaf == id)
         .toList();
   }
 

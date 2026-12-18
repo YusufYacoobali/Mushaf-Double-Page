@@ -8,6 +8,8 @@ import 'package:mushaf_two_page/logic/mushaf_installer.dart';
 import 'package:mushaf_two_page/models/mushaf_edition.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fixtures/mushaf_files.dart';
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   late Directory documents;
@@ -68,11 +70,8 @@ void main() {
   test(
     'opens an existing edition and restores its files if a replacement fails',
     () async {
-      final installed = await Directory('${documents.path}/madani').create();
-      final first = await File(
-        '${installed.path}/1.webp',
-      ).writeAsString('existing');
-      await File('${installed.path}/624.webp').create();
+      final installed = writeTestMushaf(documents, 'madani');
+      final first = File('${installed.path}/1.webp');
       final messages = <String>[];
       await StorageManager.ensureMushafDownloaded(
         'madani',
@@ -85,7 +84,7 @@ void main() {
         StorageManager.installMushafDirectory(missing, 'madani'),
         throwsA(isA<FileSystemException>()),
       );
-      expect(await first.readAsString(), 'existing');
+      expect(await first.readAsBytes(), webpPixel);
       expect(await StorageManager.isMushafAvailable('madani'), isTrue);
       expect(await StorageManager.getCurrentPage(), 45);
       expect(
@@ -94,6 +93,66 @@ void main() {
       );
     },
   );
+
+  test(
+    'an installation flag and two endpoints cannot mask missing pages',
+    () async {
+      const id = 'madani_1441h_15';
+      await StorageManager.markMushafDownloaded(id, 1);
+      final folder = await Directory('${documents.path}/$id').create();
+      for (final number in [1, 640]) {
+        await File('${folder.path}/$number.webp').writeAsBytes(webpPixel);
+      }
+      expect(await StorageManager.isMushafUpToDate(id, 1), isTrue);
+      expect(await StorageManager.isMushafAvailable(id), isFalse);
+
+      // Stop at the first download event so no network request is needed.
+      final downloading = StateError('repair requested');
+      await expectLater(
+        StorageManager.ensureMushafDownloaded(
+          id,
+          1,
+          onProgress: (status) {
+            if (status.message == 'Downloading Mushaf') throw downloading;
+          },
+        ),
+        throwsA(same(downloading)),
+      );
+    },
+  );
+
+  test(
+    'a missing, empty, invalid or truncated middle page needs repair',
+    () async {
+      final folder = writeTestMushaf(documents, 'madani');
+      final page = File('${folder.path}/302.webp');
+      await page.rename('${folder.path}/999.webp');
+      expect(await StorageManager.isMushafAvailable('madani'), isFalse);
+      for (final bytes in [
+        <int>[],
+        List<int>.filled(34, 1),
+        webpPixel.sublist(0, 28),
+      ]) {
+        await page.writeAsBytes(bytes);
+        expect(await StorageManager.isMushafAvailable('madani'), isFalse);
+      }
+      await page.writeAsBytes(webpPixel);
+      expect(await StorageManager.isMushafAvailable('madani'), isTrue);
+    },
+  );
+
+  test('rejects a damaged replacement before moving working pages', () async {
+    final installed = writeTestMushaf(documents, 'madani');
+    final pending = Directory('${documents.path}/madani_pending')..createSync();
+    File('${pending.path}/1.webp').writeAsBytesSync(webpPixel);
+    await expectLater(
+      StorageManager.installMushafDirectory(pending, 'madani'),
+      throwsStateError,
+    );
+    expect(await StorageManager.isMushafAvailable('madani'), isTrue);
+    expect(await File('${installed.path}/222.webp').readAsBytes(), webpPixel);
+    expect(Directory('${documents.path}/madani_backup').existsSync(), isFalse);
+  });
 
   test(
     'rejects incomplete archives and duplicate page numbers before swapping',
@@ -133,7 +192,7 @@ void main() {
       final zip = File('${documents.path}/quran_madani.zip');
       final count = StorageManager.expectedMushafPageCount('madani');
       for (var page = 1; page < count; page++) {
-        archive.addFile(ArchiveFile.bytes('pages/$page.webp', [1]));
+        archive.addFile(ArchiveFile.bytes('pages/$page.webp', webpPixel));
       }
       await zip.writeAsBytes(ZipEncoder().encode(archive));
       await expectLater(
@@ -141,15 +200,16 @@ void main() {
         throwsStateError,
       );
       expect(await StorageManager.isMushafAvailable('madani'), isFalse);
-      archive.addFile(ArchiveFile.bytes('pages/$count.webp', [2]));
+      archive.addFile(ArchiveFile.bytes('pages/$count.webp', webpPixel));
       await zip.writeAsBytes(ZipEncoder().encode(archive));
       final stage = await StorageManager.unzipMushaf(zip, 'madani');
       expect(stage.path, '${documents.path}/madani_pending');
       await StorageManager.validateMushafDirectory(stage, count);
       await StorageManager.installMushafDirectory(stage, 'madani');
-      expect(await File('${documents.path}/madani/$count.webp').readAsBytes(), [
-        2,
-      ]);
+      expect(
+        await File('${documents.path}/madani/$count.webp').readAsBytes(),
+        webpPixel,
+      );
       expect(await StorageManager.isMushafAvailable('madani'), isTrue);
     },
   );
