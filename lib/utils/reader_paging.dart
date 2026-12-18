@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import 'page_mapper.dart';
+import '../models/mushaf_edition.dart';
 import 'reader_layout.dart';
 
 enum PageTurnPhase { idle, dragging, settling }
@@ -11,10 +11,30 @@ enum PageTurnPhase { idle, dragging, settling }
 /// follower. [focusedPage] and [visiblePages] always describe the committed
 /// view. A partially turned sheet has a separate [destinationIndex].
 class ReaderPaging extends ChangeNotifier {
-  ReaderPaging({required int initialPage, required this.lastPage})
-    : _focusedPage = initialPage.clamp(1, lastPage);
+  ReaderPaging({
+    required int initialPage,
+    required this.lastPage,
+    this.firstPage = 1,
+    this.openingBlank = true,
+  }) : _focusedPage = initialPage.clamp(firstPage, lastPage);
 
-  int lastPage;
+  factory ReaderPaging.forEdition(MushafEdition edition, int initialPage) =>
+      ReaderPaging(
+        initialPage: initialPage,
+        firstPage: edition.firstPage,
+        lastPage: edition.lastPage,
+        openingBlank: edition.includeCovers,
+      );
+
+  void switchEdition(MushafEdition edition, int page) {
+    firstPage = edition.firstPage;
+    lastPage = edition.lastPage;
+    openingBlank = edition.includeCovers;
+    configure(mode, force: true, focusPage: page);
+  }
+
+  int firstPage, lastPage;
+  bool openingBlank;
   int _focusedPage;
   int get focusedPage => _focusedPage;
   ReaderPageMode _mode = ReaderPageMode.single;
@@ -53,25 +73,29 @@ class ReaderPaging extends ChangeNotifier {
   bool get singlePage => mode == ReaderPageMode.single;
   bool get book => mode == ReaderPageMode.dualScreenBook;
   int get index => indexFor(focusedPage);
-  int get pageCount => book
-      ? (lastPage - _bookStart) ~/ 2 + 1
-      : singlePage
-      ? lastPage
-      : lastPage ~/ 2 + 1;
-  int indexFor(int page) => book
-      ? (page - _bookStart) ~/ 2
-      : PageMapper.pageIndexFromLogical(page, singlePage);
-  int firstPageAt(int index) => book
-      ? _bookStart + index * 2
-      : PageMapper.logicalFromPageIndex(index, singlePage);
+  // The original scans begin with a single left cover. The other scans
+  // open on Al-Fatihah on the right, even when its file number is odd.
+  int get _spreadStart =>
+      book ? _bookStart : firstPage - (openingBlank ? 1 : 0);
+  int get pageCount => singlePage
+      ? lastPage - firstPage + 1
+      : (lastPage - _spreadStart) ~/ 2 + 1;
+  int indexFor(int page) =>
+      singlePage ? page - firstPage : (page - _spreadStart) ~/ 2;
+  int rightPageAt(int index) => _spreadStart + index * 2;
+  int firstPageAt(int index) => singlePage
+      ? firstPage + index
+      : book
+      ? rightPageAt(index)
+      : rightPageAt(index).clamp(firstPage, lastPage);
 
   /// Physical position on the open spread. A blank boundary leaf has no file.
   int? pageAt(int index, {required bool left}) {
     if (index < 0 || index >= pageCount) return null;
     if (singlePage) return firstPageAt(index);
-    final right = book ? firstPageAt(index) : index * 2;
+    final right = rightPageAt(index);
     final page = right + (left ? 1 : 0);
-    return page >= 1 && page <= lastPage ? page : null;
+    return page >= firstPage && page <= lastPage ? page : null;
   }
 
   List<int> get visiblePages => pagesFor(focusedPage);
@@ -88,11 +112,11 @@ class ReaderPaging extends ChangeNotifier {
       return;
     }
     _focusedPage = (focusPage ?? _pendingTarget ?? focusedPage).clamp(
-      1,
+      firstPage,
       lastPage,
     );
     if (next == ReaderPageMode.dualScreenBook) {
-      _bookStart = focusedPage.isEven ? 0 : 1;
+      _bookStart = firstPage - (focusedPage - firstPage) % 2;
     }
     _mode = next;
     if (focusPage != null) _commandOperation = null;
@@ -176,7 +200,8 @@ class ReaderPaging extends ChangeNotifier {
     final manualCommit = _completing && _pendingTarget == null;
     if (_completing) {
       _focusedPage =
-          _pendingTarget ?? firstPageAt(_destinationIndex!).clamp(1, lastPage);
+          _pendingTarget ??
+          firstPageAt(_destinationIndex!).clamp(firstPage, lastPage);
     }
     _end(true);
     notifyListeners();
@@ -197,7 +222,7 @@ class ReaderPaging extends ChangeNotifier {
   /// commands commit directly. Programmatic commits belong to the caller.
   Future<bool> goTo(int page, {bool animate = false}) {
     if (_disposed) return Future<bool>.value(false);
-    final target = page.clamp(1, lastPage);
+    final target = page.clamp(firstPage, lastPage);
     if (animate && _pendingTarget == target) return _settlement!.future;
     final next = indexFor(target);
     final previousProgress = _pendingTarget != null && _destinationIndex == next

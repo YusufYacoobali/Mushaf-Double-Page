@@ -6,13 +6,15 @@ The app is live and actively maintained.
 
 ## Features
 
-- Indo-Pak Tajweed and Madani Mushafs, with page zoom and light/dark appearance.
+- Eleven Indo-Pak and Madani editions in **Settings → Pick Mushaf**, with
+  zoomable previews, download sizes and offline availability.
 - Single pages in ordinary phone/tablet portrait, facing pages where the layout
   supports them, and display-region handling for foldable devices.
 - RTL page-turn animation. Single-page turns use a printed front and blank
   reverse; two-page turns carry the corresponding page content.
 - EveryAyah recitation with ranges, surah queues, repeats, background/media
-  controls, offline audio saving and ayah highlighting.
+  controls and offline audio saving. Tap selection and printed ayah highlighting
+  are available on the original Indo-Pak Tajweed and Madani Classic editions.
 - Automatic page navigation as recitation advances. Scrollable two-page views
   bring the current page's ayah into view; fitted single-page views stay fixed.
 - Page and ayah bookmarks, selected-ayah actions, translations, tafsir and surah
@@ -35,12 +37,26 @@ from a physical Mushaf, with layouts suited to the current device and window.
 
 ## Development and documentation
 
-Run the local checks for `v9` with Flutter 3.38.1.
+Run the local checks with Flutter 3.38.1.
 
 ```sh
 flutter pub get
 flutter analyze --no-pub
 flutter test --no-pub
+```
+
+The [edition catalogue](lib/models/mushaf_edition.dart) uses the Firebase
+storage path `Quran-images/quran_<id>.zip`. Only previews and page maps ship
+with the app. Each map uses the numeric WebP filename, including any offset
+for front matter. Switching editions follows the first ayah of the focused page.
+
+To verify the nine additional editions locally, point `MUSHAF_PACKS` at the
+directory containing `packs/` and `maps/`. This checks the ZIP digests, uses
+the app installer in a temporary directory and compares the previews and
+navigation destinations with the source packs.
+
+```sh
+flutter test tool/verify_mushaf_packs_test.dart --dart-define=MUSHAF_PACKS=/path/to/Quran-WebP
 ```
 
 The maintenance record includes the ordinary-phone rendering commands and the native iOS and Android foldable workflow triggers. [Visual verification on v9](docs/refactoring-backlog.md#visual-verification-on-v9)

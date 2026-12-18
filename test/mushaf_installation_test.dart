@@ -4,6 +4,8 @@ import 'package:archive/archive.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/logic/storage_manager.dart';
+import 'package:mushaf_two_page/logic/mushaf_installer.dart';
+import 'package:mushaf_two_page/models/mushaf_edition.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -55,6 +57,37 @@ void main() {
         (await StorageManager.getBookmarks('madani')).single.pageNumber,
         45,
       );
+    },
+  );
+
+  test(
+    'rejects incomplete archives and duplicate page numbers before swapping',
+    () async {
+      final edition = MushafEdition.of('indopak_classic_13');
+      final zip = File('${documents.path}/invalid.zip');
+      final archive = Archive()
+        ..addFile(ArchiveFile.bytes('first/1.webp', [1]))
+        ..addFile(ArchiveFile.bytes('second/1.webp', [2]));
+      await zip.writeAsBytes(ZipEncoder().encode(archive));
+      await expectLater(
+        MushafInstaller.verifyDownload(zip, edition),
+        throwsStateError,
+      );
+      await expectLater(
+        StorageManager.unzipMushaf(zip, edition.id),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('duplicate'),
+          ),
+        ),
+      );
+      expect(
+        await Directory('${documents.path}/${edition.id}_pending').exists(),
+        isFalse,
+      );
+      expect(await StorageManager.getMushaf(), 'indopak_tajweed');
     },
   );
 

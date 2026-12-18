@@ -184,12 +184,7 @@ extension _ReaderOverlays on _MyPDFViewerState {
     int? focusAyah,
   }) {
     final requestedPage = logicalPage ?? _logicalPage;
-    final viewStartPage = _singlePage || (_paging?.book ?? false)
-        ? requestedPage
-        : PageMapper.logicalFromPageIndex(
-            PageMapper.pageIndexFromLogical(requestedPage, false),
-            false,
-          );
+    final viewStartPage = _paging!.pagesFor(requestedPage).first;
     // Indexed mushafs show the exact ayahs on the current physical page;
     // unindexed editions fall back to the surah(s) that page belongs to.
     final bool hasContent;
@@ -277,7 +272,9 @@ extension _ReaderOverlays on _MyPDFViewerState {
         SurahJuzNavigator.show(
           context: context,
           currentLogicalPage: _logicalPage,
-          currentSurah: _logicalPage >= 4 ? _surahHistory.current?.surah : null,
+          currentSurah: PageAyahIndex.hasPage(_mushaf, _logicalPage)
+              ? _surahHistory.current?.surah
+              : null,
           onJumpToSurah: (surah, page) =>
               _jumpToReadingPage(page, surah: surah),
           onJumpToPage: (page) {

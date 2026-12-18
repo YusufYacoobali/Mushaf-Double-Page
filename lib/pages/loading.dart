@@ -1,3 +1,4 @@
+import '../models/mushaf_edition.dart';
 import 'package:flutter/material.dart';
 import '../reader/reader_screen.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
@@ -27,7 +28,7 @@ class _LoadingScreenState extends State<LoadingScreen> {
 
       await StorageManager.ensureMushafDownloaded(
         mushaf,
-        mushaf == "indopak_tajweed" ? 1 : 2,
+        MushafEdition.of(mushaf).version,
         onProgress: (progress) {
           if (!mounted) return;
 

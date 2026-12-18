@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/bookmark.dart';
+import '../models/mushaf_edition.dart';
+import '../utils/page_ayah_index.dart';
 import 'mushaf_installer.dart';
 
 export 'mushaf_installer.dart'
@@ -20,22 +22,45 @@ class StorageManager {
   static const _pageScalePortraitKey = 'quran_single_page_scale';
   static const _pageScaleLandscapeKey = 'quran_landscape_page_scale';
 
-  /// Saves the current page number
-  /// Skips saving boundary pages such as the start screen and final page.
-  static Future<void> saveCurrentPage(int page, {int? maxPage}) async {
-    final isBoundaryPage = page == 0 || (maxPage != null && page >= maxPage);
+  static String _pageKey(String id) => '${_kCurrentPageKey}_$id';
 
-    if (!isBoundaryPage) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(_kCurrentPageKey, page);
-    }
+  static Future<void> saveCurrentPage(
+    int page, {
+    int? maxPage,
+    String? mushaf,
+  }) async {
+    if (page < 1 || (maxPage != null && page > maxPage)) return;
+    final id = mushaf ?? await getMushaf();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_pageKey(id), page);
   }
 
-  /// Retrieves the last saved page number
-  /// Defaults to 0 if no value has been stored yet
   static Future<int> getCurrentPage() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt(_kCurrentPageKey) ?? 1;
+    final edition = MushafEdition.of(await getMushaf());
+    // Only older builds saved a single file number for the original scans.
+    final legacy = edition.includeCovers
+        ? prefs.getInt(_kCurrentPageKey)
+        : null;
+    final page =
+        prefs.getInt(_pageKey(edition.id)) ?? legacy ?? edition.firstPage;
+    return page.clamp(edition.firstPage, edition.lastPage);
+  }
+
+  /// Write the mapped position before making the new edition active so that
+  /// closing the app from Settings cannot resume at an unrelated file number.
+  static Future<void> selectMushaf(
+    String id, {
+    String? source,
+    int? page,
+  }) async {
+    final from = source ?? await getMushaf();
+    final current = page ?? await getCurrentPage();
+    await PageAyahIndex.ensureLoaded(from);
+    await PageAyahIndex.ensureLoaded(id);
+    final mapped = PageAyahIndex.correspondingPage(current, from: from, to: id);
+    await saveCurrentPage(mapped, mushaf: id);
+    await saveMushaf(id);
   }
 
   /// Persists the list of bookmarks
@@ -158,7 +183,8 @@ class StorageManager {
 
   static Future<String> getMushaf() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('mushaf') ?? 'indopak_tajweed';
+    return MushafEdition.find(prefs.getString('mushaf') ?? '')?.id ??
+        'indopak_tajweed';
   }
 
   static Future<void> ensureMushafDownloaded(

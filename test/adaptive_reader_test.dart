@@ -7,6 +7,7 @@ import 'package:mushaf_two_page/components/adaptive_quran_pages.dart';
 import 'package:mushaf_two_page/components/reader_dock.dart';
 import 'package:mushaf_two_page/components/quran_page_turn_painter.dart';
 import 'package:mushaf_two_page/components/quran_page_turn_view.dart';
+import 'package:mushaf_two_page/models/mushaf_edition.dart';
 import 'package:mushaf_two_page/pages/page_view.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:mushaf_two_page/utils/reader_layout.dart';
@@ -149,6 +150,60 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'changing edition renders the right-hand opening and the final leaf',
+    (tester) async {
+      const size = Size(844, 390);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
+      final paging = ReaderPaging(initialPage: 4, lastPage: 851);
+      addTearDown(paging.dispose);
+      for (final edition in MushafEdition.all.where((e) => !e.includeCovers)) {
+        paging.switchEdition(edition, edition.firstPage);
+        final layout = ReaderLayout.resolve(
+          size: size,
+          pageAspectRatio: edition.aspectRatio,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AdaptiveQuranPages(
+              mushaf: edition.id,
+              paging: paging,
+              layout: layout,
+              singleScale: .8,
+              spreadScale: .7,
+              imagePath: (page) {
+                expect(
+                  page,
+                  inInclusiveRange(edition.firstPage, edition.lastPage),
+                );
+                return image;
+              },
+              isDarkMode: false,
+              aspectRatio: edition.aspectRatio,
+              highlightFor: (_) => [],
+              highlightColor: Colors.amber,
+              onPageChanged: (_) {},
+              onFocus: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        Finder leaf(int page) => find.byKey(ValueKey('quran-page-$page'));
+        final start = edition.firstPage;
+        expect(
+          tester.getCenter(leaf(start)).dx,
+          greaterThan(tester.getCenter(leaf(start + 1)).dx),
+        );
+        await paging.goTo(edition.lastPage);
+        await tester.pumpAndSettle();
+        expect(leaf(edition.lastPage), findsOneWidget);
+        expect(leaf(edition.lastPage + 1), findsNothing);
+      }
+    },
+  );
 
   for (final mushaf in ['indopak_tajweed', 'madani']) {
     testWidgets(

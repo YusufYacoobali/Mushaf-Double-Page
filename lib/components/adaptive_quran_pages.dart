@@ -115,6 +115,8 @@ class AdaptiveQuranPages extends StatelessWidget {
             layout.spreadLayout == ReaderSpreadLayout.centeredLandscape;
         final content = QuranPageView.doublePage(
           spreadIndex: index,
+          firstPage: paging.firstPage,
+          rightFilePage: paging.rightPageAt(index),
           totalPages: paging.lastPage + 1,
           pageScale: spreadScale,
           imagePath: imagePath,
@@ -127,7 +129,7 @@ class AdaptiveQuranPages extends StatelessWidget {
           onBackgroundTap: active ? onBackgroundTap : null,
           pageRegions: centered ? null : layout.pageRegions,
           centerShortLandscapeSpread: layout.centerShortLandscapeSpread,
-          bookFirstPage: paging.book ? paging.firstPageAt(index) : null,
+          book: paging.book,
           fitToViewport: layout.sizing == ReaderPageSizing.regionFit,
           verticalFollower: follower,
           wrapLeaf: wrapLeaf,

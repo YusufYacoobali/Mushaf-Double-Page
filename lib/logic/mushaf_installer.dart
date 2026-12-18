@@ -3,9 +3,12 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/mushaf_edition.dart';
 
 typedef MushafProgressCallback = void Function(MushafDownloadProgress progress);
 
@@ -13,7 +16,9 @@ class MushafDownloadProgress {
   final String message;
   final double? value;
 
-  const MushafDownloadProgress(this.message, [this.value]);
+  final Future<bool> Function()? cancel;
+
+  const MushafDownloadProgress(this.message, [this.value, this.cancel]);
 }
 
 void _extractMushafZipInIsolate(List<Object?> args) {
@@ -50,12 +55,21 @@ int _extractMushafZip(
   try {
     final archive = ZipDecoder().decodeStream(input);
     var count = 0;
+    final seen = <int>{};
 
     for (final entry in archive) {
       if (!entry.isFile || !entry.name.endsWith('.webp')) continue;
 
       final name = entry.name.split('/').last.split('\\').last;
-      if (name.isEmpty) continue;
+      final page = int.tryParse(name.split('.').first);
+      if (page == null ||
+          page < 1 ||
+          page > expectedPageCount ||
+          name != '$page.webp' ||
+          !seen.add(page) ||
+          entry.size == 0) {
+        throw StateError('Invalid or duplicate Mushaf page: $name');
+      }
 
       final output = OutputFileStream('$outputPath/$name');
       try {
@@ -94,6 +108,8 @@ abstract final class MushafInstaller {
     final zipFile = await downloadMushafZip(mushaf, onProgress: onProgress);
 
     try {
+      onProgress?.call(const MushafDownloadProgress('Checking download'));
+      await verifyDownload(zipFile, MushafEdition.of(mushaf));
       onProgress?.call(const MushafDownloadProgress('Preparing pages', 0));
       final tempDir = await unzipMushaf(
         zipFile,
@@ -108,6 +124,21 @@ abstract final class MushafInstaller {
       onProgress?.call(const MushafDownloadProgress('Opening Mushaf', 1));
     } finally {
       if (await zipFile.exists()) await zipFile.delete();
+    }
+  }
+
+  static Future<void> verifyDownload(File file, MushafEdition edition) async {
+    final expected = edition.sha256;
+    if (expected == null) return;
+    if (await file.length() != edition.bytes) {
+      throw StateError('Incomplete download for ${edition.id}');
+    }
+    final path = file.path;
+    final digest = await Isolate.run(
+      () async => (await sha256.bind(File(path).openRead()).first).toString(),
+    );
+    if (digest != expected) {
+      throw StateError('Mushaf download did not match the edition');
     }
   }
 
@@ -143,7 +174,7 @@ abstract final class MushafInstaller {
     MushafProgressCallback? onProgress,
   }) async {
     final ref = FirebaseStorage.instance.ref().child(
-      'Quran-images/quran_$mushaf.zip',
+      MushafEdition.of(mushaf).storagePath,
     );
 
     final dir = await getApplicationDocumentsDirectory();
@@ -151,20 +182,35 @@ abstract final class MushafInstaller {
     final file = File('${dir.path}/quran_$mushaf.zip');
 
     final task = ref.writeToFile(file);
-    final subscription = task.snapshotEvents.listen((snapshot) {
-      final totalBytes = snapshot.totalBytes;
-      if (totalBytes <= 0) return;
+    onProgress?.call(
+      MushafDownloadProgress('Downloading Mushaf', 0, task.cancel),
+    );
+    final subscription = task.snapshotEvents.listen(
+      (snapshot) {
+        final totalBytes = snapshot.totalBytes;
+        if (totalBytes <= 0) return;
 
-      final value = snapshot.bytesTransferred / totalBytes;
-      final percent = (value * 100).clamp(0, 100).round();
+        final value = snapshot.bytesTransferred / totalBytes;
+        final percent = (value * 100).clamp(0, 100).round();
 
-      onProgress?.call(
-        MushafDownloadProgress('Downloading Mushaf $percent%', value),
-      );
-    });
+        onProgress?.call(
+          MushafDownloadProgress(
+            'Downloading Mushaf $percent%',
+            value,
+            task.cancel,
+          ),
+        );
+      },
+      onError: (Object _) {
+        // The awaited task below reports the same error, including cancellation.
+      },
+    );
 
     try {
       await task;
+    } catch (_) {
+      if (await file.exists()) await file.delete();
+      rethrow;
     } finally {
       await subscription.cancel();
     }
@@ -172,15 +218,8 @@ abstract final class MushafInstaller {
     return file;
   }
 
-  static int expectedMushafPageCount(String mushaf) {
-    switch (mushaf) {
-      case 'madani':
-        return 624;
-      case 'indopak_tajweed':
-      default:
-        return 851;
-    }
-  }
+  static int expectedMushafPageCount(String mushaf) =>
+      MushafEdition.of(mushaf).fileCount;
 
   static Future<Directory> unzipMushaf(
     File zipFile,
@@ -197,16 +236,19 @@ abstract final class MushafInstaller {
     }
     await outputDir.create(recursive: true);
 
-    final count = await _extractMushafZipWithProgress(
-      zipFile.path,
-      outputDir.path,
-      expectedPageCount,
-      onProgress: onProgress,
-    );
-
-    validateExtractedPageCount(count, expectedPageCount);
-
-    return outputDir;
+    try {
+      final count = await _extractMushafZipWithProgress(
+        zipFile.path,
+        outputDir.path,
+        expectedPageCount,
+        onProgress: onProgress,
+      );
+      validateExtractedPageCount(count, expectedPageCount);
+      return outputDir;
+    } catch (_) {
+      if (await outputDir.exists()) await outputDir.delete(recursive: true);
+      rethrow;
+    }
   }
 
   static Future<int> _extractMushafZipWithProgress(

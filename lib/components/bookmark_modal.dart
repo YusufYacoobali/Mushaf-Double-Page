@@ -162,7 +162,7 @@ class BookmarksModal {
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  'p. ${PageAyahIndex.printedPage(previousSurah.page)}',
+                                  'p. ${PageAyahIndex.printedPage(previousSurah.page, mushaf: mushaf)}',
                                   style: TextStyle(
                                     color: palette.muted,
                                     fontSize: 11,

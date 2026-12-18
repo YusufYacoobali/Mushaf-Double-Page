@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../models/mushaf_edition.dart';
+
 /// Maps each physical mushaf page to the ayahs printed on it, so translation /
 /// tafseer can be shown page-by-page matching the printed Mushaf.
 ///
@@ -9,8 +11,7 @@ import 'package:flutter/services.dart' show rootBundle;
 /// generated separately for each printed layout. See the matching tools under
 /// `tool/` and `tool/cv_work/` for provenance and validation.
 ///
-/// Page numbering: the app's logical page is the printed page plus three cover
-/// screens, i.e. `logicalPage = printedPage + [printedPageOffset]`. An ayah that
+/// Maps use the actual WebP file numbers, including any front matter. An ayah that
 /// straddles a page break is listed on both pages (its words appear on both).
 ///
 class PageAyahIndex {
@@ -25,20 +26,21 @@ class PageAyahIndex {
   /// (surah * 1000 + ayah) -> earliest logical page the ayah appears on.
   static final Map<String, Map<int, int>> _ayahPage = {};
 
-  /// Logical page = printed mushaf page + this many cover screens.
-  static const int printedPageOffset = 3;
+  static final Map<String, Map<int, int>> _surahEndPage = {};
 
-  static bool get isReady =>
-      _byMushaf.containsKey('indopak') && _byMushaf.containsKey('madani');
+  static bool get isReady => _byMushaf.length == MushafEdition.all.length;
 
+  /// Tools can load every edition. The reader only needs the active map.
   static Future<void> load() async {
-    if (isReady) return;
-    if (!_byMushaf.containsKey('indopak')) {
-      await _loadAsset('indopak', 'assets/arabic-text/indopak_page_map.json');
+    for (final edition in MushafEdition.all) {
+      await ensureLoaded(edition.id);
     }
-    if (!_byMushaf.containsKey('madani')) {
-      await _loadAsset('madani', 'assets/arabic-text/madani_page_map.json');
-    }
+  }
+
+  static Future<void> ensureLoaded(String mushaf) async {
+    final edition = MushafEdition.find(mushaf);
+    if (edition == null || supportsMushaf(mushaf)) return;
+    await _loadAsset(edition.mapKey, edition.pageMap);
   }
 
   static Future<void> _loadAsset(String mushaf, String path) async {
@@ -47,6 +49,7 @@ class PageAyahIndex {
 
     final map = <int, List<List<int>>>{};
     final surahStart = <int, int>{};
+    final surahEnd = <int, int>{};
     final ayahPage = <int, int>{};
 
     decoded.forEach((pageStr, segs) {
@@ -55,6 +58,7 @@ class PageAyahIndex {
       for (final s in segs as List) {
         final seg = [for (final e in s as List) e as int];
         segments.add(seg);
+        if (page > (surahEnd[seg[0]] ?? 0)) surahEnd[seg[0]] = page;
         // Record where each surah begins (its ayah-1 segment).
         if (seg[1] == 1) {
           final existing = surahStart[seg[0]];
@@ -72,6 +76,7 @@ class PageAyahIndex {
 
     _byMushaf[mushaf] = map;
     _surahStartPage[mushaf] = surahStart;
+    _surahEndPage[mushaf] = surahEnd;
     _ayahPage[mushaf] = ayahPage;
   }
 
@@ -157,6 +162,24 @@ class PageAyahIndex {
   static int? pageForSurah(int surah, {String mushaf = 'indopak_tajweed'}) =>
       _surahStartPage[_keyFor(mushaf)]?[surah];
 
+  static int? lastPageForSurah(int surah, {required String mushaf}) =>
+      _surahEndPage[_keyFor(mushaf)]?[surah];
+
+  /// Follow the same passage when switching between unrelated layouts.
+  static int correspondingPage(
+    int page, {
+    required String from,
+    required String to,
+  }) {
+    final source = MushafEdition.of(from);
+    final target = MushafEdition.of(to);
+    if (source == target) return page.clamp(target.firstPage, target.lastPage);
+    if (page < source.firstAyahPage) return target.firstAyahPage;
+    if (page > source.lastAyahPage) return target.lastAyahPage;
+    final anchor = segmentsForPage(page, mushaf: from).first;
+    return pageOfAyah(anchor[0], anchor[1], mushaf: to)!;
+  }
+
   /// The logical page a specific ayah appears on, or null if unknown.
   static int? pageOfAyah(
     int surah,
@@ -164,19 +187,11 @@ class PageAyahIndex {
     String mushaf = 'indopak_tajweed',
   }) => _ayahPage[_keyFor(mushaf)]?[surah * 1000 + ayah];
 
-  static int firstContentPageFor(String mushaf) {
-    final map = _byMushaf[_keyFor(mushaf)];
-    return map == null || map.isEmpty
-        ? 4
-        : map.keys.reduce((a, b) => a < b ? a : b);
-  }
+  static int firstContentPageFor(String mushaf) =>
+      MushafEdition.find(mushaf)?.firstAyahPage ?? 4;
 
-  static int lastContentPageFor(String mushaf) {
-    final map = _byMushaf[_keyFor(mushaf)];
-    return map == null || map.isEmpty
-        ? 850
-        : map.keys.reduce((a, b) => a > b ? a : b);
-  }
+  static int lastContentPageFor(String mushaf) =>
+      MushafEdition.find(mushaf)?.lastAyahPage ?? 850;
 
   static int totalPrintedPagesFor(String mushaf) =>
       lastContentPageFor(mushaf) - firstContentPageFor(mushaf) + 1;
@@ -185,6 +200,11 @@ class PageAyahIndex {
   static int get lastContentPage => lastContentPageFor('indopak');
   static int get totalPrintedPages => totalPrintedPagesFor('indopak');
 
-  /// The printed page number shown to the user (1-based in the Mushaf).
-  static int printedPage(int logicalPage) => logicalPage - printedPageOffset;
+  static int printedPage(
+    int logicalPage, {
+    String mushaf = 'indopak_tajweed',
+  }) => MushafEdition.of(mushaf).printedNumber(logicalPage);
+
+  static int lastPrintedNumber(String mushaf) =>
+      printedPage(lastContentPageFor(mushaf), mushaf: mushaf);
 }

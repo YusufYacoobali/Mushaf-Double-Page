@@ -1,3 +1,5 @@
+import '../models/mushaf_edition.dart';
+import 'mushaf_picker.dart';
 import 'package:mushaf_two_page/components/adaptive_surface.dart';
 import 'tasbeeh.dart';
 import 'package:mushaf_two_page/utils/app_motion.dart';
@@ -8,7 +10,10 @@ import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:mushaf_two_page/utils/app_review.dart';
 
 class Settings extends StatefulWidget {
-  const Settings({super.key});
+  const Settings({super.key, this.readerMushaf, this.readerPage});
+
+  final String? readerMushaf;
+  final int? readerPage;
 
   @override
   State<Settings> createState() => _SettingsState();
@@ -64,132 +69,22 @@ class _SettingsState extends State<Settings> {
     setState(() => ayahHighlightingEnabled = value);
   }
 
-  Future<void> _updateMushaf(String mushaf) async {
-    if (mushaf == selectedMushaf) return;
-
-    final version = _versionForMushaf(mushaf);
-    final needsDownload =
-        !await StorageManager.isMushafUpToDate(mushaf, version) ||
-        !await StorageManager.isMushafAvailable(mushaf);
-
-    if (!mounted) return;
-
-    ValueNotifier<MushafDownloadProgress>? progress;
-
-    if (needsDownload) {
-      progress = ValueNotifier(
-        const MushafDownloadProgress('Preparing download'),
-      );
-      _showDownloadingDialog(progress);
-
-      var downloadSucceeded = false;
-      try {
-        await StorageManager.ensureMushafDownloaded(
-          mushaf,
-          version,
-          onProgress: (value) {
-            progress?.value = value;
-          },
-        );
-        downloadSucceeded = true;
-      } catch (_) {
-      } finally {
-        if (mounted) {
-          Navigator.pop(context);
-        }
-        progress.dispose();
-      }
-
-      if (!downloadSucceeded) {
-        await _showDownloadErrorDialog();
-        return;
-      }
-    }
-
-    if (!mounted) return;
-
-    await StorageManager.saveMushaf(mushaf);
-
-    setState(() {
-      selectedMushaf = mushaf;
-    });
-  }
-
-  int _versionForMushaf(String mushaf) {
-    return mushaf == 'indopak_tajweed' ? 1 : 2;
-  }
-
-  void _showDownloadingDialog(ValueNotifier<MushafDownloadProgress> progress) {
-    showDialog(
-      animationStyle: AppMotion.style(context),
-      context: context,
-      barrierDismissible: false,
-      builder: (_) {
-        return Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+  Future<void> _pickMushaf(AppPalette palette) async {
+    final choice = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        settings: const RouteSettings(name: '/mushafs'),
+        builder: (_) => Theme(
+          data: palette.toThemeData(),
+          child: MushafPicker(
+            selected: selectedMushaf,
+            readerMushaf: widget.readerMushaf,
+            readerPage: widget.readerPage,
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: ValueListenableBuilder<MushafDownloadProgress>(
-              valueListenable: progress,
-              builder: (context, value, _) {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      value.message,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    LinearProgressIndicator(
-                      value: value.value,
-                      minHeight: 6,
-                      borderRadius: BorderRadius.circular(999),
-                      backgroundColor: AppPalette.forDarkMode(
-                        isDarkMode,
-                      ).accent.withValues(alpha: .12),
-                      color: AppPalette.forTheme(
-                        mushafDark: isDarkMode,
-                        appDark: isAppDarkMode,
-                      ).accent,
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        );
-      },
+        ),
+      ),
     );
-  }
-
-  Future<void> _showDownloadErrorDialog() async {
-    if (!mounted) return;
-
-    await showDialog(
-      animationStyle: AppMotion.style(context),
-      context: context,
-      builder: (_) {
-        return AlertDialog(
-          title: const Text('Download failed'),
-          content: const Text(
-            'Please check your connection and try changing Mushaf again.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('OK'),
-            ),
-          ],
-        );
-      },
-    );
+    if (mounted && choice != null) setState(() => selectedMushaf = choice);
   }
 
   Widget _sectionTitle(String text, Color color) {
@@ -270,70 +165,6 @@ class _SettingsState extends State<Settings> {
             activeThumbColor: palette.accent,
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildMushafOption({
-    required String title,
-    required String value,
-    required String previewImage,
-    required AppPalette palette,
-  }) {
-    final bool isSelected = selectedMushaf == value;
-
-    return GestureDetector(
-      onTap: () => _updateMushaf(value),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        width: 210,
-        margin: const EdgeInsets.only(right: 16),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: isSelected ? palette.accent : palette.border,
-            width: isSelected ? 2 : 1,
-          ),
-        ),
-        child: Column(
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.asset(
-                  previewImage,
-                  height: 170,
-                  width: double.infinity,
-                  fit: BoxFit.fill,
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            Row(
-              children: [
-                if (isSelected)
-                  Icon(Icons.check_circle, size: 18, color: palette.accent),
-
-                if (isSelected) const SizedBox(width: 6),
-
-                Expanded(
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: palette.surfaceText,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -490,6 +321,17 @@ class _SettingsState extends State<Settings> {
 
               const SizedBox(height: 24),
 
+              _settingsCard(
+                _navTile(
+                  palette: palette,
+                  icon: Icons.menu_book_rounded,
+                  title: 'Pick Mushaf',
+                  subtitle: MushafEdition.of(selectedMushaf).title,
+                  onTap: () => _pickMushaf(palette),
+                ),
+                palette,
+              ),
+
               _sectionTitle('YOUR JOURNEY', textPrimary),
 
               _settingsCard(
@@ -598,16 +440,17 @@ class _SettingsState extends State<Settings> {
               ),
               _sectionTitle('QURAN READER', textPrimary),
 
-              _settingsCard(
-                _buildSwitch(
-                  'Ayah highlighting',
-                  ayahHighlightingEnabled,
+              if (MushafEdition.of(selectedMushaf).hasAyahRegions)
+                _settingsCard(
+                  _buildSwitch(
+                    'Ayah highlighting',
+                    ayahHighlightingEnabled,
+                    palette,
+                    _updateAyahHighlighting,
+                    icon: Icons.highlight_alt_rounded,
+                  ),
                   palette,
-                  _updateAyahHighlighting,
-                  icon: Icons.highlight_alt_rounded,
                 ),
-                palette,
-              ),
 
               _settingsCard(
                 _buildSwitch(
@@ -619,51 +462,9 @@ class _SettingsState extends State<Settings> {
                     if (mounted) setState(() => controlsArrowOnly = value);
                   },
                   icon: Icons.touch_app_outlined,
-                  subtitle:
-                      'Highlight ayahs without opening the navigation and audio bars.',
-                ),
-                palette,
-              ),
-
-              _sectionTitle('QURAN LAYOUT', textPrimary),
-
-              _settingsCard(
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Choose the Mushaf layout you prefer.',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: palette.surfaceMuted,
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    SizedBox(
-                      height: 250,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          _buildMushafOption(
-                            title: 'Indo-Pak Tajweed (13 lines)',
-                            value: 'indopak_tajweed',
-                            previewImage:
-                                'assets/mushaf/indopak_tajweed_preview.png',
-                            palette: palette,
-                          ),
-
-                          _buildMushafOption(
-                            title: 'Madani (15 lines)',
-                            value: 'madani',
-                            previewImage: 'assets/mushaf/madani_preview.png',
-                            palette: palette,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  subtitle: MushafEdition.of(selectedMushaf).hasAyahRegions
+                      ? 'Highlight ayahs without opening the navigation and audio bars.'
+                      : 'Tap the arrow to open the navigation and audio bars.',
                 ),
                 palette,
               ),

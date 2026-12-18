@@ -1,8 +1,11 @@
+import '../models/mushaf_edition.dart';
 import 'juz_quarters.dart';
 import 'page_ayah_index.dart';
 
 ({int surah, int page}) juzDestination(int juz, int quarter, String mushaf) {
-  final divisions = mushaf == 'madani' ? madaniJuzQuarters : indopakJuzQuarters;
+  final divisions = MushafEdition.of(mushaf).isMadani
+      ? madaniJuzQuarters
+      : indopakJuzQuarters;
   final (surah, ayah) = divisions[juz - 1][quarter - 1];
   final page = PageAyahIndex.pageOfAyah(surah, ayah, mushaf: mushaf);
   if (page == null) throw StateError('Missing $mushaf page for $surah:$ayah');
@@ -10,15 +13,16 @@ import 'page_ayah_index.dart';
 }
 
 List<JuzRange> getJuzRanges(String mushaf) {
-  switch (mushaf) {
-    case "madani":
-      return madaniJuzRanges;
-    case "indopak":
-    case "indopak_tajweed":
-      return indopakJuzRanges;
-    default:
-      return indopakJuzRanges;
+  final edition = MushafEdition.find(mushaf);
+  if (edition == null ||
+      edition.includeCovers ||
+      !PageAyahIndex.supportsMushaf(mushaf)) {
+    return edition?.isMadani == true ? madaniJuzRanges : indopakJuzRanges;
   }
+  return [
+    for (var juz = 1; juz <= 30; juz++)
+      JuzRange(juz, juzDestination(juz, 1, mushaf).page),
+  ];
 }
 
 int pageFromJuz(int juz, String mushaf) {

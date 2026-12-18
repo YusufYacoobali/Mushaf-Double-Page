@@ -17,6 +17,7 @@ import '../components/translation_modal.dart';
 import '../logic/quran_audio_controller.dart';
 import '../logic/storage_manager.dart';
 import '../models/bookmark.dart';
+import '../models/mushaf_edition.dart';
 import '../models/quran_audio.dart';
 import '../pages/page_view.dart';
 import '../pages/settings.dart';
@@ -33,7 +34,6 @@ import '../utils/ios_device_idiom.dart';
 import '../utils/ios_display_regions.dart';
 import '../utils/navigator.dart';
 import '../utils/page_ayah_index.dart';
-import '../utils/page_mapper.dart';
 import '../utils/reader_geometry_probe.dart';
 import '../utils/reader_highlight_preferences.dart';
 import '../utils/reader_layout.dart';
@@ -168,6 +168,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     }
     _docDir = await getApplicationDocumentsDirectory();
     _mushaf = await StorageManager.getMushaf();
+    await PageAyahIndex.ensureLoaded(_mushaf);
     _surahHistory = RecentSurahHistory(_mushaf);
     await _surahHistory.load();
     await _loadBookmarks();
@@ -183,13 +184,12 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     _logicalPage = await StorageManager.getCurrentPage();
 
     if (!mounted) return;
-    _paging = ReaderPaging(initialPage: _logicalPage, lastPage: maxFilePage)
+    _paging = ReaderPaging.forEdition(_edition, _logicalPage)
       ..configure(ReaderPageMode.single);
 
     if (_isScrollbarVisible) _startHideScrollbarTimer();
     await TranslationManager.load();
     await SurahSummaryManager.load();
-    await PageAyahIndex.load();
     _recordSurahVisit();
     await AyahRectIndex.load();
     final savedHighlight = await ReaderHighlightPreferences.load(_mushaf);
@@ -235,7 +235,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
 
   void _jumpToReadingPage(int page, {int? surah}) {
     _audioVerticalFollower.invalidate();
-    final logical = page.clamp(1, maxFilePage);
+    final logical = page.clamp(_edition.firstPage, maxFilePage);
     _forgetAyahSelection();
     // A direct jump commits synchronously, including bookmark highlight resume.
     unawaited(_paging!.goTo(logical));
@@ -248,7 +248,13 @@ class _MyPDFViewerState extends State<MyPDFViewer>
       _logicalPage = page;
       _recordSurahVisit(surah: surah);
     });
-    unawaited(StorageManager.saveCurrentPage(page, maxPage: maxFilePage));
+    unawaited(
+      StorageManager.saveCurrentPage(
+        page,
+        maxPage: maxFilePage,
+        mushaf: _mushaf,
+      ),
+    );
     if (recordActivity) unawaited(_recordProgress());
   }
 
@@ -274,19 +280,13 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     });
   }
 
-  int get maxFilePage {
-    if (_mushaf == 'madani') return PageMapper.madaniLastFilePage;
-    return PageMapper.indopakLastFilePage;
-  }
-
-  int get totalPages {
-    return maxFilePage + 1;
-  }
+  MushafEdition get _edition => MushafEdition.of(_mushaf);
+  int get maxFilePage => _edition.lastPage;
 
   int get _firstVisiblePage => _paging!.pagesFor(_logicalPage).first;
 
   String imagePath(int logicalPage) {
-    final filePage = logicalPage.clamp(1, maxFilePage);
+    final filePage = logicalPage.clamp(_edition.firstPage, maxFilePage);
     return '${_docDir.path}/$_mushaf/$filePage.webp';
   }
 
@@ -377,7 +377,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   }
 
   void _highlightAyah(int page, int surah, int ayah) {
-    if (!_ayahHighlightingEnabled) return;
+    if (!_ayahHighlightingEnabled || !_edition.hasAyahRegions) return;
     _selectionKeptOpenOnUnfold = false;
     if (!_controlsArrowOnly) _hideScrollbarTimer?.cancel();
     setState(() {
@@ -415,7 +415,10 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   Future<void> _openSettings() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const Settings()),
+      MaterialPageRoute(
+        builder: (_) =>
+            Settings(readerMushaf: _mushaf, readerPage: _logicalPage),
+      ),
     );
 
     if (!mounted) return;
@@ -443,20 +446,16 @@ class _MyPDFViewerState extends State<MyPDFViewer>
 
     if (mushaf != _mushaf) {
       _audioVerticalFollower.invalidate();
-      if (_mushaf == 'indopak_tajweed' && mushaf == 'madani') {
-        _logicalPage = PageMapper.indoPakToMadani(_logicalPage);
-      }
-
-      if (_mushaf == 'madani' && mushaf == 'indopak_tajweed') {
-        _logicalPage = PageMapper.madaniToIndoPak(_logicalPage);
-      }
-
+      await PageAyahIndex.ensureLoaded(mushaf);
+      final page = await StorageManager.getCurrentPage();
+      if (!mounted) return;
       setState(() {
         _mushaf = mushaf;
-        _paging!.lastPage = maxFilePage;
-        _paging!.configure(_paging!.mode, force: true, focusPage: _logicalPage);
+        _logicalPage = page;
+        _paging!.switchEdition(_edition, page);
         _forgetAyahSelection();
       });
+      _scheduleAudioPageFollow();
       _surahHistory = RecentSurahHistory(_mushaf);
       await _surahHistory.load();
       if (!mounted) return;

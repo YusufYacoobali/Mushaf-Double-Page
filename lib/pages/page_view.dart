@@ -1,3 +1,4 @@
+import '../models/mushaf_edition.dart';
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
 import '../utils/cache.dart';
@@ -13,7 +14,7 @@ class QuranPageView {
   static const double madaniPageAspectRatio = 2096 / 3008;
 
   static double aspectRatioForMushaf(String mushaf) =>
-      mushaf == 'madani' ? madaniPageAspectRatio : pageAspectRatio;
+      MushafEdition.find(mushaf)?.aspectRatio ?? pageAspectRatio;
 
   static const double minPageScalePortrait = 0.7;
   static const double maxPageScalePortrait = 1.0;
@@ -173,16 +174,18 @@ class QuranPageView {
     ValueChanged<int>? onFocus,
     Widget Function(int, Widget)? wrapLeaf,
     List<Rect>? pageRegions,
-    int? bookFirstPage,
+    bool book = false,
+    int? rightFilePage,
+    int firstPage = 1,
     bool centerShortLandscapeSpread = false,
     bool fitToViewport = false,
     AudioVerticalFollower? verticalFollower,
   }) {
-    final leftIndex = spreadIndex * 2;
-    final rightIndex = leftIndex + 1;
-    int pageAt(int physical) => bookFirstPage == null
-        ? (physical == 0 ? rightIndex : leftIndex)
-        : bookFirstPage + (1 - physical);
+    final rightPageNumber = rightFilePage ?? spreadIndex * 2;
+    final leftPageNumber = rightPageNumber + 1;
+    int pageAt(int physical) =>
+        physical == 0 ? leftPageNumber : rightPageNumber;
+    bool visible(int page) => page >= firstPage && page < totalPages;
 
     Widget buildPage(int index, GlobalKey surfaceKey) {
       final path = imagePath(index);
@@ -234,7 +237,7 @@ class QuranPageView {
             // hinge-safe panel. Use the smaller fitted panel for BOTH pages so
             // navigation clearance or an off-centre hinge cannot change their
             // relative text size. Legacy/iPad spreads retain their width zoom.
-            final bookWidth = bookFirstPage == null && !fitToViewport
+            final bookWidth = !book && !fitToViewport
                 ? null
                 : pageRegions
                           .map(
@@ -248,7 +251,7 @@ class QuranPageView {
             return Stack(
               children: [
                 for (var physical = 0; physical < 2; physical++)
-                  if (pageAt(physical) >= 1 && pageAt(physical) < totalPages)
+                  if (visible(pageAt(physical)))
                     Positioned.fromRect(
                       rect: pageRegions[physical],
                       child: AudioVerticalViewport(
@@ -297,8 +300,8 @@ class QuranPageView {
                 clamped;
             return AudioVerticalViewport(
               pages: [
-                if (rightIndex >= 1 && rightIndex < totalPages) rightIndex,
-                if (leftIndex >= 1 && leftIndex < totalPages) leftIndex,
+                if (visible(leftPageNumber)) leftPageNumber,
+                if (visible(rightPageNumber)) rightPageNumber,
               ],
               follower: verticalFollower,
               onScrollFocus: onFocus,
@@ -309,15 +312,15 @@ class QuranPageView {
                   children: [
                     SizedBox(
                       width: width,
-                      child: rightIndex >= 1 && rightIndex < totalPages
-                          ? framedPage(rightIndex, viewport)
+                      child: visible(leftPageNumber)
+                          ? framedPage(leftPageNumber, viewport)
                           : null,
                     ),
                     const SizedBox(width: 1),
                     SizedBox(
                       width: width,
-                      child: leftIndex >= 1 && leftIndex < totalPages
-                          ? framedPage(leftIndex, viewport)
+                      child: visible(rightPageNumber)
+                          ? framedPage(rightPageNumber, viewport)
                           : null,
                     ),
                   ],
@@ -330,8 +333,8 @@ class QuranPageView {
 
           return AudioVerticalViewport(
             pages: [
-              if (rightIndex >= 1 && rightIndex < totalPages) rightIndex,
-              if (leftIndex >= 1 && leftIndex < totalPages) leftIndex,
+              if (visible(leftPageNumber)) leftPageNumber,
+              if (visible(rightPageNumber)) rightPageNumber,
             ],
             follower: verticalFollower,
             onScrollFocus: onFocus,
@@ -345,16 +348,16 @@ class QuranPageView {
               Widget? leftPage;
               Widget? rightPage;
 
-              if (rightIndex >= 1 && rightIndex < totalPages) {
+              if (visible(leftPageNumber)) {
                 leftPage = SizedBox(
                   width: pageWidth,
-                  child: framedPage(rightIndex, viewport),
+                  child: framedPage(leftPageNumber, viewport),
                 );
               }
-              if (leftIndex >= 1 && leftIndex < totalPages) {
+              if (visible(rightPageNumber)) {
                 rightPage = SizedBox(
                   width: pageWidth,
-                  child: framedPage(leftIndex, viewport),
+                  child: framedPage(rightPageNumber, viewport),
                 );
               }
 

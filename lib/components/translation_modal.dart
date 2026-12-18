@@ -181,7 +181,7 @@ class _TranslationModalState extends State<TranslationModal> {
       fontSize: preferences.fontSize,
       arabicScript: preferences.arabicScript,
     );
-    await PageAyahIndex.load();
+    await PageAyahIndex.ensureLoaded(_mushaf);
     _pageMode = PageAyahIndex.supportsMushaf(_mushaf);
     _load();
   }
@@ -404,13 +404,16 @@ class _TranslationModalState extends State<TranslationModal> {
     final bool onLast;
     if (_pageMode) {
       final view = _viewPages;
-      final firstPrinted = PageAyahIndex.printedPage(view.first);
-      final lastPrinted = PageAyahIndex.printedPage(view.last);
+      final firstPrinted = PageAyahIndex.printedPage(
+        view.first,
+        mushaf: _mushaf,
+      );
+      final lastPrinted = PageAyahIndex.printedPage(view.last, mushaf: _mushaf);
       onFirst = _logicalPage <= PageAyahIndex.firstContentPageFor(_mushaf);
       onLast = view.last >= PageAyahIndex.lastContentPageFor(_mushaf);
       title = firstPrinted == lastPrinted
-          ? 'Page $firstPrinted of ${PageAyahIndex.totalPrintedPagesFor(_mushaf)}'
-          : 'Pages $firstPrinted–$lastPrinted of ${PageAyahIndex.totalPrintedPagesFor(_mushaf)}';
+          ? 'Page $firstPrinted of ${PageAyahIndex.lastPrintedNumber(_mushaf)}'
+          : 'Pages $firstPrinted–$lastPrinted of ${PageAyahIndex.lastPrintedNumber(_mushaf)}';
       subtitle = _pageSubtitle();
     } else {
       final ayahCount = _allAyahs.length;

@@ -1,3 +1,4 @@
+import '../utils/page_ayah_index.dart';
 import 'package:flutter/material.dart';
 import 'package:mushaf_two_page/models/bookmark.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
@@ -40,6 +41,13 @@ class BookmarkWidgetState extends State<BookmarkWidget> {
   @override
   Widget build(BuildContext context) {
     final palette = widget.palette;
+    final bookmark = widget.bookmark;
+    final number = PageAyahIndex.hasPage(bookmark.mushaf, bookmark.pageNumber)
+        ? PageAyahIndex.printedPage(
+            bookmark.pageNumber,
+            mushaf: bookmark.mushaf,
+          )
+        : bookmark.pageNumber;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 10),
@@ -101,8 +109,8 @@ class BookmarkWidgetState extends State<BookmarkWidget> {
                       const SizedBox(height: 2),
                       Text(
                         widget.bookmark.isAyah
-                            ? 'Ayah ${widget.bookmark.ayah}  ·  Page ${widget.bookmark.pageNumber}'
-                            : 'Page ${widget.bookmark.pageNumber}',
+                            ? 'Ayah ${widget.bookmark.ayah}  ·  Page $number'
+                            : 'Page $number',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: palette.surfaceMuted,
                         ),

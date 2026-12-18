@@ -68,7 +68,7 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
   }
 
   Future<void> jump(int juz, int quarter) async {
-    if (!PageAyahIndex.isReady) await PageAyahIndex.load();
+    await PageAyahIndex.ensureLoaded(widget.mushaf);
     if (!mounted) return;
     final target = juzDestination(juz, quarter, widget.mushaf);
     Navigator.pop(context);

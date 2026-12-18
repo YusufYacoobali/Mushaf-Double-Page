@@ -1,13 +1,31 @@
+import '../models/mushaf_edition.dart';
+import 'page_ayah_index.dart';
+
+final _mappedRanges = <String, List<SurahRange>>{};
+
 List<SurahRange> getSurahRanges(String mushaf) {
-  switch (mushaf) {
-    case "madani":
-      return madaniSurahRanges;
-    case "indopak":
-    case "indopak_tajweed":
-      return indopakSurahRanges;
-    default:
-      return indopakSurahRanges;
+  final edition = MushafEdition.find(mushaf);
+  final names = edition?.isMadani == true
+      ? madaniSurahRanges
+      : indopakSurahRanges;
+  if (edition == null ||
+      edition.includeCovers ||
+      !PageAyahIndex.supportsMushaf(mushaf)) {
+    return names;
   }
+  return _mappedRanges.putIfAbsent(
+    mushaf,
+    () => [
+      for (final range in names.skip(1))
+        SurahRange(
+          range.surah,
+          PageAyahIndex.pageForSurah(range.surah, mushaf: mushaf)!,
+          PageAyahIndex.lastPageForSurah(range.surah, mushaf: mushaf)!,
+          range.name,
+          range.english,
+        ),
+    ],
+  );
 }
 
 String surahNameFromPage(int pageNumber, String mushaf) {
