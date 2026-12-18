@@ -124,7 +124,7 @@ import json,plistlib,sys,time
 rendered=json.load(open(sys.argv[1]));assert rendered['focusedPage']==6,rendered
 page=None
 for _ in range(10):
- page=plistlib.load(open(sys.argv[2],'rb')).get('flutter.CurrentPage1')
+ page=plistlib.load(open(sys.argv[2],'rb')).get('flutter.CurrentPage1_indopak_tajweed')
  if page==6:break
  time.sleep(.3)
 result={'expectedFocusedPage':6,'observedFocusedPage':page};json.dump(result,open('screenshots/duo-book-swipe-result.json','w'));assert page==6,result

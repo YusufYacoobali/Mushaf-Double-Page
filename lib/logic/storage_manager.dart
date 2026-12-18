@@ -12,7 +12,7 @@ import '../utils/page_ayah_index.dart';
 import 'mushaf_installer.dart';
 
 export 'mushaf_installer.dart'
-    show MushafDownloadProgress, MushafProgressCallback;
+    show MushafDownloadProgress, MushafProgressCallback, LocalMushaf;
 
 /// Reader preferences and bookmarks, with the original installation API for callers.
 class StorageManager {
@@ -37,7 +37,7 @@ class StorageManager {
     if (page < 1 || (maxPage != null && page > maxPage)) return;
     final id = MushafEdition.of(mushaf ?? await getMushaf()).id;
     final prefs = await SharedPreferences.getInstance();
-    final moved = prefs.getInt(_pageKey(id)) != page;
+    final moved = prefs.get(_pageKey(id)) != page;
     await prefs.setInt(_pageKey(id), page);
     if (moved && prefs.containsKey(_originKey(id))) {
       await prefs.remove(_originKey(id));
@@ -48,11 +48,13 @@ class StorageManager {
     final prefs = await SharedPreferences.getInstance();
     final edition = MushafEdition.of(await getMushaf());
     // Only older builds saved a single file number for the original scans.
-    final legacy = edition.includeCovers
-        ? prefs.getInt(_kCurrentPageKey)
-        : null;
-    final page =
-        prefs.getInt(_pageKey(edition.id)) ?? legacy ?? edition.firstPage;
+    final legacy = edition.includeCovers ? prefs.get(_kCurrentPageKey) : null;
+    final saved = prefs.get(_pageKey(edition.id));
+    final page = saved is int
+        ? saved
+        : legacy is int
+        ? legacy
+        : edition.firstPage;
     return page.clamp(edition.firstPage, edition.lastPage);
   }
 
@@ -118,13 +120,14 @@ class StorageManager {
     if (value is! Map<String, dynamic>) return null;
     final id = value['mushaf'] ?? 'indopak_tajweed';
     final edition = id is String ? MushafEdition.find(id) : null;
-    final page = value['pageNumber'];
-    if (edition == null ||
-        page is! int ||
-        page < edition.firstPage ||
-        page > edition.lastPage) {
-      return null;
-    }
+    if (edition == null) return null;
+    final rawPage = value['pageNumber'];
+    int? page =
+        rawPage is int &&
+            rawPage >= edition.firstPage &&
+            rawPage <= edition.lastPage
+        ? rawPage
+        : null;
     final surah = value['surahNumber'];
     final ayah = value['ayah'];
     if (surah != null &&
@@ -138,7 +141,23 @@ class StorageManager {
             ayah > quranAyahCounts[surah - 1])) {
       return null;
     }
-    final name = value['surah'];
+    // Prefer the actual leaf when a verse spans more than one page.
+    // Only repair coordinates in the edition whose index is available.
+    if (surah is int &&
+        ayah is int &&
+        PageAyahIndex.supportsMushaf(edition.id)) {
+      final matches =
+          page != null &&
+          PageAyahIndex.segmentsForPage(
+            page,
+            mushaf: edition.id,
+          ).any((s) => s[0] == surah && s[1] <= ayah && ayah <= s[2]);
+      if (!matches) {
+        page = PageAyahIndex.pageOfAyah(surah, ayah, mushaf: edition.id);
+      }
+    }
+    if (page == null) return null;
+    final name = page == rawPage ? value['surah'] : null;
     return Bookmark(
       pageNumber: page,
       mushaf: edition.id,
@@ -155,6 +174,9 @@ class StorageManager {
     final id = mushaf ?? bookmarks.firstOrNull?.mushaf;
     if (id == null) return;
     final target = MushafEdition.of(id).id;
+    if (!PageAyahIndex.supportsMushaf(target)) {
+      await PageAyahIndex.ensureLoaded(target);
+    }
     final prefs = await SharedPreferences.getInstance();
     // Leave other editions and unreadable entries untouched. Reading and
     // updating a healthy bookmark must never depend on decoding every row.
@@ -168,6 +190,7 @@ class StorageManager {
   static Future<List<Bookmark>> getBookmarks(String currentMushaf) async {
     final prefs = await SharedPreferences.getInstance();
     final id = MushafEdition.of(currentMushaf).id;
+    await PageAyahIndex.ensureLoaded(id);
     return _storedBookmarks(prefs)
         .map(_readBookmark)
         .whereType<Bookmark>()
@@ -177,7 +200,8 @@ class StorageManager {
 
   static Future<bool> getDarkMode() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_darkModeKey) ?? false;
+    final value = prefs.get(_darkModeKey);
+    return value is bool ? value : false;
   }
 
   static Future<void> saveDarkMode(bool value) async {
@@ -187,7 +211,8 @@ class StorageManager {
 
   static Future<bool> getAppDarkMode() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_appDarkModeKey) ?? false;
+    final value = prefs.get(_appDarkModeKey);
+    return value is bool ? value : false;
   }
 
   static Future<void> saveAppDarkMode(bool value) async {
@@ -197,7 +222,8 @@ class StorageManager {
 
   static Future<bool> getAyahHighlightingEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_ayahHighlightingKey) ?? true;
+    final value = prefs.get(_ayahHighlightingKey);
+    return value is bool ? value : true;
   }
 
   static Future<void> saveAyahHighlightingEnabled(bool value) async {
@@ -207,7 +233,8 @@ class StorageManager {
 
   static Future<bool> getFitPortraitText() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool('reader_fit_portrait_text') ?? true;
+    final value = prefs.get('reader_fit_portrait_text');
+    return value is bool ? value : true;
   }
 
   static Future<void> saveFitPortraitText(bool value) async {
@@ -217,7 +244,8 @@ class StorageManager {
 
   static Future<bool> getControlsArrowOnly() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool('reader_controls_arrow_only') ?? false;
+    final value = prefs.get('reader_controls_arrow_only');
+    return value is bool ? value : false;
   }
 
   static Future<void> saveControlsArrowOnly(bool value) async {
@@ -227,7 +255,8 @@ class StorageManager {
 
   static Future<bool> getReaderWhiteBackground() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool('reader_white_background') ?? false;
+    final value = prefs.get('reader_white_background');
+    return value is bool ? value : false;
   }
 
   static Future<void> saveReaderWhiteBackground(bool value) async {
@@ -242,7 +271,10 @@ class StorageManager {
 
   static Future<double> getPageScalePortrait() async {
     final prefs = await SharedPreferences.getInstance();
-    return (prefs.getDouble(_pageScalePortraitKey) ?? 0.8).clamp(0.7, 1.0);
+    final value = prefs.get(_pageScalePortraitKey);
+    return value is num && value.isFinite
+        ? value.toDouble().clamp(0.7, 1.0)
+        : 0.8;
   }
 
   static Future<void> savePageScaleLandscape(double value) async {
@@ -252,7 +284,17 @@ class StorageManager {
 
   static Future<double> getPageScaleLandscape() async {
     final prefs = await SharedPreferences.getInstance();
-    return (prefs.getDouble(_pageScaleLandscapeKey) ?? 0.9).clamp(0.6, 1.0);
+    final value = prefs.get(_pageScaleLandscapeKey);
+    return value is num && value.isFinite
+        ? value.toDouble().clamp(0.6, 1.0)
+        : 0.9;
+  }
+
+  /// Called only after a first installation has completed. Existing readers
+  /// keep their previous page, including a cover, when repairing an edition.
+  static Future<void> startReading(MushafEdition edition) async {
+    await saveCurrentPage(edition.firstAyahPage, mushaf: edition.id);
+    await saveMushaf(edition.id);
   }
 
   static Future<void> saveMushaf(String mushaf) async {
@@ -260,9 +302,19 @@ class StorageManager {
     await prefs.setString('mushaf', mushaf);
   }
 
+  static Future<bool> hasReadingHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    final id = await getMushaf();
+    return prefs.containsKey('mushaf') ||
+        prefs.containsKey(_kCurrentPageKey) ||
+        prefs.containsKey(_pageKey(id)) ||
+        prefs.containsKey('${id}_version3');
+  }
+
   static Future<String> getMushaf() async {
     final prefs = await SharedPreferences.getInstance();
-    return MushafEdition.find(prefs.getString('mushaf') ?? '')?.id ??
+    final saved = prefs.get('mushaf');
+    return MushafEdition.find(saved is String ? saved : '')?.id ??
         'indopak_tajweed';
   }
 
@@ -270,11 +322,15 @@ class StorageManager {
     String mushaf,
     int version, {
     MushafProgressCallback? onProgress,
+    bool repair = false,
   }) => MushafInstaller.ensureMushafDownloaded(
     mushaf,
     version,
     onProgress: onProgress,
+    repair: repair,
   );
+  static Future<LocalMushaf> localState(MushafEdition edition) =>
+      MushafInstaller.localState(edition);
   static Future<bool> isMushafUpToDate(String mushaf, int version) =>
       MushafInstaller.isMushafUpToDate(mushaf, version);
   static Future<bool> isMushafAvailable(String mushaf) =>
@@ -287,15 +343,20 @@ class StorageManager {
     final documents = await getApplicationDocumentsDirectory();
     final pages = Directory('${documents.path}/$id');
     final prefs = await SharedPreferences.getInstance();
-    final type = await FileSystemEntity.type(pages.path, followLinks: false);
     if (await getMushaf() == id) {
       throw StateError('Switch to another Mushaf before removing this one.');
     }
-    if (type == FileSystemEntityType.directory) {
-      await pages.delete(recursive: true);
-    } else if (type != FileSystemEntityType.notFound) {
-      throw StateError('Unexpected Mushaf directory');
+    for (final suffix in ['_backup', '_pending', '']) {
+      final folder = Directory('${pages.path}$suffix');
+      final type = await FileSystemEntity.type(folder.path, followLinks: false);
+      if (type == FileSystemEntityType.directory) {
+        await folder.delete(recursive: true);
+      } else if (type != FileSystemEntityType.notFound) {
+        throw StateError('Unexpected Mushaf directory');
+      }
     }
+    final zip = File('${documents.path}/quran_$id.zip');
+    if (await zip.exists()) await zip.delete();
     QuranPageCache.evictDirectory(pages);
     await prefs.remove('${id}_version3');
   }

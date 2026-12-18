@@ -42,8 +42,8 @@ abstract final class ReaderHighlightPreferences {
   static Future<SavedReaderHighlight?> load(String mushaf) async {
     await _pending;
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(storageKey);
-    if (raw == null) return null;
+    final raw = prefs.get(storageKey);
+    if (raw is! String) return null;
     try {
       final data = jsonDecode(raw);
       if (data is! Map || data['mushaf'] != mushaf) return null;

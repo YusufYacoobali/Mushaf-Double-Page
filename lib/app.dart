@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'components/reader_opening.dart';
 import 'logic/quran_audio_controller.dart';
 import 'logic/storage_manager.dart';
 import 'models/quran_audio.dart';
@@ -72,8 +73,6 @@ class MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_loaded) return const SizedBox();
-
     return MaterialApp(
       navigatorKey: _navigatorKey,
       navigatorObservers: [AppReview.navigatorObserver],
@@ -82,7 +81,7 @@ class MyAppState extends State<MyApp> {
         mushafDark: _darkMode,
         appDark: _appDarkMode,
       ).toThemeData(),
-      home: const LoadingScreen(),
+      home: _loaded ? const LoadingScreen() : const ReaderOpening(),
     );
   }
 }

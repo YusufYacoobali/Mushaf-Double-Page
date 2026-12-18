@@ -2,7 +2,8 @@ name: Flutter release checks
 
 on:
   push:
-    branches: [v5, v6, v7]
+    branches: [v2, v5, v6, v7, main]
+  pull_request:
   workflow_dispatch:
     inputs:
       build_ios_release:

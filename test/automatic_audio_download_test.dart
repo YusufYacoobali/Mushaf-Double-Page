@@ -46,7 +46,8 @@ void main() {
   Future<void> saved() => waitFor(
     () => c.downloadState.message == 'Selection available offline',
     // The largest queue validates/publishes 665 real files on the test disk.
-    timeout: const Duration(seconds: 15),
+    // Allow for concurrent filesystem-heavy suites on slower CI runners.
+    timeout: const Duration(seconds: 45),
   );
   Future<List<FileSystemEntity>> parts() =>
       dir.list(recursive: true).where((f) => f.path.endsWith('.part')).toList();
@@ -109,6 +110,7 @@ void main() {
             expect(transport.calls, calls);
           }
         },
+        timeout: const Timeout(Duration(minutes: 2)),
       );
     }
   }

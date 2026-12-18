@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import urllib.request
 
-APP_PATHS = ['lib', 'ios', 'assets', 'pubspec.yaml', 'pubspec.lock']
+APP_PATHS = ['lib', 'ios', 'assets', 'shaders', 'packages', 'pubspec.yaml', 'pubspec.lock']
 
 
 def sha256(path):

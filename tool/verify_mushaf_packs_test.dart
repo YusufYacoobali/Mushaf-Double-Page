@@ -16,7 +16,9 @@ void main() {
   const root = String.fromEnvironment('MUSHAF_PACKS');
   const channel = MethodChannel('plugins.flutter.io/path_provider');
 
-  for (final edition in MushafEdition.all.where((e) => e.sha256 != null)) {
+  const originals = String.fromEnvironment('ORIGINAL_MUSHAF_PACKS');
+  for (final edition in MushafEdition.all) {
+    if (edition.includeCovers && originals.isEmpty) continue;
     final id = edition.id;
     test(
       'verify, extract and navigate $id',
@@ -35,12 +37,17 @@ void main() {
           );
           await dir.delete(recursive: true);
         });
-        final zip = File('$root/packs/quran_$id.zip');
+        final zip = edition.includeCovers
+            ? File(
+                '$originals/${id == 'madani' ? 'madani' : 'quran_indopak_tajweed'}.zip',
+              )
+            : File('$root/packs/quran_$id.zip');
         expect(await zip.length(), edition.bytes);
         await MushafInstaller.verifyDownload(zip, edition);
         final staged = await MushafInstaller.unzipMushaf(zip, id);
         await MushafInstaller.installMushafDirectory(staged, id);
         expect(await MushafInstaller.isMushafAvailable(id), isTrue);
+        if (edition.includeCovers) return;
         final preview = await rootBundle.load(edition.preview);
         final sample = File(
           '${dir.path}/$id/${edition.firstAyahPage + 2}.webp',

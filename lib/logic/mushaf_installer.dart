@@ -5,10 +5,12 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../firebase_options.dart';
 import '../models/mushaf_edition.dart';
 import '../utils/cache.dart';
 
@@ -92,17 +94,19 @@ int _extractMushafZip(
   }
 }
 
+enum LocalMushaf { missing, damaged, ready }
+
 /// Downloads an edition into staging, then swaps it into the reader's document directory.
 abstract final class MushafInstaller {
   static Future<void> ensureMushafDownloaded(
     String mushaf,
     int version, {
     MushafProgressCallback? onProgress,
+    bool repair = false,
   }) async {
+    final edition = MushafEdition.of(mushaf);
     onProgress?.call(const MushafDownloadProgress('Checking local Mushaf'));
-
-    final upToDate = await isMushafUpToDate(mushaf, version);
-    if (upToDate && await isMushafAvailable(mushaf)) return;
+    if (!repair && await localState(edition) == LocalMushaf.ready) return;
 
     onProgress?.call(const MushafDownloadProgress('Downloading Mushaf', 0));
     final zipFile = await downloadMushafZip(mushaf, onProgress: onProgress);
@@ -130,7 +134,6 @@ abstract final class MushafInstaller {
 
   static Future<void> verifyDownload(File file, MushafEdition edition) async {
     final expected = edition.sha256;
-    if (expected == null) return;
     if (await file.length() != edition.bytes) {
       throw StateError('Incomplete download for ${edition.id}');
     }
@@ -146,26 +149,88 @@ abstract final class MushafInstaller {
   static Future<bool> isMushafUpToDate(String mushaf, int version) async {
     final prefs = await SharedPreferences.getInstance();
 
-    final savedVersion = prefs.getInt('${mushaf}_version3') ?? 0;
+    final savedVersion = prefs.get('${mushaf}_version3');
 
     return savedVersion == version;
   }
 
-  static Future<bool> isMushafAvailable(String mushaf) async {
-    final dir = await getApplicationDocumentsDirectory();
-    final mushafDir = Directory('${dir.path}/$mushaf');
-    final expectedPageCount = expectedMushafPageCount(mushaf);
-
-    if (!await mushafDir.exists()) return false;
-
+  static Future<bool> _valid(Directory directory, int count) async {
     try {
-      await validateMushafDirectory(mushafDir, expectedPageCount);
+      await validateMushafDirectory(directory, count);
       return true;
     } on StateError {
       return false;
     } on FileSystemException {
       return false;
     }
+  }
+
+  static Future<bool> isMushafAvailable(String mushaf) async {
+    final edition = MushafEdition.of(mushaf);
+    final dir = await getApplicationDocumentsDirectory();
+    return _valid(Directory('${dir.path}/${edition.id}'), edition.fileCount);
+  }
+
+  // A picker refresh and a tap can overlap. Only one check may move a backup.
+  static final _checks = <String, Future<LocalMushaf>>{};
+  static Future<LocalMushaf> localState(MushafEdition edition) async {
+    final root = await getApplicationDocumentsDirectory();
+    final pages = Directory('${root.path}/${edition.id}');
+    return _checks.putIfAbsent(
+      pages.path,
+      () => _inspect(edition, pages).whenComplete(() {
+        _checks.remove(pages.path);
+      }),
+    );
+  }
+
+  static Future<LocalMushaf> _inspect(
+    MushafEdition edition,
+    Directory pages,
+  ) async {
+    final id = edition.id;
+    final backup = Directory('${pages.path}_backup');
+    final pending = Directory('${pages.path}_pending');
+    final current = await isMushafUpToDate(id, edition.version);
+    final count = edition.fileCount;
+    final [live, hasBackup, hasPending] = await Future.wait([
+      pages.exists(),
+      backup.exists(),
+      pending.exists(),
+    ]);
+
+    // A stamp is written only after validating the staged directory. It also
+    // covers process death after the swap but before updating preferences.
+    Future<bool> stamped(Directory d) async {
+      final marker = File('${d.path}/.edition');
+      return await marker.exists() &&
+          await marker.readAsString() == edition.sha256;
+    }
+
+    if (live &&
+        (current || await stamped(pages)) &&
+        await _valid(pages, count)) {
+      if (!current) await markMushafDownloaded(id, edition.version);
+      return LocalMushaf.ready;
+    }
+    if (hasPending && await stamped(pending) && await _valid(pending, count)) {
+      await installMushafDirectory(pending, id);
+      await markMushafDownloaded(id, edition.version);
+      return LocalMushaf.ready;
+    }
+    if (hasBackup &&
+        (current || await stamped(backup)) &&
+        await _valid(backup, count)) {
+      // Restore the verified copy before asking for any network access.
+      if (live) await pages.delete(recursive: true);
+      await backup.rename(pages.path);
+      QuranPageCache.evictDirectory(pages);
+      await markMushafDownloaded(id, edition.version);
+      return LocalMushaf.ready;
+    }
+    return live || hasBackup || hasPending || current
+        ? LocalMushaf.damaged
+        : LocalMushaf.missing;
   }
 
   static Future<void> markMushafDownloaded(String mushaf, int version) async {
@@ -178,6 +243,12 @@ abstract final class MushafInstaller {
     String mushaf, {
     MushafProgressCallback? onProgress,
   }) async {
+    // An offline reader does not depend on Firebase initialisation.
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
     final ref = FirebaseStorage.instance.ref().child(
       MushafEdition.of(mushaf).storagePath,
     );
@@ -320,6 +391,32 @@ abstract final class MushafInstaller {
     }
   }
 
+  // Check the first frame signature too. A valid container alone does not
+  // imply that the image data survived. Later decode errors are handled in
+  // the reader rather than decoding every page during cold start.
+  static bool _validFrame(ByteData data) {
+    final size = data.getUint32(16, Endian.little);
+    switch (data.getUint32(12)) {
+      case 0x56503820: // VP8 key frame
+        return size >= 10 &&
+            data.getUint8(20).isEven &&
+            data.getUint16(23) == 0x9d01 &&
+            data.getUint8(25) == 0x2a &&
+            data.getUint16(26, Endian.little) & 0x3fff != 0 &&
+            data.getUint16(28, Endian.little) & 0x3fff != 0;
+      case 0x5650384c: // VP8L
+        return size >= 5 &&
+            data.getUint8(20) == 0x2f &&
+            data.getUint8(24) & 0xe0 == 0;
+      case 0x56503858: // VP8X
+        return size == 10 &&
+            data.getUint32(20) & 0xc1ffffff == 0 &&
+            data.getUint32(4, Endian.little) >= 30;
+      default:
+        return false;
+    }
+  }
+
   static Future<void> validateMushafDirectory(
     Directory mushafDir,
     int expectedPageCount,
@@ -332,7 +429,7 @@ abstract final class MushafInstaller {
           FileSystemEntityType.directory) {
         throw FileSystemException('Missing Mushaf directory', path);
       }
-      final header = Uint8List(20);
+      final header = Uint8List(30);
       final data = ByteData.sublistView(header);
       for (var page = 1; page <= expectedPageCount; page++) {
         final file = File('$path/$page.webp');
@@ -347,11 +444,8 @@ abstract final class MushafInstaller {
               data.getUint32(0) != 0x52494646 || // RIFF
               data.getUint32(8) != 0x57454250 || // WEBP
               data.getUint32(4, Endian.little) + 8 != length ||
-              !const {0x56503820, 0x5650384c, 0x56503858}.contains(
-                data.getUint32(12), // VP8, VP8L or VP8X
-              ) ||
-              data.getUint32(16, Endian.little) == 0 ||
-              data.getUint32(16, Endian.little) + header.length > length) {
+              data.getUint32(16, Endian.little) + 20 > length ||
+              !_validFrame(data)) {
             throw StateError('Damaged Mushaf page $page');
           }
         } finally {
@@ -371,8 +465,12 @@ abstract final class MushafInstaller {
     final backupDir = Directory('${dir.path}/${mushaf}_backup');
 
     // A failed repair must leave the current pages and any backup intact.
-    await validateMushafDirectory(pendingDir, expectedMushafPageCount(mushaf));
-    if (backupDir.existsSync()) {
+    final edition = MushafEdition.of(mushaf);
+    await validateMushafDirectory(pendingDir, edition.fileCount);
+    await File(
+      '${pendingDir.path}/.edition',
+    ).writeAsString(edition.sha256, flush: true);
+    if (backupDir.existsSync() && mushafDir.existsSync()) {
       await backupDir.delete(recursive: true);
     }
 
@@ -382,18 +480,18 @@ abstract final class MushafInstaller {
 
     try {
       await pendingDir.rename(mushafDir.path);
-      if (backupDir.existsSync()) {
-        await backupDir.delete(recursive: true);
-      }
     } catch (_) {
-      if (mushafDir.existsSync()) {
-        await mushafDir.delete(recursive: true);
-      }
-      if (backupDir.existsSync()) {
+      if (!mushafDir.existsSync() && backupDir.existsSync()) {
         await backupDir.rename(mushafDir.path);
       }
       rethrow;
     }
     QuranPageCache.evictDirectory(mushafDir);
+    // Cleanup failure must never roll back a complete installation.
+    try {
+      if (await backupDir.exists()) await backupDir.delete(recursive: true);
+    } on FileSystemException {
+      // A later repair or explicit removal will clean up the backup.
+    }
   }
 }

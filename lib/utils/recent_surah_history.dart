@@ -22,8 +22,9 @@ class RecentSurahHistory {
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
-    if (raw == null) return;
+    final raw = prefs.get(_key);
+    if (raw is! String) return;
+    await PageAyahIndex.ensureLoaded(mushaf);
     try {
       final data = jsonDecode(raw) as Map<String, dynamic>;
       SurahVisit? decode(dynamic value) {
@@ -33,11 +34,14 @@ class RecentSurahHistory {
         if (surah is! int || page is! int || surah < 1 || surah > 114) {
           return null;
         }
-        final range = getSurahRanges(
-          mushaf,
-        ).firstWhere((s) => s.surah == surah);
-        // A landscape spread can start one page before this surah.
-        if (page < range.start - 1 || page > range.end) return null;
+        // Several surahs can share a leaf. Older landscape saves sometimes
+        // recorded the preceding leaf instead of the one carrying the verse.
+        if (!PageAyahIndex.surahsOnPage(page, mushaf: mushaf).contains(surah)) {
+          if (page + 1 == PageAyahIndex.pageForSurah(surah, mushaf: mushaf)) {
+            return SurahVisit(surah: surah, page: page + 1);
+          }
+          return null;
+        }
         return SurahVisit(surah: surah, page: page);
       }
 

@@ -38,7 +38,7 @@ if os.path.exists(path):
         data = plistlib.load(f)
 data.update({
     key: percent / 100,
-    "flutter.CurrentPage1": 4,
+    "flutter.CurrentPage1_indopak_tajweed": 4,
     "flutter.reader_controls_arrow_only": False,
     "flutter.review_prompt_rate_chosen": True,
 })

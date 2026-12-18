@@ -6,6 +6,12 @@ The app is live and actively maintained.
 
 ## Features
 
+- First launch lets readers preview and choose a Mushaf before downloading.
+  A new reader starts at Al-Fatihah. Returning readers resume their saved page.
+  If the active edition is damaged, the app first checks for a complete staged
+  installation or backup. Readers can also switch to a downloaded copy offline
+  or choose to repair the damaged edition. A page that fails to decode offers
+  the same recovery options directly in the reader.
 - Eleven Indo-Pak and Madani editions in **Settings → Pick Mushaf**, with
   filters, recommended editions, zoomable previews and offline availability.
   To free space, open an inactive edition and choose **Remove download**.
@@ -61,6 +67,10 @@ navigation destinations with the source packs.
 ```sh
 flutter test tool/verify_mushaf_packs_test.dart --dart-define=MUSHAF_PACKS=/path/to/Quran-WebP
 ```
+
+Add `--dart-define=ORIGINAL_MUSHAF_PACKS=/path/to/Qurans` to verify the
+two original downloads (`quran_indopak_tajweed.zip` and `madani.zip`) in
+the same run. All eleven ZIPs have a pinned size and SHA-256 digest.
 
 The maintenance record includes the ordinary-phone rendering commands and the native iOS and Android foldable workflow triggers. [Visual verification on v9](docs/refactoring-backlog.md#visual-verification-on-v9)
 

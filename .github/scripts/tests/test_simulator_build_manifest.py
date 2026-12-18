@@ -23,6 +23,14 @@ class BuildCompatibilityTests(unittest.TestCase):
             self.assertEqual(tree(),original)
             (root/'lib/main.dart').write_text('changed app');git('add','.');git('commit','-m','app change')
             self.assertNotEqual(tree(),original)
+            for name in ('shaders/liquid_glass.frag', 'packages/example/lib/main.dart'):
+                previous = tree()
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('updated input')
+                git('add', name)
+                git('commit', '-m', 'change shipped input')
+                self.assertNotEqual(tree(), previous, name)
 
     def expected(self):
         return {'schema':1,'application_hash':'tree','configuration':{'flutter':'3.38.1','sdk':'27.1','mode':'debug'},'fingerprint':'key'}

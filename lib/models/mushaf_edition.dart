@@ -12,7 +12,7 @@ class MushafEdition {
     required this.aspectRatio,
     this.firstPrintedNumber = 1,
     this.version = 1,
-    this.sha256,
+    required this.sha256,
     this.includeCovers = false,
   });
 
@@ -20,11 +20,14 @@ class MushafEdition {
   final int lines, bytes, fileCount, firstAyahPage, lastAyahPage;
   final int firstPrintedNumber, version;
   final double aspectRatio;
-  final String? sha256;
+  final String sha256;
   final bool includeCovers;
 
   String get title => '$name ($lines lines)';
   String get downloadSize => '${(bytes / 1000000).ceil()} MB';
+  // The ZIP and extracted pages coexist until the atomic swap completes.
+  // The two older archives compress their pages slightly more than the others.
+  int get installationMB => ((2 * bytes + 8000000) / 1000000).ceil();
   String get storagePath => 'Quran-images/quran_$id.zip';
   String get preview => 'assets/mushaf/${id}_preview.webp';
   String get mapKey => id == 'indopak_tajweed' ? 'indopak' : id;
@@ -52,6 +55,8 @@ class MushafEdition {
       name: 'Indo-Pak Tajweed',
       lines: 13,
       bytes: 85161846,
+      sha256:
+          '2a6caf28086a36929a9fabe2142e2184e1b9a45b5a122389c5245b3d81b54ba2',
       fileCount: 851,
       firstAyahPage: 4,
       lastAyahPage: 850,
@@ -63,6 +68,8 @@ class MushafEdition {
       name: 'Madani Classic',
       lines: 15,
       bytes: 242107658,
+      sha256:
+          'c09cbafec601146fed2b02b7a97e2db8b43c40408c8857826934acce9723d189',
       fileCount: 624,
       firstAyahPage: 4,
       lastAyahPage: 607,

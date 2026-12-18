@@ -30,9 +30,14 @@ class MushafPicker extends StatefulWidget {
     required this.selected,
     this.readerMushaf,
     this.readerPage,
+    this.onOpened,
+    this.repairEdition,
   });
 
-  final String selected;
+  final String? selected;
+  final VoidCallback? onOpened;
+  final MushafEdition? repairEdition;
+  bool get opening => onOpened != null;
   final String? readerMushaf;
   final int? readerPage;
 
@@ -42,7 +47,9 @@ class MushafPicker extends StatefulWidget {
 
 class _MushafPickerState extends State<MushafPicker> {
   final _installed = <String>{};
+  final _damaged = <String>{};
   _Filter _filter = _Filter.all;
+  bool _openingLocal = false;
 
   @override
   void initState() {
@@ -50,43 +57,104 @@ class _MushafPickerState extends State<MushafPicker> {
     _checkDownloads();
   }
 
+  final _checks = <String, Future<LocalMushaf>>{};
+
+  Future<LocalMushaf> _check(MushafEdition edition) =>
+      _checks.putIfAbsent(edition.id, () async {
+        if (edition == widget.repairEdition) return LocalMushaf.damaged;
+        try {
+          return await StorageManager.localState(edition);
+        } catch (_) {
+          // An inaccessible folder must not hide another offline edition.
+          return LocalMushaf.missing;
+        }
+      });
+
   Future<void> _checkDownloads() async {
     for (final edition in MushafEdition.all) {
       if (!mounted) return;
-      try {
-        if (await StorageManager.isMushafUpToDate(
-              edition.id,
-              edition.version,
-            ) &&
-            await StorageManager.isMushafAvailable(edition.id)) {
-          if (mounted) setState(() => _installed.add(edition.id));
-        }
-      } catch (_) {
-        // The installer checks again when the reader confirms their choice.
+      final state = await _check(edition);
+      if (!mounted) return;
+      if (state == LocalMushaf.ready) {
+        setState(() => _installed.add(edition.id));
+      } else if (state == LocalMushaf.damaged) {
+        setState(() => _damaged.add(edition.id));
       }
     }
   }
 
+  Future<void> _select(MushafEdition edition) async {
+    if (widget.opening && widget.readerMushaf == null) {
+      await StorageManager.startReading(edition);
+    } else if (widget.readerMushaf != edition.id ||
+        widget.selected != null && widget.selected != edition.id) {
+      await StorageManager.selectMushaf(
+        edition.id,
+        source: widget.readerMushaf,
+        page: widget.readerPage,
+      );
+    }
+  }
+
+  void _finish(MushafEdition edition) {
+    if (widget.opening) {
+      widget.onOpened!();
+    } else {
+      Navigator.pop(context, edition.id);
+    }
+  }
+
+  Future<void> _continueOffline(MushafEdition edition) async {
+    if (_openingLocal) return;
+    setState(() => _openingLocal = true);
+    try {
+      // The picker has already validated this copy. This path never downloads.
+      await _select(edition);
+      if (mounted) _finish(edition);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _openingLocal = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not open this copy. Try another Mushaf.'),
+        ),
+      );
+    }
+  }
+
   Future<void> _preview(MushafEdition edition) async {
+    if (_openingLocal) return;
+    final check = _check(edition);
     final result = await showDialog<_PreviewResult>(
       context: context,
       animationStyle: AppMotion.style(context),
-      builder: (_) => _PreviewDialog(
-        edition: edition,
-        current: edition.id == widget.selected,
-        installed: _installed.contains(edition.id),
-        select: () => StorageManager.selectMushaf(
-          edition.id,
-          source: widget.readerMushaf,
-          page: widget.readerPage,
+      builder: (_) => FutureBuilder<LocalMushaf>(
+        future: check,
+        initialData:
+            edition == widget.repairEdition || _damaged.contains(edition.id)
+            ? LocalMushaf.damaged
+            : _installed.contains(edition.id)
+            ? LocalMushaf.ready
+            : LocalMushaf.missing,
+        builder: (_, snapshot) => _PreviewDialog(
+          edition: edition,
+          current:
+              edition.id == widget.selected || edition == widget.repairEdition,
+          installed: snapshot.data == LocalMushaf.ready,
+          damaged: snapshot.data == LocalMushaf.damaged,
+          select: () => _select(edition),
         ),
       ),
     );
     if (!mounted) return;
     if (result == _PreviewResult.selected) {
-      Navigator.pop(context, edition.id);
+      _finish(edition);
     } else if (result == _PreviewResult.removed) {
-      setState(() => _installed.remove(edition.id));
+      setState(() {
+        _checks.remove(edition.id);
+        _installed.remove(edition.id);
+        _damaged.remove(edition.id);
+      });
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -110,7 +178,7 @@ class _MushafPickerState extends State<MushafPicker> {
     return AdaptiveSurface(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: glassAppBar(context, 'Pick Mushaf'),
+        appBar: widget.opening ? null : glassAppBar(context, 'Pick Mushaf'),
         body: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth - 32;
@@ -118,6 +186,20 @@ class _MushafPickerState extends State<MushafPicker> {
             final columns = ((width + 12) / (148 * scale.clamp(1, 1.8)))
                 .floor()
                 .clamp(1, 4);
+            if (widget.opening || widget.repairEdition != null) {
+              return ListView(
+                padding: const EdgeInsets.only(bottom: 28),
+                children: [
+                  _welcome(palette),
+                  _filters(),
+                  for (final row in _rows(columns, palette))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: row,
+                    ),
+                ],
+              );
+            }
             return Column(
               children: [
                 _filters(),
@@ -136,9 +218,84 @@ class _MushafPickerState extends State<MushafPicker> {
     );
   }
 
+  Widget _welcome(AppPalette p) {
+    final repair = widget.repairEdition;
+    final offline = _installed.isEmpty
+        ? null
+        : MushafEdition.of(_installed.first);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 28, 20, 18),
+      child: Column(
+        children: [
+          GlassIcon(
+            repair == null
+                ? Icons.auto_stories_rounded
+                : Icons.cloud_off_rounded,
+            size: 50,
+          ),
+          const SizedBox(height: 14),
+          Text(
+            repair == null ? 'Choose your Mushaf' : 'Keep reading',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 26,
+              height: 1.15,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -.6,
+              color: p.text,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Text(
+              repair == null
+                  ? 'Preview a page, then download your favourite edition to read offline.'
+                  : '${repair.title} could not open. Repair the download or choose another edition.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, height: 1.4, color: p.muted),
+            ),
+          ),
+          if (repair != null) ...[
+            const SizedBox(height: 14),
+            if (offline != null) ...[
+              FilledButton.icon(
+                onPressed: _openingLocal
+                    ? null
+                    : () => _continueOffline(offline),
+                icon: const Icon(Icons.offline_pin_outlined),
+                label: Text(
+                  'Continue offline with ${offline.title}',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
+            OutlinedButton.icon(
+              onPressed: _openingLocal ? null : () => _preview(repair),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Repair download'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Iterable<Widget> _rows(int columns, AppPalette palette) sync* {
-    final visible = MushafEdition.all.where(_filter.includes);
+    final availableFirst = widget.repairEdition != null;
+    final visible = MushafEdition.all
+        .where(_filter.includes)
+        .where(
+          (e) =>
+              !availableFirst ||
+              e != widget.repairEdition && !_installed.contains(e.id),
+        );
     final editions = [
+      if (availableFirst)
+        ...MushafEdition.all
+            .where(_filter.includes)
+            .where((e) => _installed.contains(e.id)),
       ...visible.where((e) => e.recommended),
       ...visible.where((e) => !e.recommended),
     ];
@@ -167,12 +324,17 @@ class _MushafPickerState extends State<MushafPicker> {
   Widget _card(MushafEdition edition, AppPalette palette) {
     final selected = edition.id == widget.selected;
     final saved = _installed.contains(edition.id);
-    final status = selected
+    final damaged = _damaged.contains(edition.id);
+    final status = damaged
+        ? 'Needs repair'
+        : selected
         ? 'In use'
         : saved
         ? 'Downloaded'
         : edition.downloadSize;
-    final icon = selected
+    final icon = damaged
+        ? Icons.refresh_rounded
+        : selected
         ? Icons.check_circle_rounded
         : saved
         ? Icons.offline_pin_outlined
@@ -298,11 +460,12 @@ class _PreviewDialog extends StatefulWidget {
     required this.edition,
     required this.current,
     required this.installed,
+    required this.damaged,
     required this.select,
   });
 
   final MushafEdition edition;
-  final bool current, installed;
+  final bool current, installed, damaged;
   final Future<void> Function() select;
 
   @override
@@ -322,13 +485,16 @@ class _PreviewDialogState extends State<_PreviewDialog> {
       _progress = const MushafDownloadProgress('Checking local Mushaf');
     });
     try {
-      await StorageManager.ensureMushafDownloaded(
-        edition.id,
-        edition.version,
-        onProgress: (progress) {
-          if (mounted) setState(() => _progress = progress);
-        },
-      );
+      if (!widget.installed) {
+        await StorageManager.ensureMushafDownloaded(
+          edition.id,
+          edition.version,
+          repair: widget.damaged,
+          onProgress: (progress) {
+            if (mounted) setState(() => _progress = progress);
+          },
+        );
+      }
       if (!mounted || _cancelling) return;
       await widget.select();
       if (mounted) Navigator.pop(context, _PreviewResult.selected);
@@ -350,7 +516,11 @@ class _PreviewDialogState extends State<_PreviewDialog> {
   }
 
   Future<void> _remove() async {
-    if (_progress != null || widget.current || !widget.installed) return;
+    if (_progress != null ||
+        widget.current ||
+        (!widget.installed && !widget.damaged)) {
+      return;
+    }
     final edition = widget.edition;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -473,7 +643,7 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                         padding: const EdgeInsets.only(bottom: 12),
                         child: Text(_error!, textAlign: TextAlign.center),
                       ),
-                    if (widget.current)
+                    if (widget.current && !widget.damaged)
                       Text(
                         'In use. Switch to another Mushaf before removing this download.',
                         style: TextStyle(
@@ -482,7 +652,20 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                         ),
                         textAlign: TextAlign.center,
                       ),
-                    if (!widget.current)
+                    if (!widget.installed &&
+                        (!widget.current || widget.damaged))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          'Allow about ${edition.installationMB} MB of free space during installation.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: palette.surfaceMuted,
+                          ),
+                        ),
+                      ),
+                    if (!widget.current || widget.damaged)
                       FilledButton(
                         style: FilledButton.styleFrom(
                           backgroundColor: palette.accent,
@@ -490,13 +673,15 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                         ),
                         onPressed: _use,
                         child: Text(
-                          widget.installed
+                          widget.damaged
+                              ? 'Repair · ${edition.downloadSize}'
+                              : widget.installed
                               ? 'Use this Mushaf'
                               : 'Download and use · ${edition.downloadSize}',
                           textAlign: TextAlign.center,
                         ),
                       ),
-                    if (widget.installed && !widget.current)
+                    if ((widget.installed || widget.damaged) && !widget.current)
                       TextButton.icon(
                         style: TextButton.styleFrom(
                           foregroundColor: Theme.of(context).colorScheme.error,
@@ -510,7 +695,9 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                       ),
                     TextButton(
                       onPressed: () => Navigator.pop(context),
-                      child: Text(widget.current ? 'Close' : 'Cancel'),
+                      child: Text(
+                        widget.current && !widget.damaged ? 'Close' : 'Cancel',
+                      ),
                     ),
                   ],
                 ],

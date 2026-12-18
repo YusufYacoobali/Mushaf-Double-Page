@@ -41,7 +41,7 @@ if os.path.exists(path):
         data = plistlib.load(f)
 data.update({
     key: percent / 100,
-    "flutter.CurrentPage1": page,
+    "flutter.CurrentPage1_indopak_tajweed": page,
     "flutter.reader_controls_arrow_only": False,
     "flutter.review_prompt_rate_chosen": True,
 })
@@ -88,7 +88,7 @@ import plistlib, sys
 path, key, value, page = sys.argv[1:]
 with open(path, 'rb') as f:
     data = plistlib.load(f)
-data.update({key: float(value), 'flutter.CurrentPage1': int(page),
+data.update({key: float(value), 'flutter.CurrentPage1_indopak_tajweed': int(page),
              'flutter.reader_controls_arrow_only': False,
              'flutter.review_prompt_rate_chosen': True})
 with open(path, 'wb') as f:

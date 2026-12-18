@@ -27,7 +27,7 @@ if os.path.exists(path):
         with open(path,"rb") as f: data=plistlib.load(f)
     except Exception: data={}
 data.update({
-    "flutter.CurrentPage1": page,
+    "flutter.CurrentPage1_indopak_tajweed": page,
     "flutter.quran_single_page_scale": single_zoom / 100,
     "flutter.quran_landscape_page_scale": spread_zoom / 100,
     "flutter.reader_controls_arrow_only": False,

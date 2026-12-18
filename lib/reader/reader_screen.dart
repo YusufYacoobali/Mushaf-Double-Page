@@ -14,12 +14,14 @@ import '../components/bookmark_modal.dart';
 import '../components/nav_bar_icon.dart';
 import '../components/reader_audio_controls.dart';
 import '../components/reader_dock.dart';
+import '../components/reader_opening.dart';
 import '../components/translation_modal.dart';
 import '../logic/quran_audio_controller.dart';
 import '../logic/storage_manager.dart';
 import '../models/bookmark.dart';
 import '../models/mushaf_edition.dart';
 import '../models/quran_audio.dart';
+import '../pages/mushaf_picker.dart';
 import '../pages/page_view.dart';
 import '../pages/settings.dart';
 import '../progress/daily_reading_card.dart';
@@ -31,6 +33,7 @@ import '../utils/audio_page_follower.dart';
 import '../utils/audio_preferences.dart';
 import '../utils/audio_vertical_follower.dart';
 import '../utils/ayah_rect_index.dart';
+import '../utils/cache.dart';
 import '../utils/ios_device_idiom.dart';
 import '../utils/ios_display_regions.dart';
 import '../utils/navigator.dart';
@@ -66,6 +69,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   ReaderPaging? _paging;
 
   bool _ready = false;
+  int _pageRevision = 0;
   bool _isIPad = false;
   StreamSubscription<dynamic>? _displayRegionSubscription;
   bool _androidCoverDock = false;
@@ -170,7 +174,10 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     }
     _docDir = await getApplicationDocumentsDirectory();
     _mushaf = await StorageManager.getMushaf();
-    await PageAyahIndex.ensureLoaded(_mushaf);
+    await Future.wait([
+      PageAyahIndex.ensureLoaded(_mushaf),
+      AyahRectIndex.ensureLoaded(_mushaf),
+    ]);
     _surahHistory = RecentSurahHistory(_mushaf);
     await _surahHistory.load();
     await _loadBookmarks();
@@ -191,14 +198,17 @@ class _MyPDFViewerState extends State<MyPDFViewer>
       ..configure(ReaderPageMode.single);
 
     if (_isScrollbarVisible) _startHideScrollbarTimer();
-    await TranslationManager.load();
-    await SurahSummaryManager.load();
     _recordSurahVisit();
-    await AyahRectIndex.ensureLoaded(_mushaf);
     final savedHighlight = await ReaderHighlightPreferences.load(_mushaf);
     if (!mounted) return;
     _restoreHighlight(savedHighlight, maxFilePage);
     setState(() => _ready = true);
+    // Optional reading tools must not delay the first page.
+    unawaited(
+      SurahSummaryManager.load().catchError((Object error) {
+        debugPrint('Could not preload surah summaries: $error');
+      }),
+    );
     _audioChanged();
     _persistHighlight();
     _recordProgress();
@@ -445,9 +455,36 @@ class _MyPDFViewerState extends State<MyPDFViewer>
       }
     });
 
+    await _refreshEdition();
+  }
+
+  Future<void> _repairPage() async {
+    if (!_readerVisible) return;
+    final choice = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        settings: const RouteSettings(name: '/mushafs'),
+        builder: (_) => MushafPicker(
+          selected: _mushaf,
+          readerMushaf: _mushaf,
+          readerPage: _logicalPage,
+          repairEdition: _edition,
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == _mushaf) {
+      // A repaired file has the same path, but its failed image stream must
+      // be discarded, including both offstage neighbours.
+      setState(() => _pageRevision++);
+    } else {
+      await _refreshEdition();
+    }
+  }
+
+  Future<void> _refreshEdition() async {
     final mushaf = await StorageManager.getMushaf();
     if (!mounted) return;
-
     if (mushaf != _mushaf) {
       _audioVerticalFollower.invalidate();
       await PageAyahIndex.ensureLoaded(mushaf);
@@ -468,13 +505,13 @@ class _MyPDFViewerState extends State<MyPDFViewer>
       await _loadBookmarks();
     }
 
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     if (!_ready) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const ReaderOpening();
     }
 
     final darkMode = MyApp.of(context)?.darkMode ?? false;
@@ -543,30 +580,37 @@ class _MyPDFViewerState extends State<MyPDFViewer>
               settled: () => _paging!.settled,
               child: Stack(
                 children: [
-                  AdaptiveQuranPages(
-                    verticalFollower: _audioVerticalFollower,
-                    mushaf: _mushaf,
-                    paging: _paging!,
-                    layout: layout,
-                    singleScale: _pageScalePortrait,
-                    fitPortraitText: _fitPortraitText,
-                    spreadScale: _pageScaleLandscape,
-                    imagePath: imagePath,
-                    isDarkMode: darkMode,
-                    aspectRatio: QuranPageView.aspectRatioForMushaf(_mushaf),
-                    highlightFor: _highlightFor,
-                    highlightColor: palette.accent.withValues(alpha: .26),
-                    onTap: _onPageTap,
-                    onBackgroundTap: _onScreenTap,
-                    onFocus: (page) => _didCommitPage(
-                      page,
-                      surah: PageAyahIndex.surahsOnPage(
+                  NotificationListener<PageRepairRequested>(
+                    onNotification: (_) {
+                      unawaited(_repairPage());
+                      return true;
+                    },
+                    child: AdaptiveQuranPages(
+                      key: ValueKey(_pageRevision),
+                      verticalFollower: _audioVerticalFollower,
+                      mushaf: _mushaf,
+                      paging: _paging!,
+                      layout: layout,
+                      singleScale: _pageScalePortrait,
+                      fitPortraitText: _fitPortraitText,
+                      spreadScale: _pageScaleLandscape,
+                      imagePath: imagePath,
+                      isDarkMode: darkMode,
+                      aspectRatio: QuranPageView.aspectRatioForMushaf(_mushaf),
+                      highlightFor: _highlightFor,
+                      highlightColor: palette.accent.withValues(alpha: .26),
+                      onTap: _onPageTap,
+                      onBackgroundTap: _onScreenTap,
+                      onFocus: (page) => _didCommitPage(
                         page,
-                        mushaf: _mushaf,
-                      ).firstOrNull,
-                      recordActivity: false,
+                        surah: PageAyahIndex.surahsOnPage(
+                          page,
+                          mushaf: _mushaf,
+                        ).firstOrNull,
+                        recordActivity: false,
+                      ),
+                      onPageChanged: _didCommitPage,
                     ),
-                    onPageChanged: _didCommitPage,
                   ),
                   Positioned.fromRect(
                     rect: overlay.deflate(16),

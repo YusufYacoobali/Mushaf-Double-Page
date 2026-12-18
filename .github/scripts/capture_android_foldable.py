@@ -136,7 +136,7 @@ def preference_xml(existing, page):
     root = ET.fromstring(existing) if existing.strip() else ET.Element("map")
     assert root.tag == "map", "Unexpected SharedPreferences format"
     replacements = {
-        "flutter.CurrentPage1": ("long", str(page)),
+        "flutter.CurrentPage1_indopak_tajweed": ("long", str(page)),
         "flutter.quran_single_page_scale": ("string", DOUBLE_PREFIX + "0.7"),
         "flutter.quran_landscape_page_scale": ("string", DOUBLE_PREFIX + "0.6"),
         "flutter.reader_controls_arrow_only": ("boolean", "false"),
