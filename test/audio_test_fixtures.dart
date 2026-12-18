@@ -276,7 +276,8 @@ class ControlledRepository implements AudioRecordingRepository {
             const AudioFailure(AudioFailureKind.connectivity, 'Offline');
       }
       onProgress?.call(1);
-      return '/audio/$key.mp3';
+      // A verse key can contain colons, which are illegal in Windows file URIs.
+      return '/audio/${key.replaceAll(':', '-')}.mp3';
     }();
     _inFlight[jobKey] = request;
     try {

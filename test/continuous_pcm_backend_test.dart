@@ -310,7 +310,7 @@ void main() {
         debugDefaultTargetPlatformOverride = platform;
         addTearDown(() => debugDefaultTargetPlatformOverride = null);
         for (final reciter in quranReciters) {
-          final path = '/audio/${reciter.id}/112:2.mp3';
+          final path = '/audio/${reciter.id}/112-2.mp3';
           repository.invertedFiles.add(path);
           repository.stereoChecks.clear();
           await controller.playPlan(plan(reciter: reciter, to: 3));
@@ -320,7 +320,7 @@ void main() {
               reciter.id == 'abdullah_juhany';
           expect(
             repository.stereoChecks,
-            eligible ? [path, '/audio/${reciter.id}/112:3.mp3'] : isEmpty,
+            eligible ? [path, '/audio/${reciter.id}/112-3.mp3'] : isEmpty,
             reason: reciter.id,
           );
           expect(native.sources.map((s) => s['polarity']), [
@@ -340,7 +340,7 @@ void main() {
         count: 4,
         reciter: quranReciters.firstWhere((r) => r.id == 'abdullah_juhany'),
       );
-      repository.invertedFiles.add('/audio/${selection.reciter.id}/112:2.mp3');
+      repository.invertedFiles.add('/audio/${selection.reciter.id}/112-2.mp3');
       await controller.playPlan(selection);
       await flush();
       expect(native.sources.first['polarity'], 'inverted');
