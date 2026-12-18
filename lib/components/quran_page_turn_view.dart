@@ -86,7 +86,7 @@ class QuranPageTurnView extends StatefulWidget {
                   width: math.min(4.0, width * .015),
                   height: 32,
                   decoration: BoxDecoration(
-                    color: const Color(0xDF008C7E),
+                    color: const Color(0xDF80643B),
                     borderRadius: BorderRadius.circular(4),
                     border: Border.all(color: Colors.white70, width: .6),
                   ),

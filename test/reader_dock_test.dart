@@ -50,6 +50,7 @@ void main() {
             final boundaryKey = GlobalKey();
             var expanded = true;
             var taps = 0;
+            double newScale = 1;
             var ayahTaps = 0;
             var audioTaps = 0;
             await tester.pumpWidget(
@@ -123,8 +124,10 @@ void main() {
                               zoom: ReaderZoom(
                                 portrait: portrait,
                                 palette: palette,
-                                scale: 1.0,
+                                scale: newScale,
                                 minimum: .6,
+                                onScale: (value) =>
+                                    refresh(() => newScale = value),
                                 onDecrease: () {},
                                 onIncrease: () {},
                               ),
@@ -140,7 +143,7 @@ void main() {
                                     icon: icon,
                                     onPressed: () => taps++,
                                     palette: palette,
-                                    compact: true,
+                                    compact: !portrait,
                                   ),
                               ],
                             ),
@@ -160,8 +163,14 @@ void main() {
             });
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
-            expect(find.text('Audio'), findsNothing);
-            expect(find.text('Quran'), findsNothing);
+            expect(
+              find.text('Audio'),
+              portrait ? findsOneWidget : findsNothing,
+            );
+            expect(
+              find.text('Quran'),
+              portrait ? findsOneWidget : findsNothing,
+            );
             final navRect = tester.getRect(
               find.byKey(const ValueKey('reader-navigation-panel')),
             );
@@ -189,6 +198,11 @@ void main() {
                   .onPressed,
               withAudio ? isNotNull : isNull,
             );
+            if (portrait) {
+              await tester.tap(find.byTooltip('Page size'));
+              await tester.pumpAndSettle();
+              expect(find.byTooltip('Zoom out').hitTestable(), findsOneWidget);
+            }
             expect(
               tester
                   .widget<IconButton>(
@@ -197,6 +211,14 @@ void main() {
                   .onPressed,
               isNull,
             );
+            if (portrait) {
+              await tester.tap(find.byType(Slider));
+              await tester.pumpAndSettle();
+              expect(newScale, closeTo(.8, .001));
+              expect(find.text('80%'), findsOneWidget);
+              await tester.tap(find.byTooltip('Done resizing'));
+              await tester.pumpAndSettle();
+            }
             if (const bool.fromEnvironment('READER_PREVIEWS')) {
               await tester.runAsync(() async {
                 final boundary =

@@ -97,54 +97,14 @@ class _MushafPickerState extends State<MushafPicker> {
     }
   }
 
-  Widget _filters(AppPalette palette) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      padding: const EdgeInsets.all(4),
-      decoration: glassDecoration(palette, radius: 30),
-      child: Row(
-        children: [
-          for (final filter in _Filter.values)
-            Expanded(
-              child: Semantics(
-                selected: filter == _filter,
-                button: true,
-                child: Material(
-                  color: filter == _filter
-                      ? palette.accent
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(24),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => setState(() => _filter = filter),
-                    child: SizedBox(
-                      height: 44,
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              filter.label,
-                              style: TextStyle(
-                                color: filter == _filter
-                                    ? palette.onAccent
-                                    : palette.surfaceText,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  Widget _filters() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+    child: GlassSegments(
+      labels: [for (final filter in _Filter.values) filter.label],
+      index: _filter.index,
+      onChanged: (index) => setState(() => _filter = _Filter.values[index]),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -162,7 +122,7 @@ class _MushafPickerState extends State<MushafPicker> {
                 .clamp(1, 4);
             return Column(
               children: [
-                _filters(palette),
+                _filters(),
                 Expanded(
                   child: ListView(
                     key: ValueKey(_filter),
@@ -544,7 +504,10 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                           foregroundColor: Theme.of(context).colorScheme.error,
                         ),
                         onPressed: _remove,
-                        icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          size: 19,
+                        ),
                         label: const Text('Remove download'),
                       ),
                     TextButton(

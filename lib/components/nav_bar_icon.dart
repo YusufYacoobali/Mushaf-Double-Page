@@ -1,61 +1,111 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
-import '../utils/app_palette.dart';
-import '../utils/app_motion.dart';
 
-Widget barIcon({
+import '../utils/app_motion.dart';
+import '../utils/app_palette.dart';
+import 'glass.dart';
+
+ReaderDestination barIcon({
   required IconData icon,
   required VoidCallback onPressed,
   required AppPalette palette,
   bool compact = true,
 }) {
-  final (label, kind) = switch (icon) {
-    Icons.headphones_rounded => ('Audio', 0),
-    Icons.chat_outlined => ('Notes', 1),
-    Icons.menu_book_outlined => ('Quran', 2),
-    Icons.bookmarks_rounded => ('Bookmarks', 3),
-    _ => ('Settings', 4),
+  final (label, symbol) = switch (icon) {
+    Icons.headphones_rounded => ('Audio', CupertinoIcons.headphones),
+    Icons.chat_outlined => ('Notes', CupertinoIcons.text_bubble),
+    Icons.menu_book_outlined => ('Quran', CupertinoIcons.book_fill),
+    Icons.bookmarks_rounded => ('Saved', CupertinoIcons.bookmark),
+    _ => ('Settings', CupertinoIcons.gear_alt),
   };
-  final selected = kind == 2;
-  final foreground = selected ? palette.onAccent : palette.readerIcon;
-  return Tooltip(
-    message: label == 'Notes' ? 'Translations, tafseer & notes' : label,
-    child: Semantics(
+  return ReaderDestination(
+    label: label,
+    symbol: symbol,
+    compact: compact,
+    selected: icon == Icons.menu_book_outlined,
+    palette: palette,
+    onPressed: onPressed,
+  );
+}
+
+class ReaderDestination extends StatelessWidget {
+  const ReaderDestination({
+    super.key,
+    required this.label,
+    required this.symbol,
+    required this.compact,
+    required this.selected,
+    required this.palette,
+    required this.onPressed,
+  });
+  final String label;
+  final IconData symbol;
+  final bool compact, selected;
+  final AppPalette palette;
+  final VoidCallback onPressed;
+
+  String get tooltip => switch (label) {
+    'Notes' => 'Translations, tafseer & notes',
+    'Saved' => 'Bookmarks',
+    _ => label,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final inBar = _LensFocus.maybeOf(context);
+    final active = inBar == null ? selected : inBar.destination == this;
+    final color = active
+        ? (palette.liquid ? palette.accent : palette.onAccent)
+        : palette.text;
+    return Semantics(
       button: true,
-      label: label,
       selected: selected,
-      child: PressMotion(
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
+      label: tooltip,
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: Tooltip(
+        message: tooltip,
+        child: PressMotion(
+          child: InkResponse(
             onTap: onPressed,
-            borderRadius: BorderRadius.circular(20),
+            containedInkWell: true,
+            highlightShape: BoxShape.rectangle,
+            borderRadius: BorderRadius.circular(26),
+            splashColor: Colors.transparent,
+            highlightColor: palette.accent.withValues(alpha: .06),
             child: Container(
-              constraints: BoxConstraints(minHeight: compact ? 44 : 58),
-              margin: const EdgeInsets.symmetric(horizontal: 2),
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
-              decoration: BoxDecoration(
-                color: selected ? palette.accent : null,
-                borderRadius: BorderRadius.circular(26),
-              ),
+              height: inBar == null ? 44 : null,
+              margin: inBar == null
+                  ? const EdgeInsets.symmetric(horizontal: 3)
+                  : null,
+              decoration: inBar == null && active
+                  ? selectionLens(palette)
+                  : null,
+              alignment: Alignment.center,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  CustomPaint(
-                    size: const Size(25, 25),
-                    painter: _ReaderIconPainter(kind, foreground),
-                  ),
+                  Icon(symbol, size: compact ? 23 : 22, color: color),
                   if (!compact) ...[
-                    const SizedBox(height: 5),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: foreground,
+                    const SizedBox(height: 2),
+                    Flexible(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              height: 1.1,
+                              letterSpacing: -.15,
+                              color: color,
+                              fontWeight: active
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -66,98 +116,119 @@ Widget barIcon({
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// Fine, rounded strokes shared by every reader destination.
-class _ReaderIconPainter extends CustomPainter {
-  const _ReaderIconPainter(this.kind, this.color);
-  final int kind;
-  final Color color;
+class _LensFocus extends InheritedWidget {
+  const _LensFocus({required this.destination, required super.child});
+  final Widget destination;
+  static _LensFocus? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_LensFocus>();
   @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 24, size.height / 24);
-    final p = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.65
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final path = Path();
-    switch (kind) {
-      case 0:
-        path.moveTo(4, 15);
-        path.lineTo(4, 10);
-        path.cubicTo(4, 0, 20, 0, 20, 10);
-        path.lineTo(20, 15);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            const Rect.fromLTWH(3, 11, 4, 9),
-            const Radius.circular(2),
-          ),
-          p,
-        );
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            const Rect.fromLTWH(17, 11, 4, 9),
-            const Radius.circular(2),
-          ),
-          p,
-        );
-      case 1:
-        path.moveTo(5, 3);
-        path.lineTo(19, 3);
-        path.quadraticBezierTo(21, 3, 21, 5);
-        path.lineTo(21, 15);
-        path.quadraticBezierTo(21, 17, 19, 17);
-        path.lineTo(11, 17);
-        path.lineTo(6, 21);
-        path.lineTo(6, 17);
-        path.lineTo(5, 17);
-        path.quadraticBezierTo(3, 17, 3, 15);
-        path.lineTo(3, 5);
-        path.quadraticBezierTo(3, 3, 5, 3);
-        for (final x in [8.0, 12.0, 16.0]) {
-          canvas.drawCircle(Offset(x, 10), .7, p);
-        }
-      case 2:
-        path.moveTo(12, 5);
-        path.quadraticBezierTo(7, 1, 2, 3);
-        path.lineTo(2, 20);
-        path.quadraticBezierTo(7, 18, 12, 22);
-        path.quadraticBezierTo(17, 18, 22, 20);
-        path.lineTo(22, 3);
-        path.quadraticBezierTo(17, 1, 12, 5);
-        path.lineTo(12, 22);
-        for (final y in [7.0, 11.0, 15.0]) {
-          path.moveTo(5, y);
-          path.lineTo(9, y + 1);
-          path.moveTo(15, y + 1);
-          path.lineTo(19, y);
-        }
-      case 3:
-        path.moveTo(6, 3);
-        path.lineTo(18, 3);
-        path.lineTo(18, 22);
-        path.lineTo(12, 17);
-        path.lineTo(6, 22);
-        path.close();
-      default:
-        canvas.drawCircle(const Offset(12, 12), 7, p);
-        canvas.drawCircle(const Offset(12, 12), 2.5, p);
-        for (var i = 0; i < 8; i++) {
-          canvas.save();
-          canvas.translate(12, 12);
-          canvas.rotate(i * 3.14159265 / 4);
-          canvas.drawLine(const Offset(0, 8), const Offset(0, 10), p);
-          canvas.restore();
-        }
-    }
-    canvas.drawPath(path, p);
+  bool updateShouldNotify(_LensFocus oldWidget) =>
+      oldWidget.destination != destination;
+}
+
+/// Sliding across the bar previews a destination. Opening happens on release,
+/// so a drag can be cancelled without pushing several routes in succession.
+class ReaderTabs extends StatefulWidget {
+  const ReaderTabs({super.key, required this.actions, required this.palette});
+  final List<Widget> actions;
+  final AppPalette palette;
+
+  @override
+  State<ReaderTabs> createState() => _ReaderTabsState();
+}
+
+class _ReaderTabsState extends State<ReaderTabs> {
+  double? _position;
+  int get _selected =>
+      widget.actions.indexWhere((a) => a is ReaderDestination && a.selected);
+
+  void _track(Offset point, double width) {
+    if (width <= 0) return;
+    final x = Directionality.of(context) == TextDirection.rtl
+        ? width - point.dx
+        : point.dx;
+    final outside =
+        point.dy < -20 ||
+        point.dy > 68 ||
+        point.dx < -15 ||
+        point.dx > width + 15;
+    setState(
+      () => _position = outside
+          ? null
+          : (x / width * widget.actions.length - .5).clamp(
+              0.0,
+              widget.actions.length - 1.0,
+            ),
+    );
+  }
+
+  void _release({bool cancel = false}) {
+    final i = _position?.round();
+    if (i == null) return;
+    setState(() => _position = null);
+    if (cancel || i >= widget.actions.length) return;
+    final action = widget.actions[i];
+    if (action is ReaderDestination) action.onPressed();
   }
 
   @override
-  bool shouldRepaint(_ReaderIconPainter oldDelegate) =>
-      oldDelegate.kind != kind || oldDelegate.color != color;
+  Widget build(BuildContext context) {
+    final actions = widget.actions;
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [for (final action in actions) Expanded(child: action)],
+    );
+    if (_selected < 0 || actions.length < 2) return row;
+    final position = _position ?? _selected.toDouble();
+    final reduced = AppMotion.reduced(context);
+    final dragging = _position != null;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = box.maxWidth / actions.length;
+        // Flutter can send dragEnd after an accepted drag loses its pointer.
+        // Clear the preview first so system interruptions never open a route.
+        return Listener(
+          onPointerCancel: (_) => _release(cancel: true),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onHorizontalDragStart: (e) => _track(e.localPosition, box.maxWidth),
+            onHorizontalDragUpdate: (e) =>
+                _track(e.localPosition, box.maxWidth),
+            onHorizontalDragEnd: (_) => _release(),
+            onHorizontalDragCancel: () => _release(cancel: true),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedPositionedDirectional(
+                  duration: dragging || reduced
+                      ? Duration.zero
+                      : AppMotion.exit,
+                  curve: AppMotion.curve,
+                  start: position * width,
+                  width: width,
+                  top: 0,
+                  bottom: 0,
+                  child: AnimatedScale(
+                    duration: reduced
+                        ? Duration.zero
+                        : const Duration(milliseconds: 140),
+                    scale: dragging && !reduced ? 1.08 : 1.0,
+                    child: DecoratedBox(
+                      decoration: selectionLens(widget.palette),
+                    ),
+                  ),
+                ),
+                _LensFocus(destination: actions[position.round()], child: row),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

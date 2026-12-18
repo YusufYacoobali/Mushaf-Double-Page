@@ -253,19 +253,19 @@ extension _ReaderOverlays on _MyPDFViewerState {
     barIcon(
       icon: Icons.headphones_rounded,
       palette: palette,
-      compact: true,
+      compact: !_bottomDock,
       onPressed: _showAudioModal,
     ),
     barIcon(
       icon: Icons.chat_outlined,
       palette: palette,
-      compact: true,
+      compact: !_bottomDock,
       onPressed: _showTranslationModal,
     ),
     barIcon(
       icon: Icons.menu_book_outlined,
       palette: palette,
-      compact: true,
+      compact: !_bottomDock,
       onPressed: () {
         SurahJuzNavigator.show(
           context: context,
@@ -285,7 +285,7 @@ extension _ReaderOverlays on _MyPDFViewerState {
     barIcon(
       icon: Icons.bookmarks_rounded,
       palette: palette,
-      compact: true,
+      compact: !_bottomDock,
       onPressed: () {
         BookmarksModal.show(
           context: context,
@@ -314,7 +314,7 @@ extension _ReaderOverlays on _MyPDFViewerState {
     barIcon(
       icon: Icons.settings,
       palette: palette,
-      compact: true,
+      compact: !_bottomDock,
       onPressed: _openSettings,
     ),
   ];
@@ -393,5 +393,11 @@ extension _ReaderOverlays on _MyPDFViewerState {
         : QuranPageView.minPageScaleLandscape,
     onDecrease: _decreaseScale,
     onIncrease: _increaseScale,
+    onScale: (scale) {
+      _startHideScrollbarTimer();
+      _adjustScale(
+        scale - (_singlePage ? _pageScalePortrait : _pageScaleLandscape),
+      );
+    },
   );
 }

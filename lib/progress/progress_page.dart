@@ -89,11 +89,11 @@ class _ProgressPageState extends State<ProgressPage> {
                             gradient: const LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
-                              colors: [Color(0xFF096456), Color(0xFF122B47)],
+                              colors: [Color(0xFF423B32), Color(0xFF211E1B)],
                             ),
                             border: Border.all(
                               color: const Color(
-                                0xFFBBEFEF,
+                                0xFF9B8056,
                               ).withValues(alpha: .5),
                             ),
                           ),
@@ -118,7 +118,7 @@ class _ProgressPageState extends State<ProgressPage> {
                                     const Text(
                                       'EVERY RETURN ADDS UP',
                                       style: TextStyle(
-                                        color: Color(0xFF9AF3DE),
+                                        color: Color(0xFFE2C78D),
                                         fontSize: 10,
                                         fontWeight: FontWeight.w700,
                                         letterSpacing: 1.8,
@@ -128,7 +128,7 @@ class _ProgressPageState extends State<ProgressPage> {
                                     const Text(
                                       quranRecitationHadith,
                                       style: TextStyle(
-                                        color: Color(0xFFFAFFFE),
+                                        color: Color(0xFFFCF8EF),
                                         fontSize: 20,
                                         height: 1.45,
                                         fontWeight: FontWeight.w500,
@@ -138,7 +138,7 @@ class _ProgressPageState extends State<ProgressPage> {
                                     const Text(
                                       quranRecitationHadithAttribution,
                                       style: TextStyle(
-                                        color: Color(0xFF9AF3DE),
+                                        color: Color(0xFFE2C78D),
                                         fontSize: 12,
                                         height: 1.5,
                                         fontWeight: FontWeight.w500,
@@ -157,7 +157,7 @@ class _ProgressPageState extends State<ProgressPage> {
                                         Container(
                                           width: 1,
                                           height: 46,
-                                          color: const Color(0xFF508691),
+                                          color: const Color(0xFF77634B),
                                         ),
                                         const SizedBox(width: 24),
                                         Expanded(
@@ -325,7 +325,7 @@ class _ProgressPageState extends State<ProgressPage> {
       Text(
         '$days ${days == 1 ? 'day' : 'days'}',
         style: const TextStyle(
-          color: Color(0xFFBEF9F4),
+          color: Color(0xFFF4DEB0),
           fontSize: 25,
           fontWeight: FontWeight.w600,
         ),
@@ -333,7 +333,7 @@ class _ProgressPageState extends State<ProgressPage> {
       const SizedBox(height: 5),
       Text(
         label,
-        style: const TextStyle(color: Color(0xFFC4E3E8), fontSize: 12),
+        style: const TextStyle(color: Color(0xFFCDC2B2), fontSize: 12),
       ),
     ],
   );
@@ -408,7 +408,7 @@ class _JourneyArtwork extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = const Color(0xFF9AF3DE).withValues(alpha: .1)
+      ..color = const Color(0xFFE2C78D).withValues(alpha: .1)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (var i = 0; i < 4; i++) {

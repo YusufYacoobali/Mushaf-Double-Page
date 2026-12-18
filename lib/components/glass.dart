@@ -1,10 +1,10 @@
-import 'dart:ui' as ui;
-
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
+import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
+import 'glass_optics.dart';
 
-/// Paint the ambient wash once across the safe region and tablet gutters.
 class GlassBackground extends StatelessWidget {
   const GlassBackground({super.key, required this.child});
   final Widget child;
@@ -12,33 +12,87 @@ class GlassBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    if (MediaQuery.highContrastOf(context)) {
+    if (!p.liquid || MediaQuery.highContrastOf(context)) {
       return ColoredBox(color: p.scaffold, child: child);
     }
-    final glow = p.isDark ? const Color(0x44226794) : const Color(0x99C0DCFA);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: p.isDark
-              ? const [Color(0xFF123D42), Color(0xFF0A1823), Color(0xFF12182E)]
-              : const [Color(0xFFC5F0E9), Color(0xFFEDF5FB), Color(0xFFE2E7FA)],
-          stops: const [0, .48, 1],
-        ),
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(1, -.82),
-            radius: .76,
-            colors: [glow, glow.withValues(alpha: 0)],
-          ),
-        ),
-        child: child,
-      ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(child: CustomPaint(painter: _Silk(p.isDark))),
+        child,
+      ],
     );
   }
+}
+
+/// Soft folds in the original paper and ink tones. The folds stay still while
+/// translucent surfaces move over them, including in the tablet gutters.
+class _Silk extends CustomPainter {
+  const _Silk(this.dark);
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final w = size.width;
+    final h = size.height;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: dark
+              ? const [Color(0xFF403B35), Color(0xFF232220), Color(0xFF111112)]
+              : const [Color(0xFFF8F5F0), Color(0xFFE5E0DA), Color(0xFFECEAE8)],
+        ).createShader(rect),
+    );
+    for (var i = 0; i < 3; i++) {
+      final y = h * (.32 + i * .25);
+      final path = Path()
+        ..moveTo(-5, y + h * .11)
+        ..cubicTo(w * .52, y - h * .24, w * .64, y + h * .1, w + 5, y - h * .31)
+        ..lineTo(w + 5, h + 5)
+        ..lineTo(-5, h + 5)
+        ..close();
+      canvas.drawShadow(
+        path,
+        dark ? Colors.black : const Color(0xFF786A55),
+        28,
+        false,
+      );
+      final colors = dark
+          ? [
+              const Color(0xFF101012),
+              Color(0xFF36332F - i * 0x040403),
+              const Color(0xFF161617),
+            ]
+          : [
+              const Color(0xFFF5F4F2),
+              Color(0xFFD3CCC1 + i * 0x040507),
+              const Color(0xFFFCFAF6),
+            ];
+      canvas.drawPath(
+        path,
+        Paint()
+          ..shader = LinearGradient(
+            begin: i.isEven ? Alignment.topRight : Alignment.topLeft,
+            end: i.isEven ? Alignment.bottomLeft : Alignment.bottomRight,
+            colors: colors,
+          ).createShader(Rect.fromLTRB(0, y - h * .3, w, y + h * .25)),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = Colors.white.withValues(alpha: dark ? .09 : .62)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Silk old) => old.dark != dark;
 }
 
 BoxDecoration glassDecoration(
@@ -48,36 +102,57 @@ BoxDecoration glassDecoration(
   bool opaque = false,
   bool floating = false,
 }) {
-  final fill = selected ? p.accentSoft : p.surfaceRaised;
-  final base = selected ? Color.lerp(p.accentSoft, p.surface, .48)! : p.surface;
-  final rim = Colors.white.withValues(alpha: p.isDark ? .14 : .89);
+  final solid = opaque || !p.liquid;
+  final base = selected ? p.accentSoft : p.surfaceRaised;
+  final dark = p.isDark;
+  final milk = dark ? const Color(0xFF242424) : Colors.white;
   return BoxDecoration(
     borderRadius: BorderRadius.circular(radius),
-    gradient: LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [
-        fill.withValues(alpha: opaque ? 1 : .94),
-        base.withValues(alpha: opaque ? 1 : floating ? .83 : .72),
-      ],
-    ),
-    border: Border.all(
-      color: selected ? p.accent : opaque ? p.border : rim,
-      width: selected ? 1.7 : 1,
-    ),
+    color: solid ? base : null,
+    gradient: solid
+        ? null
+        : LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            stops: const [0, .48, 1],
+            colors: [
+              milk.withValues(alpha: dark ? .82 : .74),
+              (selected ? base : milk).withValues(
+                alpha: floating ? (dark ? .57 : .44) : (dark ? .8 : .63),
+              ),
+              (selected ? base : p.surface).withValues(alpha: dark ? .76 : .61),
+            ],
+          ),
+    border: selected || solid
+        ? Border.all(
+            color: selected ? p.accent : p.border,
+            width: selected ? 1.8 : 1,
+          )
+        : null,
     boxShadow: [
+      if (!solid)
+        BoxShadow(
+          color: Colors.black.withValues(alpha: dark ? .35 : .15),
+          blurRadius: 2,
+          spreadRadius: -.1,
+          offset: const Offset(0, .8),
+        ),
       BoxShadow(
-        color: p.shadow,
+        color: Colors.black.withValues(
+          alpha: dark
+              ? .3
+              : floating
+              ? .14
+              : .085,
+        ),
         offset: Offset(0, floating ? 6 : 4),
-        blurRadius: floating ? 18 : 14,
-        spreadRadius: -5,
+        blurRadius: floating ? 21 : 15,
+        spreadRadius: -4,
       ),
     ],
   );
 }
 
-/// Scrolling cards are translucent. Only overlays sample moving content
-/// below them, clipped to the exact bounds of the glass.
 class GlassPanel extends StatelessWidget {
   const GlassPanel({
     super.key,
@@ -87,7 +162,6 @@ class GlassPanel extends StatelessWidget {
     this.selected = false,
     this.palette,
   });
-
   final Widget child;
   final double radius;
   final bool floating, selected;
@@ -96,7 +170,9 @@ class GlassPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = palette ?? AppPalette.of(context);
-    final opaque = MediaQuery.highContrastOf(context) ||
+    final opaque =
+        !p.liquid ||
+        MediaQuery.highContrastOf(context) ||
         MediaQuery.accessibleNavigationOf(context);
     final decoration = glassDecoration(
       p,
@@ -105,31 +181,169 @@ class GlassPanel extends StatelessWidget {
       opaque: opaque,
       floating: floating,
     );
-    final content = DecoratedBox(
+    Widget content = DecoratedBox(
       decoration: BoxDecoration(
+        color: decoration.color,
         gradient: decoration.gradient,
         borderRadius: decoration.borderRadius,
         border: decoration.border,
       ),
       child: Material(type: MaterialType.transparency, child: child),
     );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: decoration.borderRadius,
-        boxShadow: decoration.boxShadow,
-      ),
+    if (!opaque) {
+      content = GlassRim(radius: radius, dark: p.isDark, child: content);
+      if (floating) content = GlassOptics(radius: radius, child: content);
+    }
+    return CustomPaint(
+      painter: _OuterShadow(radius, decoration.boxShadow!),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
-        child: floating && !opaque
-            ? BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: content,
-              )
-            : content,
+        child: content,
       ),
     );
   }
 }
+
+/// Keep the drop shadow out of the transparent lens, including on renderers
+/// that approximate outer blur masks using rectangular slices.
+class _OuterShadow extends CustomPainter {
+  const _OuterShadow(this.radius, this.shadows);
+  final double radius;
+  final List<BoxShadow> shadows;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    final shape = RRect.fromRectAndRadius(
+      rect,
+      Radius.circular(radius),
+    ).scaleRadii();
+    canvas.save();
+    canvas.clipPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(rect.inflate(48))
+        ..addRRect(shape),
+    );
+    for (final shadow in shadows) {
+      canvas.drawRRect(
+        shape.shift(shadow.offset).inflate(shadow.spreadRadius),
+        shadow.toPaint(),
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_OuterShadow old) =>
+      old.radius != radius || !listEquals(old.shadows, shadows);
+}
+
+/// A shared, sliding selection for the appearance and edition controls.
+class GlassSegments extends StatelessWidget {
+  const GlassSegments({
+    super.key,
+    required this.labels,
+    required this.index,
+    required this.onChanged,
+  });
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return GlassPanel(
+      floating: true,
+      radius: 28,
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: AnimatedAlign(
+                duration: AppMotion.duration(context, false),
+                curve: AppMotion.curve,
+                alignment: AlignmentDirectional(
+                  2 * index / (labels.length - 1) - 1,
+                  0,
+                ),
+                child: FractionallySizedBox(
+                  widthFactor: 1 / labels.length,
+                  heightFactor: 1,
+                  child: DecoratedBox(decoration: selectionLens(p)),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                for (var i = 0; i < labels.length; i++)
+                  Expanded(
+                    child: Semantics(
+                      selected: i == index,
+                      button: true,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(24),
+                        onTap: () => onChanged(i),
+                        child: SizedBox(
+                          height: 42,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  labels[i],
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: i == index
+                                        ? (p.liquid ? p.text : p.onAccent)
+                                        : p.surfaceMuted,
+                                    fontWeight: i == index
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+BoxDecoration selectionLens(AppPalette p) => BoxDecoration(
+  borderRadius: BorderRadius.circular(32),
+  color: p.liquid ? null : p.accent,
+  gradient: !p.liquid
+      ? null
+      : LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: p.isDark
+              ? const [Color(0xFF676664), Color(0xFF494846)]
+              : const [Color(0xFFFDFDFD), Color(0xFFEEECE9)],
+        ),
+  border: !p.liquid
+      ? null
+      : Border.all(color: p.isDark ? Colors.white30 : Colors.white),
+  boxShadow: const [
+    BoxShadow(color: Color(0x25000000), blurRadius: 6, offset: Offset(0, 2)),
+    BoxShadow(color: Color(0x0F000000), blurRadius: 1),
+  ],
+);
 
 class GlassIcon extends StatelessWidget {
   const GlassIcon(this.icon, {super.key, this.color, this.size = 36});
@@ -179,6 +393,7 @@ AppBar glassAppBar(
     leading: Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 8, 10),
       child: GlassPanel(
+        floating: true,
         radius: 24,
         child: IconButton(
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
@@ -188,16 +403,19 @@ AppBar glassAppBar(
       ),
     ),
     title: FittedBox(fit: BoxFit.scaleDown, child: Text(title)),
-    actions: actions == null ? null : [
-      for (final action in actions)
-        Padding(
-          padding: const EdgeInsetsDirectional.only(end: 16),
-          child: GlassPanel(
-            radius: 24,
-            child: SizedBox.square(dimension: 44, child: action),
-          ),
-        ),
-    ],
+    actions: actions == null
+        ? null
+        : [
+            for (final action in actions)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 16),
+                child: GlassPanel(
+                  floating: true,
+                  radius: 24,
+                  child: SizedBox.square(dimension: 44, child: action),
+                ),
+              ),
+          ],
   );
 }
 

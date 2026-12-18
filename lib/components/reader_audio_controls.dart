@@ -59,7 +59,7 @@ class ReaderAudioControls extends StatelessWidget {
         onPressed: onTap,
         padding: EdgeInsets.zero,
         style: IconButton.styleFrom(
-          backgroundColor: primary ? palette.accentSoft : Colors.transparent,
+          backgroundColor: primary ? palette.accent : Colors.transparent,
         ),
         icon: Icon(
           icon,
@@ -67,7 +67,7 @@ class ReaderAudioControls extends StatelessWidget {
           color: onTap == null
               ? palette.readerIcon.withValues(alpha: .25)
               : primary
-              ? palette.accent
+              ? palette.onAccent
               : palette.readerIcon,
         ),
       ),

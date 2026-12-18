@@ -118,6 +118,16 @@ class StorageManager {
     await prefs.setBool(_darkModeKey, value);
   }
 
+  static Future<bool> getLiquidGlass() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool('liquid_glass') ?? true;
+  }
+
+  static Future<void> saveLiquidGlass(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('liquid_glass', enabled);
+  }
+
   static Future<bool> getAppDarkMode() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool(_appDarkModeKey) ?? false;
@@ -232,6 +242,7 @@ class StorageManager {
     QuranPageCache.evictDirectory(pages);
     await prefs.remove('${id}_version3');
   }
+
   static Future<void> markMushafDownloaded(String mushaf, int version) =>
       MushafInstaller.markMushafDownloaded(mushaf, version);
   static Future<File> downloadMushafZip(

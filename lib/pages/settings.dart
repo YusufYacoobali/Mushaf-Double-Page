@@ -29,6 +29,7 @@ class _SettingsState extends State<Settings> {
   bool fitPortraitText = true;
   String selectedMushaf = 'indopak_tajweed';
   bool _loaded = false;
+  bool _liquid = true;
 
   @override
   void initState() {
@@ -39,6 +40,7 @@ class _SettingsState extends State<Settings> {
   Future<void> _loadStates() async {
     final dark = await StorageManager.getDarkMode();
     final appDark = await StorageManager.getAppDarkMode();
+    final liquid = await StorageManager.getLiquidGlass();
     final mushaf = await StorageManager.getMushaf();
     final readerWhite = await StorageManager.getReaderWhiteBackground();
     final ayahHighlighting = await StorageManager.getAyahHighlightingEnabled();
@@ -47,6 +49,7 @@ class _SettingsState extends State<Settings> {
     if (!mounted) return;
 
     setState(() {
+      _liquid = liquid;
       isDarkMode = dark;
       isAppDarkMode = appDark;
       selectedMushaf = mushaf;
@@ -101,6 +104,7 @@ class _SettingsState extends State<Settings> {
     }
     final palette = AppPalette.forTheme(
       appDark: isAppDarkMode,
+      liquid: _liquid,
       mushafDark: isDarkMode,
     );
     return Theme(
@@ -138,6 +142,7 @@ class _SettingsState extends State<Settings> {
             ),
           ),
         GlassPanel(
+          floating: true,
           child: Column(
             children: [
               for (var i = 0; i < rows.length; i++) ...[
@@ -153,7 +158,6 @@ class _SettingsState extends State<Settings> {
     Widget row(
       IconData icon,
       String label, {
-      Color? tint,
       String? hint,
       VoidCallback? onTap,
       bool? value,
@@ -170,7 +174,7 @@ class _SettingsState extends State<Settings> {
             ),
             child: Row(
               children: [
-                GlassIcon(icon, color: tint),
+                GlassIcon(icon),
                 const SizedBox(width: 13),
                 Expanded(
                   child: Column(
@@ -249,29 +253,36 @@ class _SettingsState extends State<Settings> {
               row(
                 Icons.touch_app_outlined,
                 'Tasbeeh',
-                tint: const Color(0xFF7661CB),
                 onTap: () => open(const TasbeehPage()),
               ),
             ]),
             group('Appearance', [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                child: GlassSegments(
+                  labels: const ['Liquid Glass', 'Classic Gold'],
+                  index: _liquid ? 0 : 1,
+                  onChanged: (index) async {
+                    await StorageManager.saveLiquidGlass(index == 0);
+                    if (mounted) setState(() => _liquid = index == 0);
+                  },
+                ),
+              ),
               row(
                 Icons.nights_stay_rounded,
                 'Dark Mode',
-                tint: const Color(0xFF6263CF),
                 value: isAppDarkMode,
                 change: _updateAppDarkMode,
               ),
               row(
                 Icons.auto_stories_outlined,
                 'Mushaf Dark Mode',
-                tint: const Color(0xFF366FC2),
                 value: isDarkMode,
                 change: _updateDarkMode,
               ),
               row(
                 Icons.contrast_rounded,
                 'White reader background',
-                tint: const Color(0xFF547889),
                 value: readerWhiteBackground,
                 change: (value) async {
                   await StorageManager.saveReaderWhiteBackground(value);
@@ -283,7 +294,6 @@ class _SettingsState extends State<Settings> {
               row(
                 Icons.swipe_rounded,
                 'Fit text in portrait',
-                tint: const Color(0xFF7661CB),
                 hint: fitPortraitText
                     ? 'Swipe in from the edge to see a side symbol. Swipe from the middle to turn pages.'
                     : 'Show the full page with its margins.',
@@ -302,8 +312,8 @@ class _SettingsState extends State<Settings> {
               row(
                 Icons.expand_less_rounded,
                 'Open controls with arrow only',
-                tint: const Color(0xFF366FC2),
-                hint: 'Tap an ayah to highlight it without opening the controls.',
+                hint:
+                    'Tap an ayah to highlight it without opening the controls.',
                 value: controlsArrowOnly,
                 change: (value) async {
                   await StorageManager.saveControlsArrowOnly(value);
@@ -320,7 +330,6 @@ class _SettingsState extends State<Settings> {
               row(
                 Icons.star_rounded,
                 'Rate the app',
-                tint: const Color(0xFFBB7413),
                 onTap: () => AppReview.requestFromUser(),
               ),
             ]),
@@ -335,6 +344,7 @@ class _SettingsState extends State<Settings> {
     return PressMotion(
       child: GlassPanel(
         radius: 30,
+        floating: true,
         child: InkWell(
           onTap: () => _pickMushaf(p),
           child: Padding(
@@ -388,7 +398,11 @@ class _SettingsState extends State<Settings> {
                       const SizedBox(height: 5),
                       Text(
                         edition.title,
-                        style: TextStyle(fontSize: 14, height: 1.35, color: p.muted),
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.35,
+                          color: p.muted,
+                        ),
                       ),
                     ],
                   ),

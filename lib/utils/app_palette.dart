@@ -2,6 +2,7 @@ import 'app_motion.dart';
 import 'package:flutter/material.dart';
 
 class AppPalette extends ThemeExtension<AppPalette> {
+  final bool liquid;
   final String id;
   final String name;
   final Color scaffold;
@@ -19,6 +20,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color readerIcon;
 
   const AppPalette({
+    this.liquid = true,
     required this.id,
     required this.name,
     required this.scaffold,
@@ -40,69 +42,73 @@ class AppPalette extends ThemeExtension<AppPalette> {
       ThemeData.estimateBrightnessForColor(scaffold) == Brightness.dark;
 
   Color get onAccent =>
-      accent.computeLuminance() > .179 ? const Color(0xFF072D2A) : Colors.white;
+      accent.computeLuminance() > .179 ? const Color(0xFF211D17) : Colors.white;
 
   static const emerald = AppPalette(
     id: 'emerald',
-    name: 'Sea glass',
-    scaffold: Color(0xFFEDF4F8),
-    surface: Color(0xFFF7FBFC),
-    surfaceRaised: Color(0xFFFFFFFF),
-    accent: Color(0xFF006E64),
-    accentSoft: Color(0xFFD4F3EB),
-    text: Color(0xFF112B35),
-    muted: Color(0xFF4B626F),
-    surfaceText: Color(0xFF112B35),
-    surfaceMuted: Color(0xFF4B626F),
-    border: Color(0xFFCDDDE3),
-    shadow: Color(0x19204662),
-    readerBar: Color(0xFFEDF4F8),
-    readerIcon: Color(0xFF006E64),
+    name: 'Ivory',
+    scaffold: Color(0xFFF4F0E8),
+    surface: Color(0xFFF4F0E8),
+    surfaceRaised: Color(0xFFFCFAF5),
+    accent: Color(0xFF80643B),
+    accentSoft: Color(0xFFEBE2D2),
+    text: Color(0xFF302B26),
+    muted: Color(0xFF7A7267),
+    surfaceText: Color(0xFF302B26),
+    surfaceMuted: Color(0xFF7A7267),
+    border: Color(0xFFDED5C4),
+    shadow: Color(0x292C2416),
+    readerBar: Color(0xFFF4F0E8),
+    readerIcon: Color(0xFF80643B),
   );
 
   static const darkEmerald = AppPalette(
     id: 'dark_emerald',
     name: 'Charcoal',
-    scaffold: Color(0xFF122730),
-    surface: Color(0xFFF7FBFC),
-    surfaceRaised: Color(0xFFFFFFFF),
-    accent: Color(0xFF006E64),
-    accentSoft: Color(0xFFD4F3EB),
-    text: Color(0xFFEDF9FA),
-    muted: Color(0xFFB2C7CE),
-    surfaceText: Color(0xFF112B35),
-    surfaceMuted: Color(0xFF4B626F),
-    border: Color(0xFFCDDDE3),
+    scaffold: Color(0xFF24211E),
+    surface: Color(0xFFF4F0E8),
+    surfaceRaised: Color(0xFFFCFAF5),
+    accent: Color(0xFF80643B),
+    accentSoft: Color(0xFFEBE2D2),
+    text: Color(0xFFFAF6EF),
+    muted: Color(0xCDDCD3C6),
+    surfaceText: Color(0xFF302B26),
+    surfaceMuted: Color(0xFF7A7267),
+    border: Color(0xFFDED5C4),
     shadow: Color(0x66000000),
-    readerBar: Color(0xFF122730),
-    readerIcon: Color(0xFFEDF9FA),
+    readerBar: Color(0xFF24211E),
+    readerIcon: Color(0xFFFAF6EF),
   );
 
   static const blackDark = AppPalette(
     id: 'black_dark',
     name: 'Dark',
-    scaffold: Color(0xFF09171F),
-    surface: Color(0xFF142731),
-    surfaceRaised: Color(0xFF203943),
-    accent: Color(0xFF70E0C7),
-    accentSoft: Color(0xFF1C4545),
-    text: Color(0xFFF1FCFF),
-    muted: Color(0xFFB4CCD4),
-    surfaceText: Color(0xFFEDF9FA),
-    surfaceMuted: Color(0xFFB7CDD4),
-    border: Color(0xFF354F59),
-    shadow: Color(0x4A00080D),
-    readerBar: Color(0xFF142731),
-    readerIcon: Color(0xFF70E0C7),
+    scaffold: Color(0xFF171615),
+    surface: Color(0xFF23211F),
+    surfaceRaised: Color(0xFF302D29),
+    accent: Color(0xFFC2A574),
+    accentSoft: Color(0xFF3B3225),
+    text: Color(0xFFEEEEEE),
+    muted: Color(0xFFBDB4A7),
+    surfaceText: Color(0xFFDDDDDD),
+    surfaceMuted: Color(0xFFB8AFA2),
+    border: Color(0xFF333333),
+    shadow: Color(0x88000000),
+    readerBar: Color(0xFF23211F),
+    readerIcon: Color(0xFFBDB4A7),
   );
 
   static AppPalette forDarkMode(bool darkMode) {
     return darkMode ? darkEmerald : emerald;
   }
 
-  static AppPalette forTheme({bool mushafDark = false, bool appDark = false}) {
-    if (appDark) return blackDark;
-    return emerald;
+  static AppPalette forTheme({
+    bool mushafDark = false,
+    bool appDark = false,
+    bool liquid = true,
+  }) {
+    final palette = appDark ? blackDark : emerald;
+    return liquid ? palette : palette.copyWith(liquid: false);
   }
 
   static AppPalette of(BuildContext context) {
@@ -163,9 +169,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
         thumbColor: const WidgetStatePropertyAll(Colors.white),
         trackColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return isDark ? const Color(0xFF15B899) : accent;
+            return accent;
           }
-          return isDark ? const Color(0xFF51646D) : const Color(0xFFB7C7CF);
+          return isDark ? const Color(0xFF676460) : const Color(0xFFBEBBB6);
         }),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -230,6 +236,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   @override
   AppPalette copyWith({
+    bool? liquid,
     String? id,
     String? name,
     Color? scaffold,
@@ -247,6 +254,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? readerIcon,
   }) {
     return AppPalette(
+      liquid: liquid ?? this.liquid,
       id: id ?? this.id,
       name: name ?? this.name,
       scaffold: scaffold ?? this.scaffold,
@@ -270,6 +278,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     if (other is! AppPalette) return this;
 
     return copyWith(
+      liquid: t < .5 ? liquid : other.liquid,
       scaffold: Color.lerp(scaffold, other.scaffold, t),
       surface: Color.lerp(surface, other.surface, t),
       surfaceRaised: Color.lerp(surfaceRaised, other.surfaceRaised, t),

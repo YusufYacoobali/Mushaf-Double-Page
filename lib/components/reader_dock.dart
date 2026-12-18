@@ -1,4 +1,6 @@
 import 'glass.dart';
+import 'nav_bar_icon.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'dart:math' as math;
 import 'dart:ui' show DisplayFeatureType;
 import 'package:flutter/material.dart';
@@ -213,57 +215,47 @@ class ReaderDock extends StatelessWidget {
         child: Opacity(opacity: reveal, child: child),
       ),
     );
-    final navigation = portrait
-        ? SizedBox(
-            height: 56,
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: Row(
-                children: [
-                  zoom,
-                  Container(
-                    width: 1,
-                    height: 24,
-                    margin: const EdgeInsets.symmetric(horizontal: 5),
-                    color: palette.border,
-                  ),
-                  for (var i = 0; i < actions.length; i++)
-                    Expanded(child: _action(actions[i], i, reveal)),
-                ],
-              ),
-            ),
-          )
-        : SizedBox(
-            width: ReaderLayout.sideDockWidth,
-            child: SingleChildScrollView(
-              primary: pinned ? false : null,
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var i = 0; i < actions.length; i++)
-                    _action(actions[i], i, reveal),
-                  Divider(
-                    height: 12,
-                    indent: 12,
-                    endIndent: 12,
-                    color: palette.border,
-                  ),
-                  zoom,
-                ],
-              ),
-            ),
-          );
     final panel = SizedBox(
       key: const ValueKey('reader-navigation-panel'),
       height: portrait ? 56 : null,
       width: portrait ? null : ReaderLayout.sideDockWidth,
-      child: GlassPanel(
-        radius: portrait ? 28 : 23,
-        palette: palette,
-        floating: true,
-        child: navigation,
-      ),
+      child: portrait
+          ? _PortraitBar(palette: palette, actions: actions, zoom: zoom)
+          : SingleChildScrollView(
+              primary: pinned ? false : null,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  GlassPanel(
+                    radius: 26,
+                    floating: true,
+                    palette: palette,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var i = 0; i < actions.length; i++)
+                            _action(actions[i], i, reveal),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  GlassPanel(
+                    radius: 26,
+                    floating: true,
+                    palette: palette,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: zoom,
+                    ),
+                  ),
+                ],
+              ),
+            ),
     );
     if (pinned) {
       return SingleChildScrollView(
@@ -375,7 +367,114 @@ class ReaderDock extends StatelessWidget {
   }
 }
 
-/// The curved tab overlaps the dock's edge so it reads as one continuous piece.
+/// The separate size control swaps the tabs for a stepped slider. Expanding
+/// it doesn't move the page, ayah selection or audio controls.
+class _PortraitBar extends StatefulWidget {
+  const _PortraitBar({
+    required this.palette,
+    required this.actions,
+    required this.zoom,
+  });
+  final AppPalette palette;
+  final List<Widget> actions;
+  final Widget zoom;
+
+  @override
+  State<_PortraitBar> createState() => _PortraitBarState();
+}
+
+class _PortraitBarState extends State<_PortraitBar> {
+  bool _sizing = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.palette;
+    final control = widget.zoom;
+    final sizing = _sizing && control is ReaderZoom;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: GlassPanel(
+            radius: 28,
+            floating: true,
+            palette: p,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: AnimatedSwitcher(
+                duration: AppMotion.duration(context, false),
+                switchInCurve: Curves.easeOutCubic,
+                layoutBuilder: (current, outgoing) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    for (final old in outgoing)
+                      ExcludeSemantics(child: IgnorePointer(child: old)),
+                    if (current != null) current,
+                  ],
+                ),
+                child: sizing
+                    ? control
+                    : ReaderTabs(actions: widget.actions, palette: p),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (control is ReaderZoom)
+          SizedBox.square(
+            dimension: 56,
+            child: GlassPanel(
+              radius: 28,
+              floating: true,
+              palette: p,
+              child: Tooltip(
+                message: sizing ? 'Done resizing' : 'Page size',
+                child: InkWell(
+                  onTap: () => setState(() => _sizing = !_sizing),
+                  child: Center(
+                    child: sizing
+                        ? Icon(
+                            CupertinoIcons.check_mark,
+                            color: p.accent,
+                            size: 24,
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                CupertinoIcons.zoom_in,
+                                color: p.text,
+                                size: 21,
+                              ),
+                              const SizedBox(height: 1),
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    control.percentage,
+                                    style: TextStyle(
+                                      color: p.text,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 10.5,
+                                      height: 1.1,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        else
+          Center(child: control),
+      ],
+    );
+  }
+}
+
 class NavigationPullTab extends StatelessWidget {
   const NavigationPullTab({
     super.key,
@@ -390,81 +489,51 @@ class NavigationPullTab extends StatelessWidget {
   final double? reveal;
   final AppPalette palette;
   final VoidCallback onToggle;
+
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: expanded ? 'Collapse navigation' : 'Open navigation',
-    child: Semantics(
-      button: true,
-      label: expanded ? 'Collapse navigation' : 'Open navigation',
-      child: PressMotion(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onToggle,
-          child: CustomPaint(
-            size: portrait ? const Size(72, 24) : const Size(22, 72),
-            painter: _PullTabPainter(
-              portrait,
-              reveal ?? (expanded ? 1 : 0),
-              palette,
+  Widget build(BuildContext context) {
+    final label = expanded ? 'Collapse navigation' : 'Open navigation';
+    final t = reveal ?? (expanded ? 1.0 : 0.0);
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: PressMotion(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onToggle,
+            child: SizedBox(
+              width: portrait ? 72 : 22,
+              height: portrait ? 24 : 72,
+              child: Center(
+                child: RotatedBox(
+                  quarterTurns: portrait ? 0 : 3,
+                  child: SizedBox(
+                    width: 52 - t * 8,
+                    height: 20 - t * 4,
+                    child: GlassPanel(
+                      palette: palette,
+                      floating: true,
+                      radius: 12,
+                      child: Transform.rotate(
+                        angle: math.pi * t,
+                        child: Icon(
+                          CupertinoIcons.chevron_up,
+                          color: palette.text,
+                          size: 13,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
-}
-
-class _PullTabPainter extends CustomPainter {
-  const _PullTabPainter(this.portrait, this.reveal, this.palette);
-  final bool portrait;
-  final double reveal;
-  final AppPalette palette;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = portrait ? size.height : size.width;
-    final h = portrait ? size.width : size.height;
-    if (portrait) {
-      canvas.translate(size.width, 0);
-      canvas.rotate(math.pi / 2);
-    }
-    final pill = RRect.fromRectAndRadius(
-      Rect.fromLTWH(1, 7, w - 2, h - 14),
-      Radius.circular(w / 2),
-    );
-    canvas.drawRRect(
-      pill,
-      Paint()..color = palette.surfaceRaised.withValues(alpha: .95),
-    );
-    canvas.drawRRect(
-      pill,
-      Paint()
-        ..color = palette.border
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = .8,
-    );
-    final x = w * .52;
-    final y = h / 2;
-    final direction = 2 * reveal - 1;
-    final arrow = Path()
-      ..moveTo(x - direction * 2, y - 4)
-      ..lineTo(x + direction * 2, y)
-      ..lineTo(x - direction * 2, y + 4);
-    canvas.drawPath(
-      arrow,
-      Paint()
-        ..color = palette.readerIcon
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
     );
   }
-
-  @override
-  bool shouldRepaint(_PullTabPainter oldDelegate) =>
-      oldDelegate.portrait != portrait ||
-      oldDelegate.reveal != reveal ||
-      oldDelegate.palette != palette;
 }
 
 class ReaderZoom extends StatelessWidget {
@@ -476,6 +545,7 @@ class ReaderZoom extends StatelessWidget {
     required this.minimum,
     required this.onDecrease,
     required this.onIncrease,
+    this.onScale,
   });
   final bool portrait;
   final AppPalette palette;
@@ -483,35 +553,26 @@ class ReaderZoom extends StatelessWidget {
   final double minimum;
   final VoidCallback onDecrease;
   final VoidCallback onIncrease;
+  final ValueChanged<double>? onScale;
+
+  String get percentage => '${(scale * 100).round()}%';
 
   Widget _button({required bool increase}) {
     final enabled = increase ? scale < 1.0 : scale > minimum;
     return PressMotion(
       enabled: enabled,
-      child: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: enabled ? palette.accentSoft : palette.surface,
-          boxShadow: [
-            BoxShadow(
-              color: palette.shadow.withValues(alpha: .08),
-              blurRadius: 5,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
+      child: SizedBox.square(
+        dimension: portrait ? 44 : 38,
         child: IconButton(
           tooltip: increase ? 'Zoom in' : 'Zoom out',
           padding: EdgeInsets.zero,
           onPressed: enabled ? (increase ? onIncrease : onDecrease) : null,
           icon: Icon(
             increase ? Icons.add : Icons.remove,
-            size: 19,
+            size: 21,
             color: enabled
-                ? palette.readerIcon
-                : palette.muted.withValues(alpha: .4),
+                ? palette.text
+                : palette.muted.withValues(alpha: .45),
           ),
         ),
       ),
@@ -520,36 +581,60 @@ class ReaderZoom extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: portrait ? 5 : 0,
-        vertical: portrait ? 0 : 7,
-      ),
+    final label = FittedBox(
+      fit: BoxFit.scaleDown,
       child: Text(
-        '${(scale * 100).round()}%',
+        percentage,
         style: TextStyle(
-          color: palette.readerIcon,
-          fontSize: 10,
+          color: palette.text,
+          fontSize: portrait ? 13 : 11,
+          fontFeatures: const [FontFeature.tabularFigures()],
           fontWeight: FontWeight.w600,
         ),
       ),
     );
-    return portrait
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _button(increase: false),
-              label,
-              _button(increase: true),
-            ],
-          )
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _button(increase: true),
-              label,
-              _button(increase: false),
-            ],
-          );
+    if (!portrait) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [_button(increase: true), label, _button(increase: false)],
+      );
+    }
+    return Row(
+      children: [
+        _button(increase: false),
+        if (onScale != null)
+          Expanded(
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 5,
+                trackShape: const RoundedRectSliderTrackShape(),
+                tickMarkShape: SliderTickMarkShape.noTickMark,
+                thumbShape: const RoundSliderThumbShape(
+                  enabledThumbRadius: 12,
+                  elevation: 3,
+                ),
+                thumbColor: Colors.white,
+                overlayColor: palette.accent.withValues(alpha: .08),
+                inactiveTrackColor: palette.text.withValues(alpha: .14),
+                activeTrackColor: palette.accent,
+              ),
+              child: Slider(
+                semanticFormatterCallback: (value) =>
+                    '${(value * 100).round()}%',
+                value: scale.clamp(minimum, 1.0),
+                min: minimum,
+                max: 1.0,
+                divisions: ((1.0 - minimum) / .05).round(),
+                onChanged: onScale,
+              ),
+            ),
+          ),
+        if (onScale == null)
+          Expanded(child: Center(child: label))
+        else
+          SizedBox(width: 42, child: label),
+        _button(increase: true),
+      ],
+    );
   }
 }

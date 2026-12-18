@@ -23,6 +23,7 @@ class MyAppState extends State<MyApp> {
   bool _darkMode = false;
   bool _appDarkMode = false;
   bool _loaded = false;
+  bool _liquid = true;
 
   bool get darkMode => _darkMode;
   bool get appDarkMode => _appDarkMode;
@@ -57,13 +58,17 @@ class MyAppState extends State<MyApp> {
   Future<void> _loadTheme() async {
     _darkMode = await StorageManager.getDarkMode();
     _appDarkMode = await StorageManager.getAppDarkMode();
-    setState(() => _loaded = true);
+    _liquid = await StorageManager.getLiquidGlass();
+    if (mounted) setState(() => _loaded = true);
   }
 
   Future<void> reloadTheme() async {
     final dark = await StorageManager.getDarkMode();
     final appDark = await StorageManager.getAppDarkMode();
+    final liquid = await StorageManager.getLiquidGlass();
+    if (!mounted) return;
     setState(() {
+      _liquid = liquid;
       _darkMode = dark;
       _appDarkMode = appDark;
     });
@@ -80,6 +85,7 @@ class MyAppState extends State<MyApp> {
       theme: AppPalette.forTheme(
         mushafDark: _darkMode,
         appDark: _appDarkMode,
+        liquid: _liquid,
       ).toThemeData(),
       home: const LoadingScreen(),
     );
