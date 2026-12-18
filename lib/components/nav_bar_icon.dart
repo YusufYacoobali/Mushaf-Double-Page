@@ -54,9 +54,7 @@ class ReaderDestination extends StatelessWidget {
   Widget build(BuildContext context) {
     final inBar = _LensFocus.maybeOf(context);
     final active = inBar == null ? selected : inBar.destination == this;
-    final color = active
-        ? (palette.liquid ? palette.accent : palette.onAccent)
-        : palette.text;
+    final color = active ? palette.accent : palette.text;
     return Semantics(
       button: true,
       selected: selected,

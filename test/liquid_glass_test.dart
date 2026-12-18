@@ -12,34 +12,25 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'Classic Gold persists independently of reader and app brightness',
+    'Settings always uses glass even when an old style preference is saved',
     (tester) async {
-      SharedPreferences.setMockInitialValues({'app_dark_mode': true});
-      Future<void> reopen() async {
-        await tester.pumpWidget(const SizedBox());
-        await tester.pumpWidget(const MaterialApp(home: Settings()));
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Classic Gold'));
-        await tester.pumpAndSettle();
-      }
-
-      AppPalette palette() =>
-          AppPalette.of(tester.element(find.text('Classic Gold')));
-      await reopen();
-      expect(palette().liquid, isTrue);
+      SharedPreferences.setMockInitialValues({
+        'app_dark_mode': true,
+        'liquid_glass': false,
+      });
+      await tester.pumpWidget(const MaterialApp(home: Settings()));
+      await tester.pumpAndSettle();
+      final darkMode = find.text('Dark Mode');
+      await tester.ensureVisible(darkMode);
+      await tester.pumpAndSettle();
+      expect(find.text('Classic Gold'), findsNothing);
+      expect(find.text('Liquid Glass'), findsNothing);
+      expect(AppPalette.of(tester.element(darkMode)).isDark, isTrue);
       expect(find.byType(BackdropFilter), findsWidgets);
-      await tester.tap(find.text('Classic Gold'));
+      await tester.tap(darkMode);
       await tester.pumpAndSettle();
-      expect(await StorageManager.getLiquidGlass(), isFalse);
-      await reopen();
-      expect(palette().liquid, isFalse);
-      expect(palette().isDark, isTrue);
-      expect(find.byType(BackdropFilter), findsNothing);
-      await tester.tap(find.text('Liquid Glass'));
-      await tester.pumpAndSettle();
-      expect(await StorageManager.getLiquidGlass(), isTrue);
+      expect(AppPalette.of(tester.element(darkMode)).isDark, isFalse);
       expect(await StorageManager.getDarkMode(), isFalse);
-      expect(palette().isDark, isTrue);
       expect(find.byType(BackdropFilter), findsWidgets);
     },
   );

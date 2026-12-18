@@ -29,7 +29,6 @@ class _SettingsState extends State<Settings> {
   bool fitPortraitText = true;
   String selectedMushaf = 'indopak_tajweed';
   bool _loaded = false;
-  bool _liquid = true;
 
   @override
   void initState() {
@@ -40,7 +39,6 @@ class _SettingsState extends State<Settings> {
   Future<void> _loadStates() async {
     final dark = await StorageManager.getDarkMode();
     final appDark = await StorageManager.getAppDarkMode();
-    final liquid = await StorageManager.getLiquidGlass();
     final mushaf = await StorageManager.getMushaf();
     final readerWhite = await StorageManager.getReaderWhiteBackground();
     final ayahHighlighting = await StorageManager.getAyahHighlightingEnabled();
@@ -49,7 +47,6 @@ class _SettingsState extends State<Settings> {
     if (!mounted) return;
 
     setState(() {
-      _liquid = liquid;
       isDarkMode = dark;
       isAppDarkMode = appDark;
       selectedMushaf = mushaf;
@@ -104,7 +101,6 @@ class _SettingsState extends State<Settings> {
     }
     final palette = AppPalette.forTheme(
       appDark: isAppDarkMode,
-      liquid: _liquid,
       mushafDark: isDarkMode,
     );
     return Theme(
@@ -257,17 +253,6 @@ class _SettingsState extends State<Settings> {
               ),
             ]),
             group('Appearance', [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-                child: GlassSegments(
-                  labels: const ['Liquid Glass', 'Classic Gold'],
-                  index: _liquid ? 0 : 1,
-                  onChanged: (index) async {
-                    await StorageManager.saveLiquidGlass(index == 0);
-                    if (mounted) setState(() => _liquid = index == 0);
-                  },
-                ),
-              ),
               row(
                 Icons.nights_stay_rounded,
                 'Dark Mode',

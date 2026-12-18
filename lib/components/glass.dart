@@ -12,7 +12,7 @@ class GlassBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    if (!p.liquid || MediaQuery.highContrastOf(context)) {
+    if (MediaQuery.highContrastOf(context)) {
       return ColoredBox(color: p.scaffold, child: child);
     }
     return Stack(
@@ -102,14 +102,13 @@ BoxDecoration glassDecoration(
   bool opaque = false,
   bool floating = false,
 }) {
-  final solid = opaque || !p.liquid;
   final base = selected ? p.accentSoft : p.surfaceRaised;
   final dark = p.isDark;
   final milk = dark ? const Color(0xFF242424) : Colors.white;
   return BoxDecoration(
     borderRadius: BorderRadius.circular(radius),
-    color: solid ? base : null,
-    gradient: solid
+    color: opaque ? base : null,
+    gradient: opaque
         ? null
         : LinearGradient(
             begin: Alignment.topLeft,
@@ -123,14 +122,14 @@ BoxDecoration glassDecoration(
               (selected ? base : p.surface).withValues(alpha: dark ? .76 : .61),
             ],
           ),
-    border: selected || solid
+    border: selected || opaque
         ? Border.all(
             color: selected ? p.accent : p.border,
             width: selected ? 1.8 : 1,
           )
         : null,
     boxShadow: [
-      if (!solid)
+      if (!opaque)
         BoxShadow(
           color: Colors.black.withValues(alpha: dark ? .35 : .15),
           blurRadius: 2,
@@ -171,7 +170,6 @@ class GlassPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = palette ?? AppPalette.of(context);
     final opaque =
-        !p.liquid ||
         MediaQuery.highContrastOf(context) ||
         MediaQuery.accessibleNavigationOf(context);
     final decoration = glassDecoration(
@@ -240,7 +238,7 @@ class _OuterShadow extends CustomPainter {
       old.radius != radius || !listEquals(old.shadows, shadows);
 }
 
-/// A shared, sliding selection for the appearance and edition controls.
+/// Sliding selection for the mushaf filters.
 class GlassSegments extends StatelessWidget {
   const GlassSegments({
     super.key,
@@ -300,9 +298,7 @@ class GlassSegments extends StatelessWidget {
                                   labels[i],
                                   style: TextStyle(
                                     fontSize: 14,
-                                    color: i == index
-                                        ? (p.liquid ? p.text : p.onAccent)
-                                        : p.surfaceMuted,
+                                    color: i == index ? p.text : p.surfaceMuted,
                                     fontWeight: i == index
                                         ? FontWeight.w700
                                         : FontWeight.w500,
@@ -326,19 +322,14 @@ class GlassSegments extends StatelessWidget {
 
 BoxDecoration selectionLens(AppPalette p) => BoxDecoration(
   borderRadius: BorderRadius.circular(32),
-  color: p.liquid ? null : p.accent,
-  gradient: !p.liquid
-      ? null
-      : LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: p.isDark
-              ? const [Color(0xFF676664), Color(0xFF494846)]
-              : const [Color(0xFFFDFDFD), Color(0xFFEEECE9)],
-        ),
-  border: !p.liquid
-      ? null
-      : Border.all(color: p.isDark ? Colors.white30 : Colors.white),
+  gradient: LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: p.isDark
+        ? const [Color(0xFF676664), Color(0xFF494846)]
+        : const [Color(0xFFFDFDFD), Color(0xFFEEECE9)],
+  ),
+  border: Border.all(color: p.isDark ? Colors.white30 : Colors.white),
   boxShadow: const [
     BoxShadow(color: Color(0x25000000), blurRadius: 6, offset: Offset(0, 2)),
     BoxShadow(color: Color(0x0F000000), blurRadius: 1),

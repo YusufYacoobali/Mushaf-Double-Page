@@ -2,7 +2,6 @@ import 'app_motion.dart';
 import 'package:flutter/material.dart';
 
 class AppPalette extends ThemeExtension<AppPalette> {
-  final bool liquid;
   final String id;
   final String name;
   final Color scaffold;
@@ -20,7 +19,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color readerIcon;
 
   const AppPalette({
-    this.liquid = true,
     required this.id,
     required this.name,
     required this.scaffold,
@@ -102,14 +100,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     return darkMode ? darkEmerald : emerald;
   }
 
-  static AppPalette forTheme({
-    bool mushafDark = false,
-    bool appDark = false,
-    bool liquid = true,
-  }) {
-    final palette = appDark ? blackDark : emerald;
-    return liquid ? palette : palette.copyWith(liquid: false);
-  }
+  static AppPalette forTheme({bool mushafDark = false, bool appDark = false}) =>
+      appDark ? blackDark : emerald;
 
   static AppPalette of(BuildContext context) {
     return Theme.of(context).extension<AppPalette>() ?? emerald;
@@ -236,7 +228,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   @override
   AppPalette copyWith({
-    bool? liquid,
     String? id,
     String? name,
     Color? scaffold,
@@ -254,7 +245,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? readerIcon,
   }) {
     return AppPalette(
-      liquid: liquid ?? this.liquid,
       id: id ?? this.id,
       name: name ?? this.name,
       scaffold: scaffold ?? this.scaffold,
@@ -278,7 +268,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
     if (other is! AppPalette) return this;
 
     return copyWith(
-      liquid: t < .5 ? liquid : other.liquid,
       scaffold: Color.lerp(scaffold, other.scaffold, t),
       surface: Color.lerp(surface, other.surface, t),
       surfaceRaised: Color.lerp(surfaceRaised, other.surfaceRaised, t),
