@@ -104,9 +104,7 @@ void main() {
       await tester.pumpAndSettle();
       final card = find.descendant(
         of: find.byType(BottomSheet),
-        matching: find.byWidgetPredicate(
-          (w) => w is Material && w.borderRadius == BorderRadius.circular(20),
-        ),
+        matching: find.byKey(const ValueKey('ayah-translation-panel')),
       );
       expect(card, findsOneWidget);
       final lastText = TranslationManager.getSurah(

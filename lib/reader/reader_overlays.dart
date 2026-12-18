@@ -88,6 +88,7 @@ extension _ReaderOverlays on _MyPDFViewerState {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
           child: GlassPanel(
+            key: const ValueKey('ayah-translation-panel'),
             floating: true,
             child: ConstrainedBox(
               constraints: BoxConstraints(
