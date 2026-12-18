@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -27,6 +28,7 @@ class QuranPageTurnView extends StatefulWidget {
     required this.isDarkMode,
     required this.onPageChanged,
     this.onUserTurn,
+    this.portraitMargins,
   });
 
   final ReaderPaging paging;
@@ -36,6 +38,90 @@ class QuranPageTurnView extends StatefulWidget {
   final bool isDarkMode;
   final ValueChanged<int> onPageChanged;
   final ValueChanged<bool>? onUserTurn;
+  final EdgeInsets Function(int page)? portraitMargins;
+
+  /// Keep the turn texture viewport-sized. Only the scan inside it can move.
+  /// Its image, highlights, hit tests and audio geometry move as a single unit.
+  static Widget framePortrait(
+    BuildContext context,
+    int page,
+    double width,
+    Widget content,
+  ) {
+    final host = context.findAncestorStateOfType<_QuranPageTurnViewState>();
+    final margins = host?.widget.portraitMargins?.call(page);
+    if (host == null || margins == null || margins.horizontal <= 0) {
+      return content;
+    }
+    final fullWidth = width / (1 - margins.horizontal);
+    final active = host._paging.focusedPage == page;
+
+    // A slim grip marks just the edge with extra content. IgnorePointer lets
+    // the viewer keep ownership of both ordinary touches and pinch gestures.
+    Widget grip(bool left) {
+      final distance = fullWidth * (left ? margins.left : -margins.right);
+      return Positioned(
+        left: left ? 0 : null,
+        right: left ? null : 0,
+        top: 0,
+        bottom: 0,
+        child: Center(
+          child: Semantics(
+            container: true,
+            label: left ? 'Show left margin' : 'Show right margin',
+            button: true,
+            onTap: () {
+              if (!host._paging.settled) return;
+              host._pull.value = distance;
+              host._releasePull();
+            },
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: host._pull,
+                builder: (_, child) => Opacity(
+                  opacity: 1.0 - (host._pull.value / distance).clamp(0.0, 1.0),
+                  child: child,
+                ),
+                child: Container(
+                  width: math.min(4.0, width * .015),
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: const Color(0xDF008C7E),
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: Colors.white70, width: .6),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Stack(
+      children: [
+        Positioned(
+          key: ValueKey('portrait-scan-$page'),
+          top: 0,
+          bottom: 0,
+          left: -margins.left * fullWidth,
+          width: fullWidth,
+          child: !active
+              ? content
+              : AnimatedBuilder(
+                  animation: host._pull,
+                  child: content,
+                  builder: (_, child) => Transform.translate(
+                    offset: Offset(host._pull.value, 0),
+                    child: child,
+                  ),
+                ),
+        ),
+        if (active && margins.left > 0) grip(true),
+        if (active && margins.right > 0) grip(false),
+      ],
+    );
+  }
 
   /// In single-page mode InteractiveViewer owns the scale/pan recognizer.
   /// It forwards its win in the gesture arena, retaining both fingers if a
@@ -60,12 +146,15 @@ class QuranPageTurnView extends StatefulWidget {
 }
 
 class _QuranPageTurnViewState extends State<QuranPageTurnView>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   ReaderPaging get _paging => widget.paging;
   final _host = GlobalKey();
   final _live = _LeafBoundaries();
   final _neighbors = <int, _LeafBoundaries>{};
   late final AnimationController _animation;
+  late final AnimationController _pull;
+  Timer? _returnTimer;
+  double? _pullLimit;
   late int _generation, _operation;
   late PageTurnPhase _phase;
   bool _reduced = false;
@@ -88,6 +177,7 @@ class _QuranPageTurnViewState extends State<QuranPageTurnView>
   void initState() {
     super.initState();
     _animation = AnimationController(vsync: this)..addListener(_tick);
+    _pull = AnimationController.unbounded(vsync: this);
     _attach();
   }
 
@@ -131,6 +221,7 @@ class _QuranPageTurnViewState extends State<QuranPageTurnView>
   }
 
   void _resetTurn() {
+    _clearPull();
     _animationOperation = null;
     _animation.stop();
     _captureOperation = null;
@@ -373,9 +464,49 @@ class _QuranPageTurnViewState extends State<QuranPageTurnView>
     }
   }
 
+  void _clearPull() {
+    _returnTimer?.cancel();
+    _pullLimit = null;
+    if (_pull.value != 0 || _pull.isAnimating) _pull.value = 0;
+  }
+
+  // Reserve only a short strip on the side with an actual symbol. The rest
+  // of the page, including the opposite edge, still turns in either direction.
+  double? _marginLimit(int direction) {
+    if (!_paging.singlePage || widget.portraitMargins == null) return null;
+    final margins = widget.portraitMargins!(_paging.focusedPage);
+    final side = direction > 0 ? margins.left : margins.right;
+    if (side <= 0) return null;
+    final rect = widget.layout.pageRegions.single;
+    final edge = math.min(76.0, rect.width * .20);
+    final distance = direction > 0
+        ? _origin.dx - rect.left
+        : rect.right - _origin.dx;
+    if (distance < 0 || distance > edge) return null;
+    return direction * rect.width * side / (1 - margins.horizontal);
+  }
+
+  void _releasePull() {
+    _pullLimit = null;
+    _returnTimer?.cancel();
+    _returnTimer = Timer(const Duration(milliseconds: 1600), () {
+      if (!mounted) return;
+      if (_reduced) {
+        _pull.value = 0;
+      } else {
+        _pull.animateTo(
+          0,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+  }
+
   void _down(PointerDownEvent e) {
     _pointers.add(e.pointer);
     if (_pointers.length != 1) {
+      _clearPull();
       _candidate = null;
       if (_paging.phase == PageTurnPhase.dragging) _paging.cancelTurn();
       return;
@@ -399,6 +530,7 @@ class _QuranPageTurnViewState extends State<QuranPageTurnView>
     _velocity?.addPosition(e.timeStamp, e.position);
     _travel = e.localPosition - _origin;
     if (_dragOperation == null &&
+        _pullLimit == null &&
         _travel.dy.abs() > kTouchSlop &&
         _travel.dy.abs() > _travel.dx.abs()) {
       _candidate = null;
@@ -414,7 +546,8 @@ class _QuranPageTurnViewState extends State<QuranPageTurnView>
     // InteractiveViewer applies its pan before forwarding this callback.
     // Pin the vertical position on the very first, possibly diagonal update,
     // before the rebuilt viewer can disable panning for this horizontal turn.
-    if (_dragOperation != null && transform.value != _initialTransform) {
+    if ((_dragOperation != null || _pullLimit != null) &&
+        transform.value != _initialTransform) {
       transform.value = _initialTransform!;
     }
   }
@@ -426,12 +559,24 @@ class _QuranPageTurnViewState extends State<QuranPageTurnView>
   }
 
   void _updateDrag() {
+    if (_pullLimit != null) {
+      final limit = _pullLimit!;
+      _pull.value = limit * (_travel.dx / limit).clamp(0.0, 1.0);
+      return;
+    }
     if (_dragOperation == null) {
       if (_travel.dx.abs() <= kTouchSlop ||
           _travel.dx.abs() <= _travel.dy.abs()) {
         return;
       }
       final direction = _travel.dx.sign.toInt();
+      _clearPull();
+      final limit = _marginLimit(direction);
+      if (limit != null) {
+        _pullLimit = limit;
+        _pull.value = limit * (_travel.dx / limit).clamp(0.0, 1.0);
+        return;
+      }
       _leafWidth = _turnWidth(direction);
       if (!_paging.startDrag(direction)) return;
       _dragOperation = _paging.operation;
@@ -462,6 +607,14 @@ class _QuranPageTurnViewState extends State<QuranPageTurnView>
     _pointers.remove(event.pointer);
     if (_candidate != event.pointer) return;
     _candidate = null;
+    if (_pullLimit != null) {
+      if (event is PointerCancelEvent) {
+        _clearPull();
+      } else {
+        _releasePull();
+      }
+      return;
+    }
     if (_dragOperation != _paging.operation) return;
     _dragOperation = null;
     if (event is PointerCancelEvent) {
@@ -578,6 +731,8 @@ class _QuranPageTurnViewState extends State<QuranPageTurnView>
     _paging.removeListener(_onNavigation);
     _paging.detach(this);
     _animationOperation = null;
+    _returnTimer?.cancel();
+    _pull.dispose();
     _animation.dispose();
     _setManualActivity(false);
     _disposeLeaves([...?_source, ...?_destination]);

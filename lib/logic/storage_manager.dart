@@ -138,6 +138,16 @@ class StorageManager {
     await prefs.setBool(_ayahHighlightingKey, value);
   }
 
+  static Future<bool> getFitPortraitText() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool('reader_fit_portrait_text') ?? true;
+  }
+
+  static Future<void> saveFitPortraitText(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('reader_fit_portrait_text', value);
+  }
+
   static Future<bool> getControlsArrowOnly() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool('reader_controls_arrow_only') ?? false;

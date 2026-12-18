@@ -1,3 +1,4 @@
+import 'glass.dart';
 import 'dart:math' as math;
 import 'dart:ui' show DisplayFeatureType;
 import 'package:flutter/material.dart';
@@ -183,21 +184,6 @@ class ReaderDock extends StatelessWidget {
     double extra,
     bool centerSide,
   ) {
-    final decoration = BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [palette.surfaceRaised, palette.readerBar],
-      ),
-      borderRadius: BorderRadius.circular(portrait ? 28 : 23),
-      boxShadow: [
-        BoxShadow(
-          color: palette.shadow,
-          blurRadius: 16,
-          offset: const Offset(0, 5),
-        ),
-      ],
-    );
     // Selection and playback update the same surface in place. Only entering or
     // leaving the contextual state animates the secondary bar's visibility.
     final contextPanel = MotionSwitcher(
@@ -205,19 +191,12 @@ class ReaderDock extends StatelessWidget {
       offset: portrait ? const Offset(0, .08) : const Offset(.08, 0),
       child: contextControls == null
           ? const SizedBox.shrink(key: ValueKey('no-reader-context'))
-          : Container(
+          : GlassPanel(
               key: const ValueKey('reader-context-panel'),
-              decoration: decoration.copyWith(
-                borderRadius: BorderRadius.circular(portrait ? 25 : 23),
-              ),
-              child: Material(
-                color: Colors.transparent,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(portrait ? 25 : 23),
-                  side: BorderSide(color: palette.border),
-                ),
-                child: contextControls,
-              ),
+              radius: portrait ? 25 : 23,
+              palette: palette,
+              floating: true,
+              child: contextControls!,
             ),
     );
     final tab = NavigationPullTab(
@@ -275,17 +254,14 @@ class ReaderDock extends StatelessWidget {
               ),
             ),
           );
-    final panel = Container(
+    final panel = SizedBox(
       key: const ValueKey('reader-navigation-panel'),
       height: portrait ? 56 : null,
       width: portrait ? null : ReaderLayout.sideDockWidth,
-      decoration: decoration,
-      foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(portrait ? 28 : 23),
-        border: Border.all(color: palette.border),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(portrait ? 28 : 23),
+      child: GlassPanel(
+        radius: portrait ? 28 : 23,
+        palette: palette,
+        floating: true,
         child: navigation,
       ),
     );
@@ -451,19 +427,20 @@ class _PullTabPainter extends CustomPainter {
       canvas.translate(size.width, 0);
       canvas.rotate(math.pi / 2);
     }
-    final contour = Path()
-      ..moveTo(w, 0)
-      ..cubicTo(w * .45, 0, 0, 10, 0, 22)
-      ..lineTo(0, h - 22)
-      ..cubicTo(0, h - 10, w * .45, h, w, h);
-    final fill = Path.from(contour)..close();
-    canvas.drawPath(fill, Paint()..color = palette.surfaceRaised);
-    canvas.drawPath(
-      contour,
+    final pill = RRect.fromRectAndRadius(
+      Rect.fromLTWH(1, 7, w - 2, h - 14),
+      Radius.circular(w / 2),
+    );
+    canvas.drawRRect(
+      pill,
+      Paint()..color = palette.surfaceRaised.withValues(alpha: .95),
+    );
+    canvas.drawRRect(
+      pill,
       Paint()
         ..color = palette.border
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
+        ..strokeWidth = .8,
     );
     final x = w * .52;
     final y = h / 2;
@@ -516,8 +493,7 @@ class ReaderZoom extends StatelessWidget {
         height: 32,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: palette.surfaceRaised,
-          border: Border.all(color: palette.border),
+          color: enabled ? palette.accentSoft : palette.surface,
           boxShadow: [
             BoxShadow(
               color: palette.shadow.withValues(alpha: .08),
@@ -534,9 +510,7 @@ class ReaderZoom extends StatelessWidget {
             increase ? Icons.add : Icons.remove,
             size: 19,
             color: enabled
-                ? (palette.isDark
-                      ? const Color(0xFFE2C78D)
-                      : const Color(0xFF8C744B))
+                ? palette.readerIcon
                 : palette.muted.withValues(alpha: .4),
           ),
         ),

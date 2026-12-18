@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../app.dart';
 import '../components/adaptive_quran_pages.dart';
 import '../components/audio_modal.dart';
+import '../components/glass.dart';
 import '../components/bookmark_modal.dart';
 import '../components/nav_bar_icon.dart';
 import '../components/reader_audio_controls.dart';
@@ -75,6 +76,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   bool _ayahHighlightingEnabled = true;
   bool _readerWhite = false;
   bool _controlsArrowOnly = false;
+  bool _fitPortraitText = true;
   bool _audioWasActive = false;
   bool _audioFollowScheduled = false;
   final _audioPageFollower = AudioPageFollower();
@@ -174,6 +176,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     await _loadBookmarks();
 
     _readerWhite = await StorageManager.getReaderWhiteBackground();
+    _fitPortraitText = await StorageManager.getFitPortraitText();
     _controlsArrowOnly = await StorageManager.getControlsArrowOnly();
     _isScrollbarVisible = !_controlsArrowOnly;
     _pageScalePortrait = await StorageManager.getPageScalePortrait();
@@ -426,6 +429,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     await MyApp.of(context)?.reloadTheme();
 
     _readerWhite = await StorageManager.getReaderWhiteBackground();
+    _fitPortraitText = await StorageManager.getFitPortraitText();
     final ayahHighlighting = await StorageManager.getAyahHighlightingEnabled();
     final arrowOnly = await StorageManager.getControlsArrowOnly();
     if (!mounted) return;
@@ -545,6 +549,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
                     paging: _paging!,
                     layout: layout,
                     singleScale: _pageScalePortrait,
+                    fitPortraitText: _fitPortraitText,
                     spreadScale: _pageScaleLandscape,
                     imagePath: imagePath,
                     isDarkMode: darkMode,

@@ -1,3 +1,4 @@
+import '../components/glass.dart';
 import 'package:mushaf_two_page/components/adaptive_surface.dart';
 import 'quran_reminder.dart';
 import 'package:flutter/material.dart';
@@ -67,7 +68,8 @@ class _ProgressPageState extends State<ProgressPage> {
     final palette = AppPalette.of(context);
     final stats = _stats;
     return Scaffold(
-      appBar: AppBar(title: const Text('Your Quran Journey')),
+      backgroundColor: Colors.transparent,
+      appBar: glassAppBar(context, 'Your Quran Journey'),
       body: SafeArea(
         top: false,
         child: stats == null
@@ -87,11 +89,11 @@ class _ProgressPageState extends State<ProgressPage> {
                             gradient: const LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
-                              colors: [Color(0xFF423B32), Color(0xFF211E1B)],
+                              colors: [Color(0xFF096456), Color(0xFF122B47)],
                             ),
                             border: Border.all(
                               color: const Color(
-                                0xFF9B8056,
+                                0xFFBBEFEF,
                               ).withValues(alpha: .5),
                             ),
                           ),
@@ -116,7 +118,7 @@ class _ProgressPageState extends State<ProgressPage> {
                                     const Text(
                                       'EVERY RETURN ADDS UP',
                                       style: TextStyle(
-                                        color: Color(0xFFE2C78D),
+                                        color: Color(0xFF9AF3DE),
                                         fontSize: 10,
                                         fontWeight: FontWeight.w700,
                                         letterSpacing: 1.8,
@@ -126,7 +128,7 @@ class _ProgressPageState extends State<ProgressPage> {
                                     const Text(
                                       quranRecitationHadith,
                                       style: TextStyle(
-                                        color: Color(0xFFFCF8EF),
+                                        color: Color(0xFFFAFFFE),
                                         fontSize: 20,
                                         height: 1.45,
                                         fontWeight: FontWeight.w500,
@@ -136,7 +138,7 @@ class _ProgressPageState extends State<ProgressPage> {
                                     const Text(
                                       quranRecitationHadithAttribution,
                                       style: TextStyle(
-                                        color: Color(0xFFE2C78D),
+                                        color: Color(0xFF9AF3DE),
                                         fontSize: 12,
                                         height: 1.5,
                                         fontWeight: FontWeight.w500,
@@ -155,7 +157,7 @@ class _ProgressPageState extends State<ProgressPage> {
                                         Container(
                                           width: 1,
                                           height: 46,
-                                          color: const Color(0xFF77634B),
+                                          color: const Color(0xFF508691),
                                         ),
                                         const SizedBox(width: 24),
                                         Expanded(
@@ -323,7 +325,7 @@ class _ProgressPageState extends State<ProgressPage> {
       Text(
         '$days ${days == 1 ? 'day' : 'days'}',
         style: const TextStyle(
-          color: Color(0xFFF4DEB0),
+          color: Color(0xFFBEF9F4),
           fontSize: 25,
           fontWeight: FontWeight.w600,
         ),
@@ -331,7 +333,7 @@ class _ProgressPageState extends State<ProgressPage> {
       const SizedBox(height: 5),
       Text(
         label,
-        style: const TextStyle(color: Color(0xFFCDC2B2), fontSize: 12),
+        style: const TextStyle(color: Color(0xFFC4E3E8), fontSize: 12),
       ),
     ],
   );
@@ -349,15 +351,11 @@ class _ProgressPageState extends State<ProgressPage> {
       width: width,
       child: Container(
         padding: const EdgeInsets.all(17),
-        decoration: BoxDecoration(
-          color: palette.surfaceRaised,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: palette.border),
-        ),
+        decoration: glassDecoration(palette),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: palette.accent, size: 23),
+            GlassIcon(icon, size: 40),
             const SizedBox(height: 18),
             TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: value.toDouble()),
@@ -390,7 +388,7 @@ class _ProgressPageState extends State<ProgressPage> {
             const SizedBox(height: 5),
             Text(
               caption,
-              style: TextStyle(color: palette.muted, fontSize: 10, height: 1.4),
+              style: TextStyle(color: palette.muted, fontSize: 12, height: 1.4),
             ),
           ],
         ),
@@ -410,7 +408,7 @@ class _JourneyArtwork extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = const Color(0xFFE2C78D).withValues(alpha: .1)
+      ..color = const Color(0xFF9AF3DE).withValues(alpha: .1)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     for (var i = 0; i < 4; i++) {

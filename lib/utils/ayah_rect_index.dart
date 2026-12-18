@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect;
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../models/mushaf_edition.dart';
@@ -24,6 +26,67 @@ class AyahRectIndex {
   /// Some scans are wider to retain a marginal symbol or a section label.
   static double? pageAspectRatio(String mushaf, int page) =>
       _ratios[_keyFor(mushaf)]?[page];
+
+  static final _margins = <String, Map<int, EdgeInsets>>{};
+
+  /// Fractions of the full scan, measured outside the ordinary printed frame.
+  static EdgeInsets portraitMargins(String mushaf, int page) =>
+      _margins[_keyFor(mushaf)]?[page] ?? EdgeInsets.zero;
+
+  // Compare in units of image height. A fixed percentage of the *width*
+  // would shrink the type on the very pages carrying a marginal mark.
+  static Map<int, EdgeInsets> _measureMargins(
+    Map<int, List<AyahRegion>> pages,
+    Map<int, double> ratios,
+  ) {
+    final frames = <int, ({double left, double right, double body})>{};
+    for (final entry in pages.entries) {
+      final ratio = ratios[entry.key];
+      if (ratio == null || ratio <= 0) continue;
+      var left = 1.0, right = 1.0;
+      for (final region in entry.value) {
+        for (final rect in region.rects) {
+          left = math.min(left, rect.left);
+          right = math.min(right, 1.0 - rect.right);
+        }
+      }
+      if (left + right >= 1) continue;
+      frames[entry.key] = (
+        left: left * ratio,
+        right: right * ratio,
+        body: (1.0 - left - right) * ratio,
+      );
+    }
+    if (frames.length < 20) return const {};
+    // Learn each edition's narrow page width and normal border separately.
+    // Median page width includes the symbols in some Indo-Pak editions.
+    final widths = ratios.values.toList()..sort();
+    final bodies = frames.values.map((f) => f.body).toList()..sort();
+    final borders = frames.values.map((f) => math.min(f.left, f.right)).toList()
+      ..sort();
+    final width = widths[widths.length ~/ 10];
+    final body = bodies[bodies.length ~/ 2];
+    final border = borders[borders.length ~/ 2];
+    final margins = <int, EdgeInsets>{};
+    for (final entry in frames.entries) {
+      final f = entry.value;
+      final ratio = ratios[entry.key]!;
+      final extra = ratio - width;
+      // Skip tiny scan variations, covers, decorated openings and short pages.
+      if (extra < width * .035 || (f.body - body).abs() > body * .05) continue;
+      final left = math.max(0.0, f.left - border);
+      final right = math.max(0.0, f.right - border);
+      if (left + right < width * .03) continue;
+      final fraction = math.min(1.0, extra / (left + right)) / ratio;
+      // A few pixels of scan drift on the opposite side are not a mark.
+      double inset(double side) => side * fraction < .015 ? 0 : side * fraction;
+      margins[entry.key] = EdgeInsets.only(
+        left: inset(left),
+        right: inset(right),
+      );
+    }
+    return margins;
+  }
 
   static bool get isReady => _byMushaf.length == MushafEdition.all.length;
 
@@ -73,6 +136,10 @@ class AyahRectIndex {
       }
       map[int.parse(pageStr)] = regions;
     });
+    final sizes = _ratios[edition.mapKey];
+    if (sizes != null) {
+      _margins[edition.mapKey] = _measureMargins(map, sizes);
+    }
     return map;
   }
 

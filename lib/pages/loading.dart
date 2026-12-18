@@ -1,3 +1,4 @@
+import '../components/glass.dart';
 import '../models/mushaf_edition.dart';
 import 'package:flutter/material.dart';
 import '../reader/reader_screen.dart';
@@ -59,82 +60,76 @@ class _LoadingScreenState extends State<LoadingScreen> {
     final palette = AppPalette.of(context);
 
     return Scaffold(
-      backgroundColor: palette.scaffold,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
+      body: GlassBackground(
+        child: SafeArea(
           child: Center(
-            child: Column(
-              children: [
-                const Spacer(flex: 3),
-
-                Text(
-                  'Quran',
-                  style: TextStyle(
-                    color: palette.text,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
-                Text(
-                  _status,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: palette.muted, fontSize: 14),
-                ),
-
-                const Spacer(flex: 2),
-
-                SizedBox(
-                  width: 220,
-                  child: LinearProgressIndicator(
-                    value: _progress,
-                    minHeight: 6,
-                    borderRadius: BorderRadius.circular(999),
-                    backgroundColor: palette.accentSoft,
-                    color: palette.accent,
-                  ),
-                ),
-
-                if (_downloadFailed) ...[
-                  const SizedBox(height: 32),
-
-                  Text(
-                    'Download failed',
-                    style: TextStyle(
-                      color: Colors.redAccent.withValues(alpha: 0.9),
-                      fontSize: 13,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 370),
+                child: GlassPanel(
+                  radius: 32,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const GlassIcon(Icons.auto_stories_rounded, size: 68),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Quran',
+                          style: TextStyle(
+                            color: palette.text,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _status,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: palette.muted, fontSize: 14),
+                        ),
+                        const SizedBox(height: 24),
+                        if (_downloadFailed) ...[
+                          Text(
+                            'Download failed',
+                            style: TextStyle(color: Theme.of(context).colorScheme.error),
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton(
+                            onPressed: () {
+                              setState(() {
+                                _downloadFailed = false;
+                                _status = 'Preparing your Mushaf';
+                                _progress = null;
+                              });
+                              _prepareApp();
+                            },
+                            child: const Text('Retry'),
+                          ),
+                        ] else ...[
+                          LinearProgressIndicator(
+                            value: _progress,
+                            minHeight: 6,
+                            borderRadius: BorderRadius.circular(999),
+                            backgroundColor: palette.accentSoft,
+                            color: palette.accent,
+                          ),
+                          if (_progress != null) ...[
+                            const SizedBox(height: 16),
+                            Text(
+                              'The first download can take a few minutes.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 12, color: palette.muted),
+                            ),
+                          ],
+                        ],
+                      ],
                     ),
                   ),
-
-                  const SizedBox(height: 12),
-
-                  TextButton(
-                    onPressed: () {
-                      setState(() {
-                        _downloadFailed = false;
-                        _status = 'Preparing your Mushaf';
-                        _progress = null;
-                      });
-                      _prepareApp();
-                    },
-                    style: TextButton.styleFrom(foregroundColor: palette.text),
-                    child: const Text('Retry'),
-                  ),
-                ],
-
-                const Spacer(flex: 3),
-
-                Text(
-                  'Can take a few minutes!',
-                  style: TextStyle(color: palette.muted, fontSize: 12),
                 ),
-
-                const SizedBox(height: 24),
-              ],
+              ),
             ),
           ),
         ),

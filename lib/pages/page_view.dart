@@ -102,28 +102,33 @@ class QuranPageView {
                     constraints.maxWidth,
                     constraints.maxHeight * clamped * aspectRatio,
                   );
+            final content = _PageContent(
+              surfaceKey: pageSurfaceKey,
+              image: fullWidthPortrait
+                  ? FittedBox(fit: BoxFit.fill, child: image)
+                  : image,
+              aspectRatio: aspectRatio,
+              stretchToFit: true,
+              highlightRects: highlightRects,
+              highlightColor: highlightColor,
+              onTap: onTap == null && onFocus == null
+                  ? null
+                  : (nx, ny) {
+                      onFocus?.call(logicalPage);
+                      onTap?.call(logicalPage, nx, ny);
+                    },
+            );
             final leaf = SizedBox(
               key: ValueKey('quran-page-$logicalPage'),
               width: width,
               height: fullWidthPortrait
                   ? constraints.maxHeight * clamped
                   : width / aspectRatio,
-              child: _PageContent(
-                surfaceKey: pageSurfaceKey,
-                image: fullWidthPortrait
-                    ? FittedBox(fit: BoxFit.fill, child: image)
-                    : image,
-                aspectRatio: aspectRatio,
-                stretchToFit: true,
-                highlightRects: highlightRects,
-                highlightColor: highlightColor,
-                onTap: onTap == null && onFocus == null
-                    ? null
-                    : (nx, ny) {
-                        onFocus?.call(logicalPage);
-                        onTap?.call(logicalPage, nx, ny);
-                      },
-              ),
+              child: fullWidthPortrait
+                  ? QuranPageTurnView.framePortrait(
+                      context, logicalPage, width, content,
+                    )
+                  : content,
             );
             return SizedBox.expand(
               child: InteractiveViewer(

@@ -1,3 +1,4 @@
+import 'glass.dart';
 import 'package:mushaf_two_page/utils/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:mushaf_two_page/models/bookmark.dart';
@@ -42,23 +43,10 @@ class BookmarksModal {
                 // Same page: the page bookmark first, then ayahs in order.
                 return (a.ayah ?? -1).compareTo(b.ayah ?? -1);
               });
-            return Container(
+            return GlassSheet(
               height:
                   (isLandscape ? screenHeight * 0.85 : screenHeight * 0.65) +
                   bottomInset,
-              decoration: BoxDecoration(
-                color: palette.scaffold,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(22),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: palette.shadow,
-                    blurRadius: 22,
-                    offset: Offset(0, -4),
-                  ),
-                ],
-              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -113,7 +101,7 @@ class BookmarksModal {
                               vertical: 12,
                             ),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(26),
                             ),
                           ),
                           icon: const Icon(Icons.bookmark_add_rounded),

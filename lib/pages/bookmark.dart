@@ -52,17 +52,17 @@ class BookmarkWidgetState extends State<BookmarkWidget> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 10),
       child: Material(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(16),
+        color: palette.surfaceRaised.withValues(alpha: .88),
+        borderRadius: BorderRadius.circular(23),
         shadowColor: palette.shadow,
         elevation: 1,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(23),
           onTap: () => widget.onPagePressed(widget.bookmark),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(23),
               border: Border.all(color: palette.border.withValues(alpha: .65)),
             ),
             child: Row(
@@ -73,7 +73,7 @@ class BookmarkWidgetState extends State<BookmarkWidget> {
                   height: 42,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(28),
                     color: palette.accentSoft,
                   ),
                   child: widget.bookmark.isAyah

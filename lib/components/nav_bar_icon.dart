@@ -16,7 +16,7 @@ Widget barIcon({
     _ => ('Settings', 4),
   };
   final selected = kind == 2;
-  final foreground = selected ? const Color(0xFFE2C78D) : palette.readerIcon;
+  final foreground = selected ? palette.onAccent : palette.readerIcon;
   return Tooltip(
     message: label == 'Notes' ? 'Translations, tafseer & notes' : label,
     child: Semantics(
@@ -34,19 +34,8 @@ Widget barIcon({
               margin: const EdgeInsets.symmetric(horizontal: 2),
               padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
               decoration: BoxDecoration(
-                gradient: selected
-                    ? const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xFF494139), Color(0xFF262321)],
-                      )
-                    : null,
-                borderRadius: BorderRadius.circular(20),
-                border: selected
-                    ? Border.all(
-                        color: const Color(0xFFB69B68).withValues(alpha: .5),
-                      )
-                    : null,
+                color: selected ? palette.accent : null,
+                borderRadius: BorderRadius.circular(26),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

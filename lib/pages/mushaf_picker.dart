@@ -1,3 +1,4 @@
+import '../components/glass.dart';
 import 'package:flutter/material.dart';
 
 import '../components/adaptive_surface.dart';
@@ -100,11 +101,7 @@ class _MushafPickerState extends State<MushafPicker> {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: palette.surfaceRaised,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: palette.border),
-      ),
+      decoration: glassDecoration(palette, radius: 30),
       child: Row(
         children: [
           for (final filter in _Filter.values)
@@ -116,7 +113,7 @@ class _MushafPickerState extends State<MushafPicker> {
                   color: filter == _filter
                       ? palette.accent
                       : Colors.transparent,
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(24),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     onTap: () => setState(() => _filter = filter),
@@ -154,16 +151,8 @@ class _MushafPickerState extends State<MushafPicker> {
     final palette = AppPalette.of(context);
     return AdaptiveSurface(
       child: Scaffold(
-        backgroundColor: palette.scaffold,
-        appBar: AppBar(
-          backgroundColor: palette.scaffold,
-          foregroundColor: palette.text,
-          centerTitle: false,
-          title: const Text(
-            'Pick Mushaf',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-        ),
+        backgroundColor: Colors.transparent,
+        appBar: glassAppBar(context, 'Pick Mushaf'),
         body: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth - 32;
@@ -234,16 +223,9 @@ class _MushafPickerState extends State<MushafPicker> {
     return Semantics(
       selected: selected,
       button: true,
-      child: Material(
-        color: palette.surfaceRaised,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: selected ? palette.accent : palette.border,
-            width: selected ? 2 : 1,
-          ),
-        ),
+      child: GlassPanel(
+        radius: 24,
+        selected: selected,
         child: InkWell(
           key: ValueKey('mushaf-${edition.id}'),
           onTap: () => _preview(edition),
@@ -253,7 +235,7 @@ class _MushafPickerState extends State<MushafPicker> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(7),
+                  borderRadius: BorderRadius.circular(15),
                   child: AspectRatio(
                     aspectRatio: 1.04,
                     child: Stack(
@@ -324,8 +306,12 @@ class _Recommendation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: double.infinity,
-      color: palette.accent,
+      margin: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: palette.accent,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white.withValues(alpha: .42)),
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
       child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -470,99 +456,104 @@ class _PreviewDialogState extends State<_PreviewDialog> {
       canPop: progress == null,
       child: Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        backgroundColor: palette.surfaceRaised,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  edition.title,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: palette.surfaceText,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  height: (MediaQuery.sizeOf(context).height * .52).clamp(
-                    150,
-                    540,
-                  ),
-                  child: InteractiveViewer(
-                    maxScale: 5,
-                    child: Image.asset(
-                      edition.preview,
-                      fit: BoxFit.contain,
-                      semanticLabel: 'Page preview',
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                if (progress != null) ...[
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: GlassPanel(
+          floating: true,
+          radius: 32,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Text(
-                    _cancelling ? 'Cancelling…' : progress.message,
+                    edition.title,
                     textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 10),
-                  LinearProgressIndicator(
-                    value: progress.value,
-                    color: palette.accent,
-                  ),
-                  if (progress.cancel != null)
-                    TextButton(
-                      onPressed: _cancelling ? null : _cancel,
-                      child: const Text('Cancel download'),
+                    style: TextStyle(
+                      color: palette.surfaceText,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
                     ),
-                ] else ...[
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Text(_error!, textAlign: TextAlign.center),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: (MediaQuery.sizeOf(context).height * .52).clamp(
+                      150,
+                      540,
                     ),
-                  if (widget.current)
-                    Text(
-                      'In use. Switch to another Mushaf before removing this download.',
-                      style: TextStyle(
-                        color: palette.surfaceMuted,
-                        fontSize: 13,
+                    child: InteractiveViewer(
+                      maxScale: 5,
+                      child: Image.asset(
+                        edition.preview,
+                        fit: BoxFit.contain,
+                        semanticLabel: 'Page preview',
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  if (progress != null) ...[
+                    Text(
+                      _cancelling ? 'Cancelling…' : progress.message,
                       textAlign: TextAlign.center,
                     ),
-                  if (!widget.current)
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: palette.accent,
-                        foregroundColor: palette.onAccent,
+                    const SizedBox(height: 10),
+                    LinearProgressIndicator(
+                      value: progress.value,
+                      color: palette.accent,
+                    ),
+                    if (progress.cancel != null)
+                      TextButton(
+                        onPressed: _cancelling ? null : _cancel,
+                        child: const Text('Cancel download'),
                       ),
-                      onPressed: _use,
-                      child: Text(
-                        widget.installed
-                            ? 'Use this Mushaf'
-                            : 'Download and use · ${edition.downloadSize}',
+                  ] else ...[
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(_error!, textAlign: TextAlign.center),
+                      ),
+                    if (widget.current)
+                      Text(
+                        'In use. Switch to another Mushaf before removing this download.',
+                        style: TextStyle(
+                          color: palette.surfaceMuted,
+                          fontSize: 13,
+                        ),
                         textAlign: TextAlign.center,
                       ),
-                    ),
-                  if (widget.installed && !widget.current)
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: Theme.of(context).colorScheme.error,
+                    if (!widget.current)
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.accent,
+                          foregroundColor: palette.onAccent,
+                        ),
+                        onPressed: _use,
+                        child: Text(
+                          widget.installed
+                              ? 'Use this Mushaf'
+                              : 'Download and use · ${edition.downloadSize}',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
-                      onPressed: _remove,
-                      icon: const Icon(Icons.delete_outline_rounded, size: 19),
-                      label: const Text('Remove download'),
+                    if (widget.installed && !widget.current)
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Theme.of(context).colorScheme.error,
+                        ),
+                        onPressed: _remove,
+                        icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                        label: const Text('Remove download'),
+                      ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(widget.current ? 'Close' : 'Cancel'),
                     ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text(widget.current ? 'Close' : 'Cancel'),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

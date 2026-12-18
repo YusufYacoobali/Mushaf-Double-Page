@@ -40,60 +40,60 @@ class AppPalette extends ThemeExtension<AppPalette> {
       ThemeData.estimateBrightnessForColor(scaffold) == Brightness.dark;
 
   Color get onAccent =>
-      accent.computeLuminance() > .179 ? const Color(0xFF211D17) : Colors.white;
+      accent.computeLuminance() > .179 ? const Color(0xFF072D2A) : Colors.white;
 
   static const emerald = AppPalette(
     id: 'emerald',
-    name: 'Ivory',
-    scaffold: Color(0xFFF4F0E8),
-    surface: Color(0xFFF4F0E8),
-    surfaceRaised: Color(0xFFFCFAF5),
-    accent: Color(0xFF80643B),
-    accentSoft: Color(0xFFEBE2D2),
-    text: Color(0xFF302B26),
-    muted: Color(0xFF7A7267),
-    surfaceText: Color(0xFF302B26),
-    surfaceMuted: Color(0xFF7A7267),
-    border: Color(0xFFDED5C4),
-    shadow: Color(0x292C2416),
-    readerBar: Color(0xFFF4F0E8),
-    readerIcon: Color(0xFF80643B),
+    name: 'Sea glass',
+    scaffold: Color(0xFFEDF4F8),
+    surface: Color(0xFFF7FBFC),
+    surfaceRaised: Color(0xFFFFFFFF),
+    accent: Color(0xFF006E64),
+    accentSoft: Color(0xFFD4F3EB),
+    text: Color(0xFF112B35),
+    muted: Color(0xFF4B626F),
+    surfaceText: Color(0xFF112B35),
+    surfaceMuted: Color(0xFF4B626F),
+    border: Color(0xFFCDDDE3),
+    shadow: Color(0x19204662),
+    readerBar: Color(0xFFEDF4F8),
+    readerIcon: Color(0xFF006E64),
   );
 
   static const darkEmerald = AppPalette(
     id: 'dark_emerald',
     name: 'Charcoal',
-    scaffold: Color(0xFF24211E),
-    surface: Color(0xFFF4F0E8),
-    surfaceRaised: Color(0xFFFCFAF5),
-    accent: Color(0xFF80643B),
-    accentSoft: Color(0xFFEBE2D2),
-    text: Color(0xFFFAF6EF),
-    muted: Color(0xCDDCD3C6),
-    surfaceText: Color(0xFF302B26),
-    surfaceMuted: Color(0xFF7A7267),
-    border: Color(0xFFDED5C4),
+    scaffold: Color(0xFF122730),
+    surface: Color(0xFFF7FBFC),
+    surfaceRaised: Color(0xFFFFFFFF),
+    accent: Color(0xFF006E64),
+    accentSoft: Color(0xFFD4F3EB),
+    text: Color(0xFFEDF9FA),
+    muted: Color(0xFFB2C7CE),
+    surfaceText: Color(0xFF112B35),
+    surfaceMuted: Color(0xFF4B626F),
+    border: Color(0xFFCDDDE3),
     shadow: Color(0x66000000),
-    readerBar: Color(0xFF24211E),
-    readerIcon: Color(0xFFFAF6EF),
+    readerBar: Color(0xFF122730),
+    readerIcon: Color(0xFFEDF9FA),
   );
 
   static const blackDark = AppPalette(
     id: 'black_dark',
     name: 'Dark',
-    scaffold: Color(0xFF171615),
-    surface: Color(0xFF23211F),
-    surfaceRaised: Color(0xFF302D29),
-    accent: Color(0xFFC2A574),
-    accentSoft: Color(0xFF3B3225),
-    text: Color(0xFFEEEEEE),
-    muted: Color(0xFFBDB4A7),
-    surfaceText: Color(0xFFDDDDDD),
-    surfaceMuted: Color(0xFFB8AFA2),
-    border: Color(0xFF333333),
-    shadow: Color(0x88000000),
-    readerBar: Color(0xFF23211F),
-    readerIcon: Color(0xFFBDB4A7),
+    scaffold: Color(0xFF09171F),
+    surface: Color(0xFF142731),
+    surfaceRaised: Color(0xFF203943),
+    accent: Color(0xFF70E0C7),
+    accentSoft: Color(0xFF1C4545),
+    text: Color(0xFFF1FCFF),
+    muted: Color(0xFFB4CCD4),
+    surfaceText: Color(0xFFEDF9FA),
+    surfaceMuted: Color(0xFFB7CDD4),
+    border: Color(0xFF354F59),
+    shadow: Color(0x4A00080D),
+    readerBar: Color(0xFF142731),
+    readerIcon: Color(0xFF70E0C7),
   );
 
   static AppPalette forDarkMode(bool darkMode) {
@@ -119,6 +119,14 @@ class AppPalette extends ThemeExtension<AppPalette> {
           onPrimary: onAccent,
           surface: surface,
           onSurface: surfaceText,
+          onSurfaceVariant: surfaceMuted,
+          primaryContainer: accentSoft,
+          onPrimaryContainer: accent,
+          secondary: accent,
+          secondaryContainer: accentSoft,
+          onSecondaryContainer: surfaceText,
+          outlineVariant: border,
+          surfaceTint: Colors.transparent,
         );
 
     return ThemeData(
@@ -134,15 +142,76 @@ class AppPalette extends ThemeExtension<AppPalette> {
       ),
       fontFamily: 'Inter',
       scaffoldBackgroundColor: scaffold,
+      dividerTheme: DividerThemeData(
+        color: border.withValues(alpha: .7),
+        thickness: .7,
+        space: 1,
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 50),
+          textStyle: const TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+          shape: const StadiumBorder(),
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+        thumbColor: const WidgetStatePropertyAll(Colors.white),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return isDark ? const Color(0xFF15B899) : accent;
+          }
+          return isDark ? const Color(0xFF51646D) : const Color(0xFFB7C7CF);
+        }),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: surfaceRaised,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(22),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(22),
+          borderSide: BorderSide(color: accent, width: 1.5),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        backgroundColor: text,
+        contentTextStyle: TextStyle(color: surface, fontFamily: 'Inter'),
+        actionTextColor: isDark ? emerald.accent : blackDark.accent,
+      ),
       dialogTheme: DialogThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
         backgroundColor: surface,
         constraints: const BoxConstraints(maxWidth: 560),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        constraints: BoxConstraints(maxWidth: 640),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: surface,
+        modalBackgroundColor: surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        constraints: const BoxConstraints(maxWidth: 640),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: scaffold,
+        backgroundColor: Colors.transparent,
+        centerTitle: true,
+        scrolledUnderElevation: 0,
+        titleTextStyle: TextStyle(
+          color: text,
+          fontFamily: 'Inter',
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.5,
+        ),
         foregroundColor: text,
         elevation: 0,
       ),

@@ -1,3 +1,4 @@
+import 'glass.dart';
 import 'package:flutter/material.dart';
 import '../utils/reader_layout.dart';
 
@@ -26,8 +27,7 @@ class AdaptiveSurface extends StatelessWidget {
         width,
         region.height,
       );
-      return ColoredBox(
-        color: Theme.of(context).scaffoldBackgroundColor,
+      return GlassBackground(
         child: Stack(
           children: [
             Positioned.fromRect(

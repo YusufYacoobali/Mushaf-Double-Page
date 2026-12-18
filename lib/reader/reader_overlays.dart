@@ -87,11 +87,8 @@ extension _ReaderOverlays on _MyPDFViewerState {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-          child: Material(
-            color: palette.scaffold,
-            elevation: 12,
-            shadowColor: Colors.black.withValues(alpha: .18),
-            borderRadius: BorderRadius.circular(20),
+          child: GlassPanel(
+            floating: true,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxHeight: MediaQuery.sizeOf(ctx).height * .48,

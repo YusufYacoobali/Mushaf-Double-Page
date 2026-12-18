@@ -26,6 +26,7 @@ class AdaptiveQuranPages extends StatelessWidget {
     this.onBackgroundTap,
     this.verticalFollower,
     this.mushaf = 'indopak_tajweed',
+    this.fitPortraitText = true,
   });
   final ReaderPaging paging;
   final ReaderLayout layout;
@@ -39,6 +40,7 @@ class AdaptiveQuranPages extends StatelessWidget {
   final VoidCallback? onBackgroundTap;
   final AudioVerticalFollower? verticalFollower;
   final String mushaf;
+  final bool fitPortraitText;
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +58,7 @@ class AdaptiveQuranPages extends StatelessWidget {
       Object.hashAll(layout.pageRegions),
       Object.hashAll(layout.safeRegions),
       singleScale,
+      fitPortraitText,
       spreadScale,
       aspectRatio,
     );
@@ -66,6 +69,11 @@ class AdaptiveQuranPages extends StatelessWidget {
       layoutIdentity: (geometry, isDarkMode),
       isDarkMode: isDarkMode,
       onUserTurn: verticalFollower?.userScroll,
+      portraitMargins: fitPortraitText &&
+              layout.singlePage &&
+              layout.sizing == ReaderPageSizing.portraitHeight
+          ? (page) => AyahRectIndex.portraitMargins(mushaf, page)
+          : null,
       onPageChanged: (page) {
         verticalFollower?.invalidate();
         onPageChanged(page);

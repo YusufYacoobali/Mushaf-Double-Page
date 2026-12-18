@@ -1,3 +1,4 @@
+import 'glass.dart';
 import 'package:mushaf_two_page/utils/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:mushaf_two_page/logic/quran_audio_controller.dart';
@@ -215,11 +216,7 @@ class _AudioModalState extends State<AudioModal> {
       );
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      ),
+    return GlassSheet(
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -240,11 +237,7 @@ class _AudioModalState extends State<AudioModal> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Icon(
-                    Icons.headphones_rounded,
-                    color: palette.accent,
-                    size: 28,
-                  ),
+                const GlassIcon(Icons.headphones_rounded),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -559,7 +552,7 @@ class _AudioModalState extends State<AudioModal> {
       padding: const EdgeInsets.only(left: 10, right: 5),
       decoration: BoxDecoration(
         color: palette.surfaceRaised,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(23),
         border: Border.all(color: palette.border),
       ),
       child: Row(
@@ -572,7 +565,7 @@ class _AudioModalState extends State<AudioModal> {
                 value: value,
                 isExpanded: true,
                 dropdownColor: palette.surfaceRaised,
-                borderRadius: BorderRadius.circular(15),
+                borderRadius: BorderRadius.circular(23),
                 menuWidth: menuWidth,
                 icon: Icon(
                   Icons.keyboard_arrow_down_rounded,
@@ -615,14 +608,14 @@ class _AudioModalState extends State<AudioModal> {
       height: 52,
       child: InkWell(
         onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(23),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: enabled
                 ? palette.surfaceRaised
                 : palette.surfaceRaised.withValues(alpha: .55),
-            borderRadius: BorderRadius.circular(15),
+            borderRadius: BorderRadius.circular(23),
             border: Border.all(color: palette.border),
           ),
           child: Row(
@@ -665,7 +658,7 @@ class _AudioModalState extends State<AudioModal> {
         setState(() => _repeatCount = count);
         _persistPreferences();
       },
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(26),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         constraints: const BoxConstraints(minWidth: 46),
@@ -673,7 +666,7 @@ class _AudioModalState extends State<AudioModal> {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: selected ? palette.accent : palette.surfaceRaised,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(26),
           border: Border.all(color: selected ? palette.accent : palette.border),
         ),
         child: Text(
@@ -791,11 +784,7 @@ class _AudioModalState extends State<AudioModal> {
       useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => StatefulBuilder(
-        builder: (context, refreshSheet) => Container(
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
+        builder: (context, refreshSheet) => GlassSheet(
           padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
           child: SafeArea(
             top: false,
@@ -894,7 +883,7 @@ class _AudioModalState extends State<AudioModal> {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         color: palette.surfaceRaised,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: palette.border),
       ),
       child: GestureDetector(
@@ -907,7 +896,7 @@ class _AudioModalState extends State<AudioModal> {
             disabledHint: Text(value.toString()),
             isExpanded: true,
             dropdownColor: palette.surfaceRaised,
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(22),
             iconEnabledColor: palette.accent,
             iconDisabledColor: palette.accent,
             style: TextStyle(

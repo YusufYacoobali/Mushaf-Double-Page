@@ -1,3 +1,4 @@
+import '../glass.dart';
 import 'package:flutter/material.dart';
 
 import '../../utils/app_palette.dart';
@@ -38,11 +39,7 @@ class _SurahSummarySheetState extends State<SurahSummarySheet> {
       minChildSize: 0.4,
       maxChildSize: 0.95,
       builder: (context, scrollController) {
-        return Container(
-          decoration: BoxDecoration(
-            color: palette.scaffold,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
+        return GlassSheet(
           child: Column(
             children: [
               // Drag handle

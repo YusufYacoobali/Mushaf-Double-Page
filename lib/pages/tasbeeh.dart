@@ -1,3 +1,4 @@
+import '../components/glass.dart';
 import 'package:mushaf_two_page/components/adaptive_surface.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -238,10 +239,10 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
     return ListenableBuilder(
       listenable: _store,
       builder: (context, _) => Scaffold(
-        backgroundColor: p.scaffold,
-        appBar: AppBar(
-          title: const Text('Tasbeeh'),
-          centerTitle: true,
+        backgroundColor: Colors.transparent,
+        appBar: glassAppBar(
+          context,
+          'Tasbeeh',
           actions: [
             IconButton(
               tooltip: 'Manage dhikr',
@@ -267,6 +268,13 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                                 horizontal: 20,
                               ),
                               child: TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  backgroundColor: p.surfaceRaised.withValues(alpha: .86),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 22,
+                                    vertical: 12,
+                                  ),
+                                ),
                                 onPressed: _selector,
                                 icon: const Icon(
                                   Icons.keyboard_arrow_down_rounded,

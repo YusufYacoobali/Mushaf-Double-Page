@@ -92,19 +92,21 @@ class NavTile extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Material(
-          color: selected ? palette.accentSoft : palette.surface,
-          borderRadius: BorderRadius.circular(16),
+          color: selected
+              ? palette.accentSoft
+              : palette.surfaceRaised.withValues(alpha: .8),
+          borderRadius: BorderRadius.circular(23),
           child: InkWell(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(23),
             onTap: onTap,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(23),
                 border: Border.all(
                   color: selected
                       ? palette.accent
-                      : palette.border.withValues(alpha: .9),
+                      : palette.border.withValues(alpha: .5),
                 ),
               ),
               child: Row(
@@ -115,7 +117,7 @@ class NavTile extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(28),
                       color: palette.accentSoft,
                     ),
                     child: Text(

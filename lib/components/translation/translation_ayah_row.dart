@@ -101,7 +101,7 @@ class TranslationAyahRow extends StatelessWidget {
   }
 
   BorderRadius _rowRadius({required bool first, required bool last}) {
-    const r = Radius.circular(18);
+    const r = Radius.circular(24);
     return BorderRadius.vertical(
       top: first ? r : Radius.zero,
       bottom: last ? r : Radius.zero,
@@ -114,11 +114,13 @@ class TranslationAyahRow extends StatelessWidget {
     final surahNum = item.surah, ayahNumber = item.ayah;
     final trans = item.translations, tafseer = item.tafseers;
     final arabic = item.arabic;
-    final rowBorder = isFocused ? palette.accent : palette.border;
+    final rowBorder = isFocused ? palette.accent : palette.border.withValues(alpha: .64);
 
     return Container(
       decoration: BoxDecoration(
-        color: isFocused ? palette.accentSoft : palette.surface,
+        color: isFocused
+            ? palette.accentSoft
+            : palette.surfaceRaised.withValues(alpha: .86),
         borderRadius: _rowRadius(first: first, last: last),
         border: Border(
           left: BorderSide(color: rowBorder, width: isFocused ? 2 : 1),

@@ -42,10 +42,10 @@ class TasbeehCounter extends StatelessWidget {
                       tooltip: label,
                       onPressed: tap,
                       style: IconButton.styleFrom(
-                        backgroundColor: const Color(0xffe9e1d0),
-                        foregroundColor: const Color(0xff3d3831),
+                        backgroundColor: const Color(0xfff2fcff),
+                        foregroundColor: const Color(0xff174452),
                         padding: EdgeInsets.zero,
-                        side: const BorderSide(color: Color(0xffac9873)),
+                        side: const BorderSide(color: Color(0xff90b6be)),
                       ),
                       icon: Icon(icon, size: 21 * scale),
                     ),
@@ -56,7 +56,7 @@ class TasbeehCounter extends StatelessWidget {
                     textScaler: TextScaler.noScaling,
                     style: TextStyle(
                       fontSize: 10 * scale,
-                      color: const Color(0xffd0c4af),
+                      color: const Color(0xffb5d3df),
                     ),
                   ),
                 ],
@@ -102,10 +102,10 @@ class TasbeehCounter extends StatelessWidget {
                       gradient: const LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [Color(0xfffffcf1), Color(0xffded3bd)],
+                        colors: [Color(0xffffffff), Color(0xffc5ebea)],
                       ),
                       border: Border.all(
-                        color: const Color(0xffb5a27d),
+                        color: const Color(0xffa8d2cf),
                         width: 2,
                       ),
                       boxShadow: const [
@@ -159,14 +159,14 @@ class _CounterShell extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 340, size.height / 460);
     final body = _body();
-    canvas.drawShadow(body, const Color(0xff241b10), 14, true);
+    canvas.drawShadow(body, const Color(0xff193b51), 14, true);
     canvas.drawPath(
       body,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xfffffcf1), Color(0xffc7b999), Color(0xffeee6d7)],
+          colors: [Color(0xffffffff), Color(0xff92c4cf), Color(0xffddfaf4)],
         ).createShader(const Rect.fromLTWH(0, 0, 340, 460)),
     );
     canvas.drawPath(
@@ -174,7 +174,7 @@ class _CounterShell extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
-        ..color = const Color(0xffae9161),
+        ..color = const Color(0xfff6ffff),
     );
     canvas.save();
     canvas.translate(170, 230);
@@ -186,7 +186,7 @@ class _CounterShell extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xff454440), Color(0xff292a28), Color(0xff1d1e1d)],
+          colors: [Color(0xff305461), Color(0xff164551), Color(0xff113542)],
         ).createShader(const Rect.fromLTWH(0, 0, 340, 460)),
     );
     canvas.drawPath(
@@ -194,20 +194,20 @@ class _CounterShell extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1
-        ..color = const Color(0xff907b56),
+        ..color = const Color(0xff7fbbbd),
     );
     canvas.restore();
     final recess = RRect.fromRectAndRadius(
       const Rect.fromLTWH(47, 52, 246, 112),
       const Radius.circular(16),
     );
-    canvas.drawRRect(recess, Paint()..color = const Color(0xff181a18));
+    canvas.drawRRect(recess, Paint()..color = const Color(0xff0c313f));
     canvas.drawRRect(
       recess,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1
-        ..color = const Color(0xff8d805f),
+        ..color = const Color(0xff6799a4),
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
@@ -218,7 +218,7 @@ class _CounterShell extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xff9eaa90), Color(0xffc1c7aa)],
+          colors: [Color(0xff94ccbf), Color(0xffcaeee5)],
         ).createShader(const Rect.fromLTWH(57, 63, 226, 90)),
     );
     canvas.drawRRect(
@@ -229,7 +229,7 @@ class _CounterShell extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
-        ..color = const Color(0x66383e2c),
+        ..color = const Color(0x66385c55),
     );
   }
 
@@ -308,8 +308,8 @@ class SevenSegmentDisplay extends CustomPainter {
           ),
           Paint()
             ..color = _digits[number] & (1 << n) != 0
-                ? const Color(0xff28332b)
-                : const Color(0x1228332b),
+                ? const Color(0xff0e3e42)
+                : const Color(0x120e3e42),
         );
       }
     }

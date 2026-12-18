@@ -15,7 +15,7 @@ class DailyReadingCard extends StatelessWidget {
   Widget get _quote => Text(
     quranRecitationHadith,
     style: TextStyle(
-      color: const Color(0xFFFFFCF2),
+      color: const Color(0xFFFAFFFE),
       fontSize: compact ? 19 : 29,
       height: 1.25,
       fontWeight: FontWeight.w500,
@@ -25,7 +25,7 @@ class DailyReadingCard extends StatelessWidget {
   Widget get _attribution => Text(
     quranRecitationHadithAttribution,
     style: TextStyle(
-      color: const Color(0xFFDDD2C1),
+      color: const Color(0xFFC4E3E8),
       fontSize: compact ? 12 : 15,
       height: 1.6,
     ),
@@ -37,7 +37,7 @@ class DailyReadingCard extends StatelessWidget {
       tapTargetSize: MaterialTapTargetSize.padded,
     ),
     onPressed: onClose,
-    icon: const Icon(Icons.close, color: Color(0xFFE5DDD1), size: 18),
+    icon: const Icon(Icons.close, color: Color(0xFFC4E3E8), size: 18),
   );
 
   @override
@@ -49,15 +49,15 @@ class DailyReadingCard extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF4A4033), Color(0xFF25211D)],
+          colors: [Color(0xFF096456), Color(0xFF122B47)],
         ),
         borderRadius: BorderRadius.circular(26),
         border: Border.all(
-          color: const Color(0xFFB69B68).withValues(alpha: .65),
+          color: const Color(0xFFBBEFEF).withValues(alpha: .65),
         ),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x332B241D),
+            color: Color(0x33204867),
             blurRadius: 26,
             offset: Offset(0, 10),
           ),
@@ -95,7 +95,7 @@ class DailyReadingCard extends StatelessWidget {
                     children: [
                       const Icon(
                         Icons.auto_awesome_outlined,
-                        color: Color(0xFFE2C78D),
+                        color: Color(0xFF9AF3DE),
                         size: 22,
                       ),
                       const SizedBox(width: 10),
@@ -105,7 +105,7 @@ class DailyReadingCard extends StatelessWidget {
                               ? '$streak DAYS OF CONNECTION'
                               : 'READING STREAK',
                           style: const TextStyle(
-                            color: Color(0xFFE2C78D),
+                            color: Color(0xFF9AF3DE),
                             fontSize: 10,
                             letterSpacing: 1.5,
                             fontWeight: FontWeight.w600,
@@ -131,8 +131,8 @@ class DailyReadingCard extends StatelessWidget {
                               borderRadius: BorderRadius.circular(4),
                               color:
                                   i < (streak == 0 ? 0 : (streak - 1) % 7 + 1)
-                                  ? const Color(0xFFE2C78D)
-                                  : const Color(0xFF655848),
+                                  ? const Color(0xFF9AF3DE)
+                                  : const Color(0xFF508691),
                             ),
                           ),
                         ),
@@ -141,7 +141,7 @@ class DailyReadingCard extends StatelessWidget {
                   const SizedBox(height: 12),
                   const Text(
                     'One day at a time. Every return counts.',
-                    style: TextStyle(color: Color(0xFFDDD2C1), fontSize: 12),
+                    style: TextStyle(color: Color(0xFFC4E3E8), fontSize: 12),
                   ),
                 ],
               ),

@@ -1,3 +1,4 @@
+import '../components/glass.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
@@ -165,7 +166,6 @@ class _PanelState extends State<_Panel> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
     final surahs = surahsFromLogicalPage(
       widget.currentLogicalPage,
       widget.mushaf,
@@ -177,10 +177,9 @@ class _PanelState extends State<_Panel> {
     ).where((j) => j.start <= widget.currentLogicalPage);
     final currentJuz = juz.isEmpty ? null : juz.last.juz;
 
-    return Material(
-      color: palette.scaffold,
-      elevation: 12,
-      shadowColor: palette.shadow,
+    return GlassPanel(
+      floating: true,
+      radius: 28,
       child: SizedBox.expand(
         key: const ValueKey('surah-juz-panel'),
         child: SafeArea(

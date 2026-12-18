@@ -1,3 +1,4 @@
+import '../glass.dart';
 import 'package:flutter/material.dart';
 
 import '../../utils/app_palette.dart';
@@ -57,11 +58,7 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.88,
       ),
-      child: Container(
-        decoration: BoxDecoration(
-          color: palette.scaffold,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
+      child: GlassSheet(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
           child: Column(

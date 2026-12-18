@@ -1,3 +1,4 @@
+import 'glass.dart';
 import 'package:flutter/material.dart';
 
 import '../utils/app_motion.dart';
@@ -286,12 +287,8 @@ class _TranslationModalState extends State<TranslationModal> {
       useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (_) {
-        return Container(
-          height: MediaQuery.of(context).size.height * 0.78,
-          decoration: BoxDecoration(
-            color: palette.scaffold,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
+        return GlassSheet(
+          height: MediaQuery.sizeOf(context).height * .78,
           child: Column(
             children: [
               Padding(
@@ -426,12 +423,8 @@ class _TranslationModalState extends State<TranslationModal> {
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: palette.scaffold,
-        border: Border(
-          top: BorderSide(color: palette.border.withValues(alpha: .6)),
-        ),
-      ),
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+      decoration: glassDecoration(palette, radius: 30),
       child: Row(
         children: [
           _navBtn(Icons.chevron_left_rounded, !onLast, _goToNextPage, palette),
@@ -638,14 +631,17 @@ class _TranslationModalState extends State<TranslationModal> {
 
     final items = _visibleItems;
     return Scaffold(
-      backgroundColor: palette.scaffold,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leadingWidth: 64,
+        leading: const Center(child: GlassPanel(radius: 24, child: BackButton())),
+        titleSpacing: 0,
         toolbarHeight:
             (MediaQuery.textScalerOf(context).scale(20) +
                     MediaQuery.textScalerOf(context).scale(12) +
                     16)
                 .clamp(56.0, 104.0),
-        backgroundColor: palette.scaffold,
+        backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         iconTheme: IconThemeData(color: palette.muted),
@@ -688,9 +684,16 @@ class _TranslationModalState extends State<TranslationModal> {
           ),
         ),
         actions: [
-          IconButton(
-            onPressed: _showSettings,
-            icon: Icon(Icons.tune_rounded, color: palette.muted, size: 22),
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: GlassPanel(
+              radius: 24,
+              child: IconButton(
+                tooltip: 'Translation settings',
+                onPressed: _showSettings,
+                icon: Icon(Icons.tune_rounded, color: palette.muted, size: 22),
+              ),
+            ),
           ),
         ],
       ),
