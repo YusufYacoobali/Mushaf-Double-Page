@@ -15,8 +15,7 @@ import 'recall_cover.dart';
 class PracticeRound extends StatefulWidget {
   const PracticeRound({
     super.key,
-    required this.scope,
-    required this.name,
+    required this.surahName,
     required this.prompts,
     required this.verses,
     required this.script,
@@ -25,10 +24,10 @@ class PracticeRound extends StatefulWidget {
     this.mushaf,
   });
 
-  final QuizScope scope;
-  final List<int> prompts;
-  final String name, script, fontSize;
-  final Map<int, String> verses;
+  final String Function(int) surahName;
+  final List<QuizPrompt> prompts;
+  final String script, fontSize;
+  final Map<int, Map<int, String>> verses;
   final String? mushaf;
   final QuizAudio? audio;
 
@@ -37,16 +36,14 @@ class PracticeRound extends StatefulWidget {
 }
 
 class _PracticeRoundState extends State<PracticeRound> {
-  late List<int> _prompts = widget.prompts;
-  final _missed = <int>[];
+  late List<QuizPrompt> _prompts = widget.prompts;
+  final _missed = <QuizPrompt>[];
   int _index = 0;
   bool _revealed = false;
   bool _hidden = false;
   bool _left = false;
 
-  int get _start => _prompts[_index];
-  int get _last => _start + widget.scope.following;
-  int get _surah => widget.scope.surah;
+  QuizPrompt get _current => _prompts[_index];
   bool get _complete => _index == _prompts.length;
   QuizAudio? get _audio => widget.audio;
 
@@ -75,7 +72,7 @@ class _PracticeRoundState extends State<PracticeRound> {
         audio.isLoading) {
       return;
     }
-    unawaited(audio.play(_surah, _start));
+    unawaited(audio.play(_current.surah, _current.start));
   }
 
   void _reveal() {
@@ -89,7 +86,7 @@ class _PracticeRoundState extends State<PracticeRound> {
   void _mark(bool remembered) {
     if (!_revealed || _complete) return;
     setState(() {
-      if (!remembered) _missed.add(_start);
+      if (!remembered) _missed.add(_current);
       _index++;
       _revealed = false;
       _hidden = false;
@@ -98,6 +95,7 @@ class _PracticeRoundState extends State<PracticeRound> {
   }
 
   void _retry() {
+    if (!_complete || _missed.isEmpty) return;
     setState(() {
       _prompts = [..._missed]..shuffle();
       _missed.clear();
@@ -106,16 +104,24 @@ class _PracticeRoundState extends State<PracticeRound> {
     _play();
   }
 
-  Widget _progress(AppPalette p) => Padding(
+  String get _progressLabel {
+    final count = 'Question ${_index + 1} of ${_prompts.length}';
+    if (!_revealed) return count;
+    return '$count  ·  ${_current.surah}:${_current.start}–${_current.last}';
+  }
+
+  Widget _progress(AppPalette p, {required bool compact}) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
     child: Column(
       children: [
-        Text(
-          'Question ${_index + 1} of ${_prompts.length}${_revealed ? '  ·  $_surah:$_start–$_last' : ''}',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: p.accent, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 10),
+        if (!compact) ...[
+          Text(
+            _progressLabel,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.accent, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 10),
+        ],
         LinearProgressIndicator(
           borderRadius: BorderRadius.circular(8),
           backgroundColor: p.accentSoft,
@@ -185,10 +191,18 @@ class _PracticeRoundState extends State<PracticeRound> {
     sizeBoost: boost,
   );
 
+  // Indo-Pak numbering includes a second marker inside Al-Fatiha 1:7.
+  // Remove only number glyphs and their controls in Look. Preserve all words,
+  // diacritics and stop signs, and always reveal the untouched source.
+  static final _numberMarks = RegExp(r'[\u06DD\u08E2\u202E\u0660-\u0669]');
+
   Widget _prompt(AppPalette p) {
-    final following = widget.scope.following;
+    final following = _current.following;
     final next = following == 1 ? 'the next ayah' : 'the next $following ayahs';
-    final text = widget.verses[_start]!;
+    final source = widget.verses[_current.surah]![_current.start]!;
+    final text = widget.script == 'indopak'
+        ? source.replaceAll(_numberMarks, '').trimRight()
+        : source;
     final cue = _audio != null || _hidden
         ? _cover()
         : GlassPanel(
@@ -265,19 +279,23 @@ class _PracticeRoundState extends State<PracticeRound> {
   );
 
   Widget _answer(AppPalette p) {
+    // Capture this question for lazy rows, including the context link.
+    final prompt = _current;
+    final surah = prompt.surah;
     final mushaf = widget.mushaf;
     final page = mushaf == null
         ? null
-        : PageAyahIndex.pageOfAyah(_surah, _start, mushaf: mushaf);
+        : PageAyahIndex.pageOfAyah(surah, prompt.start, mushaf: mushaf);
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
-      itemCount: _last - _start + 1 + (page == null ? 0 : 1),
+      itemCount: prompt.following + 1 + (page == null ? 0 : 1),
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, i) {
-        final n = _start + i;
-        if (n > _last) {
+        final n = prompt.start + i;
+        if (n > prompt.last) {
           return TextButton.icon(
-            onPressed: () => Navigator.pop(context, (_surah, _start, page!)),
+            onPressed: () =>
+                Navigator.pop(context, (surah, prompt.start, page!)),
             icon: const Icon(Icons.menu_book_rounded),
             label: const Text('Read in context'),
           );
@@ -289,7 +307,7 @@ class _PracticeRoundState extends State<PracticeRound> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  i == 0 ? 'Starting ayah  ·  $_surah:$n' : '$_surah:$n',
+                  i == 0 ? 'Starting ayah  ·  $surah:$n' : '$surah:$n',
                   style: TextStyle(
                     color: p.accent,
                     fontSize: 14,
@@ -298,7 +316,7 @@ class _PracticeRoundState extends State<PracticeRound> {
                 ),
                 const SizedBox(height: 4),
                 SelectableText(
-                  widget.verses[n]!,
+                  widget.verses[surah]![n]!,
                   textDirection: TextDirection.rtl,
                   style: _style(p),
                 ),
@@ -414,46 +432,61 @@ class _PracticeRoundState extends State<PracticeRound> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope<(int, int, int)>(
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) {
+        _left = true;
+        unawaited(_audio?.stop());
+      }
+    },
+    child: AdaptiveSurface(maxWidth: 840, child: Builder(builder: _scaffold)),
+  );
+
+  Widget _scaffold(BuildContext context) {
     final p = AppPalette.of(context);
-    return PopScope<(int, int, int)>(
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) {
-          _left = true;
-          unawaited(_audio?.stop());
-        }
-      },
-      child: AdaptiveSurface(
-        maxWidth: 840,
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: glassAppBar(
-            context,
-            _complete ? 'Round complete' : widget.name,
-          ),
-          body: _complete
-              ? _summary()
-              : ListenableBuilder(
-                  listenable: _audio ?? const AlwaysStoppedAnimation(null),
-                  builder: (context, _) => Column(
-                    children: [
-                      _progress(p),
-                      Expanded(child: _revealed ? _answer(p) : _prompt(p)),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 500),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: _actions(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-        ),
+    // A two-line progress label can otherwise leave almost no room for an
+    // answer on a short landscape screen with large accessibility text.
+    final height = MediaQuery.sizeOf(context).height;
+    final compact =
+        height < 360 ||
+        (height < 500 && MediaQuery.textScalerOf(context).scale(14) > 20);
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: glassAppBar(
+        context,
+        _complete
+            ? 'Round complete'
+            : _revealed
+            ? widget.surahName(_current.surah)
+            : 'Memorisation',
+        subtitle: compact && !_complete ? _progressLabel : null,
       ),
+      body: _complete
+          ? _summary()
+          : ListenableBuilder(
+              listenable: _audio ?? const AlwaysStoppedAnimation(null),
+              builder: (context, _) => Column(
+                children: [
+                  _progress(p, compact: compact),
+                  Expanded(child: _revealed ? _answer(p) : _prompt(p)),
+                  Padding(
+                    padding: compact
+                        ? const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 4,
+                          )
+                        : const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 500),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: _actions(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
     );
   }
 }

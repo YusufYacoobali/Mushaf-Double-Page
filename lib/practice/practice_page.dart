@@ -3,10 +3,7 @@ import 'package:flutter/material.dart';
 import '../bridges/page_bridges.dart';
 import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
-import '../components/nav_tile.dart';
-import '../components/navigation_list_view.dart';
 import '../models/mushaf_edition.dart';
-import '../models/quran_audio.dart';
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 import '../utils/arabic_text_manager.dart';
@@ -14,10 +11,13 @@ import '../utils/page_ayah_index.dart';
 import '../utils/quran_arabic_style.dart';
 import '../utils/surah_mapper.dart';
 import 'ayah_grid.dart';
+import 'memorisation_picker.dart';
+import 'memorisation_selection.dart';
 import 'practice_round.dart';
 import 'quiz.dart';
 import 'quiz_audio.dart';
 import 'recall_cover.dart';
+import 'selection_summary.dart';
 
 /// Practice has its own selection, independent of the reader's position.
 class PracticePage extends StatefulWidget {
@@ -40,23 +40,79 @@ class PracticePage extends StatefulWidget {
 }
 
 class _PracticePageState extends State<PracticePage> {
-  int _surah = 67;
-  int _first = 1;
-  late int _last = _length;
+  MemorisationSelection _selection = MemorisationSelection();
+  bool _ready = false;
+  bool _editing = false;
   int _questions = 5;
   int _following = 5;
   bool _listen = false;
   bool _opening = false;
 
-  int get _length => quranAyahCounts[_surah - 1];
   String _name(int surah) => surahNameFromNumber(surah, widget.mushaf);
   QuizScope get _scope => QuizScope(
-    surah: _surah,
-    first: _first,
-    last: _last,
+    surahs: _selection.surahs,
+    juz: _selection.juz,
+    madani: MushafEdition.of(widget.mushaf).isMadani,
     following: _following,
     questions: _questions,
   );
+
+  @override
+  void initState() {
+    super.initState();
+    _restore();
+  }
+
+  Future<void> _restore() async {
+    try {
+      _selection = await MemorisationSelection.load();
+    } catch (_) {
+      if (mounted) {
+        _notice('Could not load saved passages. Choose passages to practise.');
+      }
+    } finally {
+      if (mounted) setState(() => _ready = true);
+    }
+  }
+
+  void _notice(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _edit() async {
+    if (_editing || !_ready || ModalRoute.isCurrentOf(context) == false) return;
+    _editing = true;
+    try {
+      final draft = await Navigator.push<(Set<int>, Set<int>)>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => MemorisationPicker(
+            mushaf: widget.mushaf,
+            surahs: _selection.surahs,
+            juz: _selection.juz,
+          ),
+        ),
+      );
+      if (!mounted || draft == null) return;
+      final selection = MemorisationSelection(surahs: draft.$1, juz: draft.$2);
+      setState(() => _selection = selection);
+      var saved = false;
+      try {
+        saved = await selection.save();
+      } catch (_) {
+        // Keep the unsaved selection usable for this session.
+      }
+      if (!saved && mounted) {
+        _notice(
+          'Could not save your passages. You can still practise them now.',
+        );
+      }
+    } finally {
+      _editing = false;
+    }
+  }
 
   Future<void> _open(Widget page) async {
     final result = await Navigator.push<(int, int, int)>(
@@ -67,13 +123,24 @@ class _PracticePageState extends State<PracticePage> {
   }
 
   Future<void> _start() async {
-    if (_opening || ModalRoute.isCurrentOf(context) == false) return;
+    if (_opening ||
+        _selection.isEmpty ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
     setState(() => _opening = true);
     final scope = _scope;
     final listen = _listen;
     try {
       final prefs = await QuranArabicStyle.loadPrefs();
-      final verses = await widget.loadSurah(scope.surah, source: prefs.script);
+      final loaded = await Future.wait(
+        scope.neededSurahs.map(
+          (s) async =>
+              MapEntry(s, await widget.loadSurah(s, source: prefs.script)),
+        ),
+      );
+      if (!mounted) return;
+      final verses = Map.fromEntries(loaded);
       final prompts = scope.prompts(verses);
       if (widget.scansAvailable) {
         await PageAyahIndex.ensureLoaded(widget.mushaf);
@@ -86,13 +153,13 @@ class _PracticePageState extends State<PracticePage> {
             title: const Text('Repeated ayahs'),
             content: Text(
               prompts.isEmpty
-                  ? 'Every starting ayah repeats in this range. Choose another range to get a clear prompt.'
-                  : 'Some starting ayahs repeat in this range. Skip them and practise ${prompts.length} unique ${prompts.length == 1 ? 'prompt' : 'prompts'}?',
+                  ? 'These passages have no distinct starting ayahs. Try adding another surah or Juz.'
+                  : 'Some starting ayahs repeat. Skip them and practise ${prompts.length} unique ${prompts.length == 1 ? 'prompt' : 'prompts'}?',
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Change range'),
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Edit selection'),
               ),
               if (prompts.isNotEmpty)
                 FilledButton(
@@ -102,13 +169,14 @@ class _PracticePageState extends State<PracticePage> {
             ],
           ),
         );
-        if (accept != true || !mounted) return;
+        if (!mounted) return;
+        if (accept == false) await _edit();
+        if (accept != true) return;
       }
       await _open(
         PracticeRound(
-          scope: scope,
           prompts: prompts,
-          name: _name(scope.surah),
+          surahName: _name,
           verses: verses,
           script: prefs.script,
           fontSize: prefs.fontSize,
@@ -117,13 +185,7 @@ class _PracticePageState extends State<PracticePage> {
         ),
       );
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not load this passage. Please try again.'),
-          ),
-        );
-      }
+      if (mounted) _notice('Could not load these passages. Please try again.');
     } finally {
       if (mounted) setState(() => _opening = false);
     }
@@ -137,7 +199,6 @@ class _PracticePageState extends State<PracticePage> {
     ValueChanged<int> onChanged,
   ) async {
     if (_opening) return;
-    final surah = label == 'Surah';
     final choice = await showDialog<int>(
       context: context,
       animationStyle: AppMotion.style(context),
@@ -153,12 +214,7 @@ class _PracticePageState extends State<PracticePage> {
                 children: [
                   Expanded(
                     child: Text(
-                      switch (label) {
-                        'From' => 'First ayah',
-                        'Through' => 'Last ayah',
-                        'Surah' => 'Choose a surah',
-                        _ => label,
-                      },
+                      label,
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
@@ -170,30 +226,12 @@ class _PracticePageState extends State<PracticePage> {
               ),
             ),
             Flexible(
-              child: surah
-                  ? NavigationListView(
-                      key: ValueKey(MediaQuery.orientationOf(ctx)),
-                      storageKey: 'quiz-surah-${MediaQuery.orientationOf(ctx)}',
-                      initialIndex: selected - 1,
-                      itemCount: max,
-                      itemExtentBuilder: (context, width, i) =>
-                          NavTile.extentFor(context, width, _name(i + 1)),
-                      itemBuilder: (context, i) => NavTile(
-                        number: i + 1,
-                        title: _name(i + 1),
-                        selected: selected == i + 1,
-                        onTap: () => Navigator.pop(ctx, i + 1),
-                      ),
-                    )
-                  : AyahGrid(
-                      first: min,
-                      last: max,
-                      selected: selected,
-                      label: switch (label) {
-                        'From' || 'Through' => 'Ayah',
-                        _ => label,
-                      },
-                    ),
+              child: AyahGrid(
+                first: min,
+                last: max,
+                selected: selected,
+                label: label,
+              ),
             ),
           ],
         ),
@@ -204,94 +242,56 @@ class _PracticePageState extends State<PracticePage> {
     }
   }
 
-  Widget _field(String label, String value, VoidCallback onTap) {
+  Widget _passages(QuizScope scope) {
     final p = AppPalette.of(context);
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: p.accent,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    value,
-                    style: TextStyle(
-                      color: p.surfaceText,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.unfold_more_rounded, color: p.surfaceMuted, size: 20),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _passage() {
-    final from = _field(
-      'From',
-      'Ayah $_first',
-      () => _pick('From', _first, 1, _length - 1, (v) {
-        _first = v;
-        if (_last <= _first) _last = _length;
-      }),
-    );
-    final through = _field(
-      'Through',
-      'Ayah $_last',
-      () => _pick('Through', _last, _first + 1, _length, (v) => _last = v),
+    final count = scope.verseCount.toString().replaceFirstMapped(
+      RegExp(r'^(\d)(\d{3})$'),
+      (m) => '${m[1]},${m[2]}',
     );
     return GlassPanel(
-      child: Column(
-        children: [
-          _field(
-            'Surah',
-            '$_surah  ·  ${_name(_surah)}',
-            () => _pick('Surah', _surah, 1, quranAyahCounts.length, (v) {
-              _surah = v;
-              _first = 1;
-              _last = _length;
-            }),
+      child: InkWell(
+        key: const ValueKey('practice-selection'),
+        onTap: _edit,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+          child: Row(
+            children: [
+              GlassIcon(
+                Icons.collections_bookmark_outlined,
+                color: p.accent,
+                size: 38,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      selectionSummary(widget.mushaf, scope.surahs, scope.juz),
+                      style: TextStyle(
+                        color: p.surfaceText,
+                        fontSize: 16,
+                        height: 1.3,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      '$count ayahs selected',
+                      style: TextStyle(
+                        color: p.accent,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(Icons.edit_outlined, size: 21, color: p.accent),
+            ],
           ),
-          const Divider(),
-          LayoutBuilder(
-            builder: (context, box) =>
-                box.maxWidth < MediaQuery.textScalerOf(context).scale(284)
-                ? Column(children: [from, const Divider(), through])
-                : Row(
-                    children: [
-                      Expanded(child: from),
-                      const SizedBox(height: 42, child: VerticalDivider()),
-                      Expanded(child: through),
-                    ],
-                  ),
-          ),
-          if (_first != 1 || _last != _length)
-            TextButton.icon(
-              onPressed: () => setState(() {
-                _first = 1;
-                _last = _length;
-              }),
-              icon: const Icon(Icons.restart_alt_rounded),
-              label: const Text('Use whole surah'),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -363,31 +363,106 @@ class _PracticePageState extends State<PracticePage> {
   }
 
   Widget _setup(bool compact) {
-    final scope = _scope;
     final gap = SizedBox(height: compact ? 10 : 16);
-    final howMany = scope.following == 1
-        ? 'the next ayah'
-        : 'the next ${scope.following} ayahs';
     final p = AppPalette.of(context);
+    final turns = GlassPanel(
+      child: ListTile(
+        leading: const GlassIcon(Icons.auto_stories_outlined),
+        title: const Text(
+          'Page turns',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: const Text('Recall the start of the next page'),
+        trailing: Icon(Icons.chevron_right_rounded, color: p.accent),
+        onTap: () => _open(
+          PageBridges(
+            mushaf: widget.mushaf,
+            page: MushafEdition.of(widget.mushaf).firstAyahPage,
+          ),
+        ),
+      ),
+    );
+    if (_selection.isEmpty) {
+      final welcome = GlassPanel(
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            children: [
+              GlassIcon(
+                Icons.collections_bookmark_outlined,
+                color: p.accent,
+                size: 48,
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'What have you memorised?',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Mix surahs and Juz in one quiz. Read or listen to the first ayah, then continue from memory.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: p.surfaceMuted,
+                  fontSize: 15,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      final actions = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FilledButton.icon(
+            key: const ValueKey('practice-selection'),
+            onPressed: _edit,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Choose passages'),
+          ),
+          if (widget.scansAvailable) ...[gap, turns],
+        ],
+      );
+      return compact
+          ? Row(
+              children: [
+                Expanded(child: welcome),
+                const SizedBox(width: 18),
+                Expanded(child: actions),
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [welcome, gap, actions],
+            );
+    }
+    final scope = _scope;
+    final count = scope.count;
+    final following = scope.following;
+    final howMany = following == 1
+        ? 'the next ayah'
+        : 'the next $following ayahs';
     final selection = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _passage(),
+        _passages(scope),
         gap,
         GlassPanel(
           child: Column(
             children: [
               _counter(
                 'Questions',
-                scope.count,
+                count,
                 scope.available,
                 (n) => _questions = n,
               ),
               const Divider(),
               _counter(
                 'Next ayahs',
-                scope.following,
-                _last - _first,
+                following,
+                scope.maxFollowing,
                 (n) => _following = n,
               ),
             ],
@@ -434,38 +509,23 @@ class _PracticePageState extends State<PracticePage> {
           label: Text(
             _opening
                 ? 'Opening…'
-                : scope.count == 1
+                : count == 1
                 ? 'Start 1 question'
-                : 'Start ${scope.count} questions',
+                : 'Start $count questions',
             textAlign: TextAlign.center,
           ),
         ),
       ],
     );
-    final turns = GlassPanel(
-      child: ListTile(
-        leading: const GlassIcon(Icons.auto_stories_outlined),
-        title: const Text(
-          'Page turns',
-          style: TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: const Text('Recall the start of the next page'),
-        trailing: Icon(Icons.chevron_right_rounded, color: p.accent),
-        onTap: () => _open(
-          PageBridges(
-            mushaf: widget.mushaf,
-            page: MushafEdition.of(widget.mushaf).firstAyahPage,
-          ),
-        ),
-      ),
-    );
-    final adjusted = scope.count < _questions || scope.following < _following;
+    final adjusted = count < _questions || following < _following;
     final note = Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Text(
         adjusted
-            ? 'Counts adjusted to fit the selected range.'
-            : 'Random starting ayahs within your range.',
+            ? 'Counts adjusted to fit your passages.'
+            : scope.hasShorter
+            ? 'Shorter passages use fewer ayahs.'
+            : 'Each question stays within one surah.',
         textAlign: TextAlign.center,
         style: TextStyle(color: p.muted, fontSize: 13),
       ),
@@ -504,29 +564,35 @@ class _PracticePageState extends State<PracticePage> {
     child: Scaffold(
       backgroundColor: Colors.transparent,
       appBar: glassAppBar(context, 'Memorisation'),
-      body: LayoutBuilder(
-        builder: (context, bounds) {
-          final wide =
-              bounds.maxWidth >= MediaQuery.textScalerOf(context).scale(690);
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: (bounds.maxHeight - 24).clamp(0, double.infinity),
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: wide ? 860 : 510),
-                  child: AbsorbPointer(
-                    absorbing: _opening,
-                    child: _setup(wide),
+      body: !_ready
+          ? const Center(child: CircularProgressIndicator())
+          : LayoutBuilder(
+              builder: (context, bounds) {
+                final wide =
+                    bounds.maxWidth >=
+                    MediaQuery.textScalerOf(context).scale(690);
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: (bounds.maxHeight - 24).clamp(
+                        0,
+                        double.infinity,
+                      ),
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: wide ? 860 : 510),
+                        child: AbsorbPointer(
+                          absorbing: _opening,
+                          child: _setup(wide),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
-          );
-        },
-      ),
     ),
   );
 }

@@ -195,7 +195,8 @@ void main() {
       await tap(find.text('Tools'));
       await tap(find.text('Memorisation'));
       expect(find.byType(PracticePage), findsOneWidget);
-      expect(find.textContaining('Al-Mulk'), findsOneWidget);
+      expect(find.text('Choose passages'), findsOneWidget);
+      expect(find.textContaining('Al-Mulk'), findsNothing);
       expect(find.text('Page turns'), findsOneWidget);
       await back();
       await tap(find.text('Quranic duas'));

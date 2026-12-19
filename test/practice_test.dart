@@ -1,21 +1,23 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/models/quran_audio.dart';
-import 'package:mushaf_two_page/practice/ayah_grid.dart';
+import 'package:mushaf_two_page/practice/memorisation_picker.dart';
+import 'package:mushaf_two_page/practice/memorisation_selection.dart';
 import 'package:mushaf_two_page/practice/practice_page.dart';
 import 'package:mushaf_two_page/practice/practice_round.dart';
-import 'package:mushaf_two_page/practice/quiz.dart';
 import 'package:mushaf_two_page/practice/quiz_audio.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:mushaf_two_page/utils/page_ayah_index.dart';
+import 'package:mushaf_two_page/utils/surah_mapper.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// Opaque, distinct fixture labels. These are not the text of any ayah.
+// Distinct fixture labels across both surahs and ayahs, even if numbers
+// are stripped when checking repeated prompts.
+String _letters(int n) => String.fromCharCodes([65 + n ~/ 26, 65 + n % 26]);
+
 Map<int, String> fixture(int surah) => {
   for (int i = 1; i <= quranAyahCounts[surah - 1]; i++)
-    i: 'Fixture ${String.fromCharCode(65 + i ~/ 26)}${String.fromCharCode(65 + i % 26)}',
+    i: 'Fixture ${_letters(surah)}${_letters(i)}',
 };
 
 class _Audio extends QuizAudio {
@@ -66,82 +68,19 @@ void main() {
   setUpAll(() => PageAyahIndex.ensureLoaded(mushaf));
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('all 114 surahs give unique shuffled questions inside the passage', () {
-    final random = Random(71);
-    for (int surah = 1; surah <= quranAyahCounts.length; surah++) {
-      final last = quranAyahCounts[surah - 1];
-      final verses = fixture(surah);
-      for (final first in {1, last - 1, max(1, last - 7)}) {
-        final scope = QuizScope(
-          surah: surah,
-          first: first,
-          last: last,
-          following: 5,
-          questions: 5,
-        );
-        final prompts = scope.prompts(verses, random: random);
-        expect(scope.following, min(5, last - first));
-        expect(
-          prompts.toSet(),
-          hasLength(min(5, last - first + 1 - scope.following)),
-        );
-        for (final start in prompts) {
-          expect(start, greaterThanOrEqualTo(first));
-          expect(start + scope.following, lessThanOrEqualTo(last));
-        }
-      }
-    }
-    final scope = QuizScope(
-      surah: 2,
-      first: 55,
-      last: 88,
-      following: 2,
-      questions: 32,
-    );
-    final prompts = scope.prompts(fixture(2), random: random);
-    expect(prompts, unorderedEquals([for (int n = 55; n <= 86; n++) n]));
-    expect(prompts, isNot(orderedEquals([...prompts]..sort())));
-    expect(
-      () =>
-          QuizScope(surah: 108, first: 1, last: 4, following: 2, questions: 1),
-      throwsRangeError,
-    );
-    expect(
-      () =>
-          QuizScope(surah: 108, first: 2, last: 2, following: 2, questions: 1),
-      throwsRangeError,
-    );
-  });
-
-  test(
-    'exclude both ambiguous prompts, keep source intact, reject missing answers',
-    () {
-      final scope = QuizScope(
-        surah: 55,
-        first: 13,
-        last: 17,
-        following: 1,
-        questions: 4,
-      );
-      final verses = fixture(55)
-        ..[13] = 'same'
-        ..[16] = 'sa\u0640me\u0651';
-      expect(scope.prompts(verses), unorderedEquals([14, 15]));
-      expect(verses[16], 'sa\u0640me\u0651');
-      verses.remove(17);
-      expect(() => scope.prompts(verses), throwsStateError);
-    },
-  );
-
   Future<void> open(
     WidgetTester tester, {
     bool scans = false,
+    Set<int> saved = const {},
     _Audio? audio,
     double scale = 1,
     Size size = const Size(390, 844),
     ValueChanged<(int, int, int)?>? onResult,
     Map<int, String> Function(int) text = fixture,
   }) async {
+    if (saved.isNotEmpty) {
+      expect(await MemorisationSelection(surahs: saved).save(), isTrue);
+    }
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     addTearDown(tester.view.reset);
@@ -192,49 +131,167 @@ void main() {
   }
 
   Future<void> press(WidgetTester t, String label) => tap(t, find.text(label));
-  Future<void> pick(WidgetTester t, String label, int value) async {
-    await press(t, label);
-    await tap(
-      t,
-      find.descendant(of: find.byType(AyahGrid), matching: find.text('$value')),
-    );
+
+  Finder selection() => find.byKey(const ValueKey('practice-selection'));
+  PracticeRound round(WidgetTester t) =>
+      t.widget<PracticeRound>(find.byType(PracticeRound));
+
+  Future<void> chooseSurah(WidgetTester t, int number, String query) async {
+    await t.enterText(find.byType(TextField), query);
+    await t.pumpAndSettle();
+    await tap(t, find.byKey(ValueKey('surah-$number')));
   }
 
   testWidgets(
-    'scope and counts are independent, short ranges shorten and reset predictably',
+    'save Al-Baqarah, Ya-Sin and Juz 26–30, reopen, and practise only the combined selection',
+    (t) async {
+      final loaded = <int>[];
+      await open(
+        t,
+        text: (surah) {
+          loaded.add(surah);
+          return fixture(surah);
+        },
+      );
+      expect(find.text('Page turns'), findsNothing);
+      expect(find.text('From'), findsNothing);
+      expect(find.text('Through'), findsNothing);
+      await tap(t, selection());
+      await chooseSurah(t, 2, 'baqarah');
+      await chooseSurah(t, 36, 'yaseen');
+      await press(t, 'Juz');
+      for (int juz = 26; juz <= 30; juz++) {
+        await tap(t, find.byKey(ValueKey('juz-$juz')));
+      }
+      await press(t, 'Save');
+      expect(find.byType(MemorisationPicker), findsNothing);
+      expect(find.textContaining('Al-Baqarah'), findsOneWidget);
+      expect(find.textContaining('Ya-Sin'), findsOneWidget);
+      expect(find.textContaining('26–30'), findsOneWidget);
+      expect(find.textContaining('2,095'), findsOneWidget);
+      expect(find.text('From'), findsNothing);
+      expect(find.text('Through'), findsNothing);
+      expect(loaded, isEmpty);
+
+      // A cancelled edit must not replace the saved combination.
+      await tap(t, selection());
+      await tap(t, find.byTooltip('Clear all'));
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await press(t, 'Open');
+      expect(find.textContaining('26–30'), findsOneWidget);
+      await press(t, 'Start 5 questions');
+      final quiz = round(t);
+      expect(
+        loaded,
+        unorderedEquals([2, 36, for (int n = 46; n <= 114; n++) n]),
+      );
+      expect(quiz.prompts, hasLength(5));
+      final picked = quiz.prompts.map((p) => p.surah);
+      expect(picked, containsAll([2, 36]));
+      expect(picked.any((s) => s >= 46), isTrue);
+      expect(picked.every((s) => s == 2 || s == 36 || s >= 46), isTrue);
+      for (final prompt in quiz.prompts) {
+        final s = prompt.surah;
+        final text = quiz.verses[s]![prompt.start]!;
+        expect(find.text(text), findsOneWidget);
+        expect(
+          find.textContaining(surahNameFromNumber(s, mushaf)),
+          findsNothing,
+        );
+        await press(t, 'Reveal ayahs');
+        expect(
+          find.textContaining(surahNameFromNumber(s, mushaf)),
+          findsOneWidget,
+        );
+        expect(find.text(text), findsOneWidget);
+        await press(t, 'Got it');
+      }
+      expect(find.text('5 of 5'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'confirming Clear removes the saved mix, keeping the reader intact',
+    (t) async {
+      await open(t, saved: {2, 36});
+      await tap(t, selection());
+      await tap(t, find.byTooltip('Clear all'));
+      expect((await MemorisationSelection.load()).surahs, {2, 36});
+      await press(t, 'Clear');
+      expect(find.text('Choose passages'), findsOneWidget);
+      expect((await MemorisationSelection.load()).isEmpty, isTrue);
+      expect(find.text('Start 5 questions'), findsNothing);
+    },
+  );
+
+  test('invalid saved ids cannot escape the selected surahs or Juz', () async {
+    const key = 'memorisation.selection.v1';
+    SharedPreferences.setMockInitialValues({key: '{'});
+    expect((await MemorisationSelection.load()).isEmpty, isTrue);
+    SharedPreferences.setMockInitialValues({
+      key: '{"surahs":[0,2,2,115,null],"juz":[-1,"5",30,31]}',
+    });
+    final selection = await MemorisationSelection.load();
+    expect(selection.surahs, {2});
+    expect(selection.juz, {30});
+  });
+
+  testWidgets(
+    'a saved whole Quran loads each surah once even with overlapping picks',
+    (t) async {
+      final all = MemorisationSelection(
+        surahs: {2, 36},
+        juz: {for (int i = 1; i <= 30; i++) i},
+      );
+      expect(await all.save(), isTrue);
+      final loaded = <int>[];
+      await open(
+        t,
+        text: (s) {
+          loaded.add(s);
+          return fixture(s);
+        },
+      );
+      expect(find.textContaining('6,236'), findsOneWidget);
+      await press(t, 'Start 5 questions');
+      expect(loaded, unorderedEquals([for (int n = 1; n <= 114; n++) n]));
+      expect(round(t).prompts, hasLength(5));
+    },
+  );
+
+  testWidgets(
+    'short surahs limit counts and still allow a shorter continuation',
     (t) async {
       await open(t);
-      expect(find.text('Page turns'), findsNothing);
-      await press(t, 'Surah');
-      await press(t, 'Al-Qalam');
-      expect(find.text('Ayah 52'), findsOneWidget);
-      await pick(t, 'Through', 50);
-      await pick(t, 'From', 4);
-      await press(t, 'Use whole surah');
-      expect(find.text('Ayah 52'), findsOneWidget);
-      await pick(t, 'Through', 4);
+      await tap(t, selection());
+      await chooseSurah(t, 112, '112');
+      await press(t, 'Save');
       expect(find.text('Start 1 question'), findsOneWidget);
       await tap(t, find.byTooltip('Decrease Next ayahs'));
       expect(find.text('Start 2 questions'), findsOneWidget);
       await tap(t, find.byTooltip('Decrease Questions'));
       await press(t, 'Start 1 question');
-      final quiz = t.widget<PracticeRound>(find.byType(PracticeRound));
-      expect(quiz.scope.following, 2);
-      expect(quiz.scope.surah, 68);
-      expect(quiz.scope.last, 4);
+      final prompt = round(t).prompts.single;
+      expect(prompt.following, 2);
+      expect(prompt.surah, 112);
+      expect(prompt.last, lessThanOrEqualTo(4));
     },
   );
 
   testWidgets(
     'look mode shows only one ayah, hides, reveals and retries exactly the missed prompt',
     (t) async {
-      await open(t);
+      await open(t, saved: {67});
       await press(t, 'Start 5 questions');
-      final quiz = t.widget<PracticeRound>(find.byType(PracticeRound));
+      final quiz = round(t);
       final first = quiz.prompts.first;
-      final text = quiz.verses[first]!;
+      final verses = quiz.verses[first.surah]!;
+      final text = verses[first.start]!;
       expect(find.text(text), findsOneWidget);
-      expect(find.text(quiz.verses[first + 1]!), findsNothing);
+      expect(find.text(verses[first.start + 1]!), findsNothing);
       await press(t, 'Hide prompt');
       expect(find.text(text), findsNothing);
       t.view.physicalSize = const Size(844, 390);
@@ -243,10 +300,10 @@ void main() {
       await press(t, 'Show prompt');
       expect(find.text(text), findsOneWidget);
       await press(t, 'Reveal ayahs');
-      expect(find.text(quiz.verses[first + 1]!), findsOneWidget);
+      expect(find.text(verses[first.start + 1]!), findsOneWidget);
       await press(t, 'Try later');
       for (int i = 1; i < 5; i++) {
-        expect(find.text(quiz.verses[quiz.prompts[i]]!), findsOneWidget);
+        expect(find.text(verses[quiz.prompts[i].start]!), findsOneWidget);
         await press(t, 'Reveal ayahs');
         await press(t, 'Got it');
       }
@@ -265,12 +322,13 @@ void main() {
     'one hidden clip, retry only on error, rotate without replay, stop on exit',
     (t) async {
       final audio = _Audio();
-      await open(t, audio: audio);
+      await open(t, saved: {67}, audio: audio);
       await press(t, 'Listen');
       await press(t, 'Start 5 questions');
-      final quiz = t.widget<PracticeRound>(find.byType(PracticeRound));
-      final first = (67, quiz.prompts.first);
+      final quiz = round(t);
+      final first = (67, quiz.prompts.first.start);
       expect(audio.played, [first]);
+      expect(find.textContaining('Al-Mulk'), findsNothing);
       expect(find.textContaining('Fixture'), findsNothing);
       expect(find.textContaining('67:'), findsNothing);
       await press(t, 'Reveal ayahs');
@@ -287,9 +345,9 @@ void main() {
       expect(find.text('Try again'), findsNothing);
       expect(find.textContaining('Fixture'), findsNothing);
       await press(t, 'Reveal ayahs');
-      expect(find.text(quiz.verses[first.$2]!), findsOneWidget);
+      expect(find.text(quiz.verses[first.$1]![first.$2]!), findsOneWidget);
       await press(t, 'Got it');
-      expect(audio.played.last, (67, quiz.prompts[1]));
+      expect(audio.played.last, (67, quiz.prompts[1].start));
       expect(find.textContaining('Fixture'), findsNothing);
       await t.pageBack();
       await t.pumpAndSettle();
@@ -299,16 +357,63 @@ void main() {
   );
 
   testWidgets(
+    'Listen and retries distinguish the same ayah number in different surahs',
+    (t) async {
+      final audio = _Audio();
+      await open(t, saved: {108, 110, 112}, audio: audio);
+      await press(t, 'Listen');
+      await press(t, 'Start 3 questions');
+      final quiz = round(t);
+      expect(
+        quiz.prompts.map((p) => p.surah),
+        unorderedEquals([108, 110, 112]),
+      );
+      final missed = <(int, int)>[];
+      for (final prompt in quiz.prompts) {
+        final s = prompt.surah;
+        expect(prompt.start, 1);
+        expect(prompt.last, quranAyahCounts[s - 1]);
+        expect(audio.played.last, (s, 1));
+        expect(find.textContaining('Fixture'), findsNothing);
+        expect(
+          find.textContaining(surahNameFromNumber(s, mushaf)),
+          findsNothing,
+        );
+        audio.finish();
+        await t.pumpAndSettle();
+        await press(t, 'Reveal ayahs');
+        expect(find.text(quiz.verses[s]![1]!), findsOneWidget);
+        if (s == 110) {
+          await press(t, 'Got it');
+        } else {
+          missed.add((s, 1));
+          await press(t, 'Try later');
+        }
+      }
+      expect(audio.played, hasLength(3));
+      await press(t, 'Retry 2 questions');
+      for (int i = 0; i < 2; i++) {
+        final s = audio.played.last.$1;
+        expect(find.textContaining('Fixture'), findsNothing);
+        audio.finish();
+        await t.pumpAndSettle();
+        await press(t, 'Reveal ayahs');
+        expect(find.text(quiz.verses[s]![1]!), findsOneWidget);
+        await press(t, 'Got it');
+      }
+      expect(audio.played.skip(3), unorderedEquals(missed));
+      expect(find.text('2 of 2'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'context returns the exact file page through setup, only with scans',
     (t) async {
       (int, int, int)? result;
-      await open(t, scans: true, onResult: (r) => result = r);
+      await open(t, saved: {2, 36}, scans: true, onResult: (r) => result = r);
       expect(find.text('Page turns'), findsOneWidget);
       await press(t, 'Start 5 questions');
-      final first = t
-          .widget<PracticeRound>(find.byType(PracticeRound))
-          .prompts
-          .first;
+      final first = round(t).prompts.first;
       await press(t, 'Reveal ayahs');
       await t.scrollUntilVisible(
         find.text('Read in context'),
@@ -317,9 +422,9 @@ void main() {
       );
       await press(t, 'Read in context');
       expect(result, (
-        67,
-        first,
-        PageAyahIndex.pageOfAyah(67, first, mushaf: mushaf),
+        first.surah,
+        first.start,
+        PageAyahIndex.pageOfAyah(first.surah, first.start, mushaf: mushaf),
       ));
       expect(find.text('Open'), findsOneWidget);
     },
@@ -330,6 +435,7 @@ void main() {
     (t) async {
       await open(
         t,
+        saved: {67},
         size: const Size(320, 568),
         scale: 1.8,
         text: (s) => fixture(s).map((key, value) => MapEntry(key, value * 20)),
@@ -350,6 +456,7 @@ void main() {
   ) async {
     await open(
       t,
+      saved: {67},
       text: (s) {
         final words = fixture(s);
         for (int n = 3; n <= 25; n++) {
@@ -360,23 +467,31 @@ void main() {
     );
     await press(t, 'Start 5 questions');
     expect(find.text('Repeated ayahs'), findsOneWidget);
-    await press(t, 'Change range');
+    await press(t, 'Edit selection');
+    expect(find.byType(MemorisationPicker), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
     expect(find.byType(PracticeRound), findsNothing);
     await press(t, 'Start 5 questions');
     await press(t, 'Continue');
-    final quiz = t.widget<PracticeRound>(find.byType(PracticeRound));
-    expect(quiz.prompts, unorderedEquals([1, 2]));
+    final quiz = round(t);
+    expect(quiz.prompts.map((p) => p.start), unorderedEquals([1, 2]));
   });
 
   testWidgets(
     'a missing answer never produces a partial quiz or starts audio',
     (t) async {
       final audio = _Audio();
-      await open(t, audio: audio, text: (s) => fixture(s)..remove(30));
+      await open(
+        t,
+        saved: {2, 67},
+        audio: audio,
+        text: (s) => s == 67 ? (fixture(s)..remove(30)) : fixture(s),
+      );
       await press(t, 'Listen');
       await press(t, 'Start 5 questions');
       expect(
-        find.textContaining('Could not load this passage'),
+        find.textContaining('Could not load these passages'),
         findsOneWidget,
       );
       expect(find.byType(PracticeRound), findsNothing);
