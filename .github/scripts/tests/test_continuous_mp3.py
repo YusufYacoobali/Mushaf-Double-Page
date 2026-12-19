@@ -108,6 +108,20 @@ class ContinuousMP3(unittest.TestCase):
                     cold = self.decode([paths[i]], 112001+i, paths[i-1])[0][0]
                     self.assertTrue(cold[4608*duplicate:] == actual[i])
 
+    def test_known_ancillary_byte_at_a_real_packet_boundary(self):
+        # Frame 280 has 334 bytes available, but 281 refers back only 333.
+        # The same encoder layout occurs on both sides inside this recording.
+        prior = FIXTURES / "minshawy_mujawwad-112002.mp3"
+        original = FIXTURES / "minshawy_mujawwad-112003.mp3"
+        frames = packets(original)
+        first, second = self.folder / "first.mp3", self.folder / "second.mp3"
+        first.write_bytes(b"".join(frames[:281]))
+        second.write_bytes(b"".join(frames[281:]))
+        whole = self.decode([original], 112003, prior)[0][0]
+        split, overlaps = self.decode([first, second], 112003, prior)
+        self.assertEqual(overlaps, [0, 0])
+        self.assertTrue(whole == b"".join(split))
+
     def test_reset_and_unverified_pairs(self):
         a, b, d, _ = sorted(FIXTURES.glob("husary-112*.mp3"))
         for verses in ([112001, 112001], [112001, 112003], [112001, 113001], [0, 112002]):

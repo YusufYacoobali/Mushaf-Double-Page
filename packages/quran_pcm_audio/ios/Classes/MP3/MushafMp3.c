@@ -154,6 +154,20 @@ static int cadence(const Clip *a, int start, int *phase, int *lo, int *hi) {
     return 1;
 }
 
+// Some encoders leave an ancillary byte before the next granule. Accept that
+// layout only when the exact frame sizes, unused bytes and next back pointer
+// recur inside BOTH files. A one-byte tolerance alone can hide a bad splice.
+static int has_ancillary_pattern(const Clip *c, int left, int right, int back) {
+    int matches = 0;
+    for (int i = 0; i+1 < c->count; ++i) {
+        if (c->offsets[i+1]-c->offsets[i] == left &&
+            c->offsets[i+2]-c->offsets[i+1] == right &&
+            back_pointer(packet(c,i+1)) == back && remaining_bytes(c,i) == back+1 &&
+            ++matches == 2) return 1;
+    }
+    return 0;
+}
+
 static int join(const Clip *a, const Clip *b) {
     if (!a->count || !compatible(packet(a,0), packet(b,0))
         || !back_pointer(packet(b,0))) return -1;
@@ -170,10 +184,18 @@ static int join(const Clip *a, const Clip *b) {
         }
     }
     int back = back_pointer(packet(b,overlap));
-    if (!back || remaining_bytes(a,a->count-1) != back) return -1;
+    int available = remaining_bytes(a,a->count-1);
+    if (!back || available < back) return -1;
     int phase = 0, lo = 0, hi = 0;
     if (!cadence(a,0,&phase,&lo,&hi) || !cadence(b,overlap,&phase,&lo,&hi)) return -1;
-    return overlap;
+    // The MPEG-1 reservoir has a nine-bit address, MPEG-2 only eight.
+    int limit = HDR_TEST_MPEG1(packet(a,0)) ? 511 : 255;
+    if (available == back || back == limit) return overlap;
+    if (available != back+1) return -1;
+    int left = a->offsets[a->count]-a->offsets[a->count-1];
+    int right = b->offsets[overlap+1]-b->offsets[overlap];
+    return has_ancillary_pattern(a,left,right,back) &&
+           has_ancillary_pattern(b,left,right,back) ? overlap : -1;
 }
 
 static int decode(MushafMp3 *s, const Clip *c, int i, int16_t *pcm) {

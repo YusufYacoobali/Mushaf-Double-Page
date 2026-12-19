@@ -68,7 +68,9 @@ Android builds the same code with CMake and a small JNI bridge.
   the decoder. A range loop starts a fresh stream.
 * Inspect complete, constant-rate Layer III packets at 44.1 or 22.05 kHz.
   Require matching format, frame padding cadence and an exact match between
-  the available main data and the next frame's back pointer. Leave independent
+  addressable main data and the next frame's back pointer. Account for a single
+  ancillary byte only if the same packet layout occurs twice inside each file.
+  Leave independent
   encodes, gapless metadata and uncertain transitions to the platform.
 * Count an unambiguous, byte-identical suffix and prefix of up to 32 packets
   once. Credit those samples to the next ayah's playhead without requeuing them.
