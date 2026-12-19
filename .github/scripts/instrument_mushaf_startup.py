@@ -1,25 +1,40 @@
-#!/usr/bin/env python3
-"""Instrument the CI checkout only; do not modify the committed Flutter app."""
+"""Add playback diagnostics only to the temporary simulator build."""
 from pathlib import Path
-p=Path("lib/main.dart")
-s=p.read_text()
-def change(needle,replacement):
-    global s
-    occurrences=s.count(needle)
-    if occurrences != 1:
-        raise SystemExit(f"Expected one match for {needle!r}, got {occurrences}")
-    s=s.replace(needle,replacement,1)
 
-change("void main() async {", "void main() async {\n  print('MUSHAF_BOOT main-enter');")
-change("  WidgetsFlutterBinding.ensureInitialized();", "  WidgetsFlutterBinding.ensureInitialized();\n  print('MUSHAF_BOOT bindings-ready');")
-change("  unawaited(removeRetiredAudioCache());", "  unawaited(removeRetiredAudioCache());\n  print('MUSHAF_BOOT retired-cache-dispatched');")
-change("  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);",
-       "  print('MUSHAF_BOOT firebase-start');\n  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);\n  print('MUSHAF_BOOT firebase-done');")
-change("  await _initBackgroundAudio();",
-       "  print('MUSHAF_BOOT audio-start');\n  await _initBackgroundAudio();\n  print('MUSHAF_BOOT audio-done');")
-change("  scheduleDeferredReminders(ReminderNotifications.initialize);",
-       "  print('MUSHAF_BOOT reminders-deferred');\n  scheduleDeferredReminders(() async {\n    print('MUSHAF_BOOT reminders-start');\n    await ReminderNotifications.initialize();\n    print('MUSHAF_BOOT reminders-done');\n  });")
-change("  runApp(const MyApp());","  print('MUSHAF_BOOT runApp-start');\n  runApp(const MyApp());\n  print('MUSHAF_BOOT runApp-returned');")
-change("    await QuranAudioHandler.initialize();", "    print('MUSHAF_BOOT audio-handler-initialize-start');\n    await QuranAudioHandler.initialize();\n    print('MUSHAF_BOOT audio-handler-initialize-done');")
-p.write_text(s)
-print("Instrumented main.dart for CI only")
+def inject(file, before, after):
+    p = Path(file)
+    s = p.read_text()
+    assert s.count(before) == 1, before
+    p.write_text(s.replace(before, after))
+
+inject("lib/main.dart", "import 'dart:async';", """import 'dart:async';
+import 'logic/quran_audio_controller.dart';
+import 'models/quran_audio.dart';""")
+inject("lib/main.dart", "  runApp(const MyApp());", """  runApp(const MyApp());
+  Timer(const Duration(seconds: 5), () async {
+    final c = QuranAudioController.instance;
+    final r = quranReciters.firstWhere((r) => r.id=='yasser_dussary');
+    print('MUSHAF_BOOT start At-Tariq');
+    Timer.periodic(const Duration(seconds: 2), (_) {
+      print('MUSHAF_BOOT phase=${c.phase.name} path=${c.activeBackend} ayah=${c.currentAyah} ms=${c.playbackPosition.inMilliseconds} reloads=${c.queueReloadCount} fallback=${c.continuousFallbackReason} error=${c.error}');
+    });
+    try {
+      await c.playPlan(AudioPlaybackPlan(reciter:r,surah:86,fromAyah:1,toAyah:17,repeatCount:1,repeatMode:AudioRepeatMode.range,sourceMode:AudioSourceMode.surah));
+    } catch(e,st) {
+      print('MUSHAF_BOOT play failed $e $st');
+    }
+  });""")
+output="packages/quran_pcm_audio/ios/Classes/PcmOutput.swift"
+inject(output, "let overlap = Int64(mushaf_mp3_overlap(stream))",
+    r'''let overlap = Int64(mushaf_mp3_overlap(stream))
+                    NSLog("MUSHAF_BOOT continuous verse=%d overlap=%lld",verse,overlap)''')
+inject(output, "try PcmDecoder.decode(path: path,",
+    '''NSLog("MUSHAF_BOOT platform decoder verse=%d",verse)
+                    try PcmDecoder.decode(path: path,''')
+inject(output, "private func fail(_ error: String) {",
+    '''private func fail(_ error: String) {
+        NSLog("MUSHAF_BOOT error %@", error)''')
+inject(output, "if let log = log { NSLog(\"%@\", log) }",
+    '''if let log = log { NSLog("MUSHAF_BOOT %@", log) }''')
+inject("packages/quran_pcm_audio/ios/Classes/QuranPcmAudioPlugin.swift", 'let method = call.method',
+    'let method = call.method\n        NSLog("MUSHAF_BOOT command %@ %lld",method,generation)')
