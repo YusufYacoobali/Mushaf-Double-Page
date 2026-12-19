@@ -50,6 +50,7 @@ class _MushafPickerState extends State<MushafPicker> {
   final _damaged = <String>{};
   _Filter _filter = _Filter.all;
   bool _openingLocal = false;
+  bool _classicHistory = false;
 
   @override
   void initState() {
@@ -71,6 +72,9 @@ class _MushafPickerState extends State<MushafPicker> {
       });
 
   Future<void> _checkDownloads() async {
+    if (await StorageManager.hasClassicHistory() && mounted) {
+      setState(() => _classicHistory = true);
+    }
     for (final edition in MushafEdition.all) {
       if (!mounted) return;
       final state = await _check(edition);
@@ -83,7 +87,23 @@ class _MushafPickerState extends State<MushafPicker> {
     }
   }
 
-  Future<void> _select(MushafEdition edition) async {
+  bool _upgrading(MushafEdition edition) =>
+      (widget.readerMushaf ?? widget.selected) == MushafEdition.classicId &&
+      edition.id == MushafEdition.replacementId;
+
+  Future<void> _select(MushafEdition edition, {bool resume = true}) async {
+    if (_upgrading(edition)) {
+      // Recheck after the preview. A failed or cancelled installation must
+      // never publish the new preference or replace the offline reader.
+      if (await StorageManager.localState(edition) != LocalMushaf.ready) {
+        throw StateError('1441H is not installed');
+      }
+      if (resume && await StorageManager.saved1441Page() != null) {
+        await StorageManager.getBookmarks(edition.id);
+        await StorageManager.saveMushaf(edition.id);
+        return;
+      }
+    }
     if (widget.opening && widget.readerMushaf == null) {
       await StorageManager.startReading(edition);
     } else if (widget.readerMushaf != edition.id ||
@@ -125,6 +145,12 @@ class _MushafPickerState extends State<MushafPicker> {
   Future<void> _preview(MushafEdition edition) async {
     if (_openingLocal) return;
     final check = _check(edition);
+    final upgrade = _upgrading(edition);
+    final saved = upgrade ? await StorageManager.saved1441Page() : null;
+    final current = upgrade
+        ? widget.readerPage ?? await StorageManager.getCurrentPage()
+        : null;
+    if (!mounted) return;
     final result = await showDialog<_PreviewResult>(
       context: context,
       animationStyle: AppMotion.style(context),
@@ -142,7 +168,9 @@ class _MushafPickerState extends State<MushafPicker> {
               edition.id == widget.selected || edition == widget.repairEdition,
           installed: snapshot.data == LocalMushaf.ready,
           damaged: snapshot.data == LocalMushaf.damaged,
-          select: () => _select(edition),
+          classicPage: current,
+          savedPage: current == saved ? null : saved,
+          select: (resume) => _select(edition, resume: resume),
         ),
       ),
     );
@@ -286,6 +314,15 @@ class _MushafPickerState extends State<MushafPicker> {
     final availableFirst = widget.repairEdition != null;
     final visible = MushafEdition.all
         .where(_filter.includes)
+        .where(
+          (e) =>
+              !e.legacy ||
+              _classicHistory ||
+              widget.selected == e.id ||
+              widget.readerMushaf == e.id ||
+              _installed.contains(e.id) ||
+              _damaged.contains(e.id),
+        )
         .where(
           (e) =>
               !availableFirst ||
@@ -462,11 +499,14 @@ class _PreviewDialog extends StatefulWidget {
     required this.installed,
     required this.damaged,
     required this.select,
+    required this.classicPage,
+    required this.savedPage,
   });
 
   final MushafEdition edition;
   final bool current, installed, damaged;
-  final Future<void> Function() select;
+  final int? classicPage, savedPage;
+  final Future<void> Function(bool) select;
 
   @override
   State<_PreviewDialog> createState() => _PreviewDialogState();
@@ -476,6 +516,7 @@ class _PreviewDialogState extends State<_PreviewDialog> {
   MushafDownloadProgress? _progress;
   String? _error;
   bool _cancelling = false;
+  bool _resume = true;
 
   Future<void> _use() async {
     if (_progress != null) return;
@@ -496,7 +537,7 @@ class _PreviewDialogState extends State<_PreviewDialog> {
         );
       }
       if (!mounted || _cancelling) return;
-      await widget.select();
+      await widget.select(widget.savedPage != null && _resume);
       if (mounted) Navigator.pop(context, _PreviewResult.selected);
     } catch (_) {
       if (mounted && !_cancelling) {
@@ -643,6 +684,29 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                         padding: const EdgeInsets.only(bottom: 12),
                         child: Text(_error!, textAlign: TextAlign.center),
                       ),
+                    if (widget.classicPage case final int page) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          page < edition.firstPage || page > edition.lastPage
+                              ? 'Covers and end pages stay in Classic. 1441H opens at the nearest Quran page. Your Classic copy and bookmarks stay available.'
+                              : 'The Quran pages match Classic. Your bookmarks carry over and your Classic copy stays available.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      if (widget.savedPage case final int saved)
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            'Resume 1441H on page ${edition.printedNumber(saved)}',
+                          ),
+                          subtitle: const Text(
+                            'Turn off to replace this position with your Classic position.',
+                          ),
+                          value: _resume,
+                          onChanged: (value) => setState(() => _resume = value),
+                        ),
+                    ],
                     if (widget.current && !widget.damaged)
                       Text(
                         'In use. Switch to another Mushaf before removing this download.',

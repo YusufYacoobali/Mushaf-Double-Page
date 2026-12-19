@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:mushaf_two_page/utils/ayah_rect_index.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,6 +14,43 @@ import 'package:mushaf_two_page/utils/surah_mapper.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(PageAyahIndex.load);
+
+  test(
+    'Classic and 1441H have the same 604 page boundaries and 6236 ayah anchors',
+    () async {
+      const classic = MushafEdition.classicId;
+      const next = MushafEdition.replacementId;
+      await AyahRectIndex.ensureLoaded(classic);
+      await AyahRectIndex.ensureLoaded(next);
+      var count = 0;
+      for (var page = 4; page <= 607; page++) {
+        final verses = PageAyahIndex.ayahsForPage(page, mushaf: classic);
+        expect(
+          PageAyahIndex.segmentsForPage(page, mushaf: next),
+          PageAyahIndex.segmentsForPage(page, mushaf: classic),
+          reason: 'file $page',
+        );
+        for (final edition in [classic, next]) {
+          expect(
+            AyahRectIndex.forPage(
+              page,
+              mushaf: edition,
+            ).map((r) => (surah: r.surah, ayah: r.ayah)),
+            verses,
+            reason: '$edition file $page',
+          );
+        }
+        expect(
+          PageAyahIndex.correspondingPage(page, from: classic, to: next),
+          page,
+        );
+        count += verses.length;
+      }
+      expect(count, 6236);
+      expect(MushafEdition.all.where((e) => e.legacy).single.id, classic);
+      expect(MushafEdition.sameMadaniPage(classic, next, 608), isFalse);
+    },
+  );
 
   test(
     'all downloads have distinct previews, versions and real paths',

@@ -63,6 +63,7 @@ void main() {
     expect(find.text('Recommended'), findsOneWidget);
     expect(find.text('In use'), findsNothing);
     expect(find.text('Madani 1441H'), findsOneWidget);
+    expect(find.text('Madani Classic'), findsNothing);
     await tester.tap(find.text('Indo-Pak'));
     await tester.pumpAndSettle();
     expect(find.text('Madani 1441H'), findsNothing);
@@ -80,7 +81,9 @@ void main() {
     for (final edition
         in MushafEdition.all
             .where((e) => e.recommended)
-            .followedBy(MushafEdition.all.where((e) => !e.recommended))) {
+            .followedBy(
+              MushafEdition.all.where((e) => !e.legacy && !e.recommended),
+            )) {
       final card = find.byKey(ValueKey('mushaf-${edition.id}'));
       await tester.scrollUntilVisible(
         card,

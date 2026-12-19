@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/quran_audio.dart';
+import '../models/mushaf_edition.dart';
 
 class SavedReaderHighlight {
   const SavedReaderHighlight({
@@ -39,14 +40,17 @@ abstract final class ReaderHighlightPreferences {
     });
   }
 
-  static Future<SavedReaderHighlight?> load(String mushaf) async {
+  static Future<SavedReaderHighlight?> load(
+    String mushaf, {
+    bool exactEdition = false,
+  }) async {
     await _pending;
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.get(storageKey);
     if (raw is! String) return null;
     try {
       final data = jsonDecode(raw);
-      if (data is! Map || data['mushaf'] != mushaf) return null;
+      if (data is! Map || data['mushaf'] is! String) return null;
       final page = data['page'], surah = data['surah'], ayah = data['ayah'];
       if (page is! int ||
           page < 1 ||
@@ -56,6 +60,14 @@ abstract final class ReaderHighlightPreferences {
           ayah is! int ||
           ayah < 1 ||
           ayah > quranAyahCounts[surah - 1]) {
+        return null;
+      }
+      // Share the location only. The reader looks up this edition's own
+      // ayah rectangles, never the other scan's pixel coordinates.
+      final source = data['mushaf'] as String;
+      if (source != mushaf &&
+          (exactEdition ||
+              !MushafEdition.sameMadaniPage(source, mushaf, page))) {
         return null;
       }
       return SavedReaderHighlight(

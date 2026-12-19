@@ -241,6 +241,13 @@ class _SettingsState extends State<Settings> {
               ),
             ),
             _editionCard(p),
+            if (selectedMushaf == MushafEdition.classicId)
+              TextButton(
+                onPressed: () => _pickMushaf(p),
+                child: const Text(
+                  'Switch to Madani 1441H with matching Quran pages',
+                ),
+              ),
             const SizedBox(height: 14),
             group(null, [
               row(

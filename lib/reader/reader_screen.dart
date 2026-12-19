@@ -492,12 +492,21 @@ class _MyPDFViewerState extends State<MyPDFViewer>
       await PageAyahIndex.ensureLoaded(mushaf);
       await AyahRectIndex.ensureLoaded(mushaf);
       final page = await StorageManager.getCurrentPage();
+      final samePage = MushafEdition.sameMadaniPage(_mushaf, mushaf, page);
+      final highlight = samePage
+          ? await ReaderHighlightPreferences.load(mushaf)
+          : null;
       if (!mounted) return;
       setState(() {
         _mushaf = mushaf;
         _logicalPage = page;
         _paging!.switchEdition(_edition, page);
-        _forgetAyahSelection();
+        if (samePage) {
+          _selPage = null;
+          _restoreHighlight(highlight, maxFilePage);
+        } else {
+          _forgetAyahSelection();
+        }
       });
       _scheduleAudioPageFollow();
       _surahHistory = RecentSurahHistory(_mushaf);

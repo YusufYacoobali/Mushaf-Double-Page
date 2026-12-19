@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,6 +10,7 @@ import '../models/mushaf_edition.dart';
 import '../models/quran_audio.dart' show quranAyahCounts;
 import '../utils/cache.dart';
 import '../utils/page_ayah_index.dart';
+import '../utils/reader_highlight_preferences.dart';
 import 'mushaf_installer.dart';
 
 export 'mushaf_installer.dart'
@@ -58,6 +60,54 @@ class StorageManager {
     return page.clamp(edition.firstPage, edition.lastPage);
   }
 
+  static Future<bool> hasClassicHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    const id = MushafEdition.classicId;
+    if (prefs.get('mushaf') == id ||
+        prefs.containsKey(_pageKey(id)) ||
+        prefs.containsKey(_originKey(id)) ||
+        prefs.containsKey('${id}_version3')) {
+      return true;
+    }
+    for (final raw in _storedBookmarks(prefs)) {
+      try {
+        final item = jsonDecode(raw);
+        if (item is Map && item['mushaf'] == id) return true;
+      } on FormatException {
+        continue;
+      }
+    }
+    return (await ReaderHighlightPreferences.load(id, exactEdition: true)) !=
+        null;
+  }
+
+  static Future<int?> saved1441Page() async {
+    final prefs = await SharedPreferences.getInstance();
+    final edition = MushafEdition.of(MushafEdition.replacementId);
+    final page = prefs.get(_pageKey(edition.id));
+    return page is int && page >= edition.firstPage && page <= edition.lastPage
+        ? page
+        : null;
+  }
+
+  /// Never download in the background or replace an independent 1441H
+  /// position. Opening a previously selected Classic copy must work offline.
+  static Future<bool> upgradeClassicIfReady() async {
+    const from = MushafEdition.classicId;
+    const to = MushafEdition.replacementId;
+    if (await getMushaf() != from) return false;
+    final prefs = await SharedPreferences.getInstance();
+    final page = prefs.get(_pageKey(from)) ?? prefs.get(_kCurrentPageKey);
+    if (page is! int ||
+        !MushafEdition.sameMadaniPage(from, to, page) ||
+        prefs.containsKey(_pageKey(to)) ||
+        await localState(MushafEdition.of(to)) != LocalMushaf.ready) {
+      return false;
+    }
+    await selectMushaf(to, source: from, page: page);
+    return true;
+  }
+
   /// Keep the original page across edition changes. A new layout may start
   /// earlier, and even the same ayah can span two pages. Reusing the origin
   /// preserves the exact leaf on return, including after an app restart.
@@ -92,14 +142,28 @@ class StorageManager {
       from: origin.id,
       to: target.id,
     );
+    if (target.id == MushafEdition.replacementId) {
+      await _importClassicBookmarks(prefs);
+      // Older versions stored only a shared file number. Keep Classic's
+      // original location even after the global selection changes.
+      if (from.legacy &&
+          !prefs.containsKey(_pageKey(from.id)) &&
+          !await prefs.setInt(_pageKey(from.id), current)) {
+        throw StateError('Could not preserve the Classic page');
+      }
+    }
     // Write both pieces before publishing the new selection. The mapped
     // page guard above also rejects a stale origin after a partial write.
-    await prefs.setInt(_pageKey(target.id), mapped);
-    await prefs.setStringList(_originKey(target.id), [
+    if (!await prefs.setInt(_pageKey(target.id), mapped)) {
+      throw StateError('Could not save the new reading position');
+    }
+    if (!await prefs.setStringList(_originKey(target.id), [
       '$mapped',
       origin.id,
       '$originPage',
-    ]);
+    ])) {
+      throw StateError('Could not save the original reading position');
+    }
     await saveMushaf(target.id);
   }
 
@@ -187,10 +251,69 @@ class StorageManager {
     ]);
   }
 
+  // Append copies in one write. Leave Classic rows, cover-only locations,
+  // unknown attributes and other editions byte-for-byte intact. A retry after
+  // interruption merges by bookmark identity. A completed import never
+  // recreates bookmarks that the reader later deletes from 1441H.
+  static Future<void> _importClassicBookmarks(SharedPreferences prefs) async {
+    const done = 'madani_1441h_bookmarks_imported_v1';
+    const from = MushafEdition.classicId;
+    const to = MushafEdition.replacementId;
+    if (prefs.get(done) == true || !prefs.containsKey(_kBookmarkKey)) return;
+    await PageAyahIndex.ensureLoaded(from);
+    await PageAyahIndex.ensureLoaded(to);
+    final stored = prefs.get(_kBookmarkKey);
+    if (stored is! List || stored.any((entry) => entry is! String)) return;
+    final rows = stored.cast<String>();
+    final existing = rows
+        .map(_readBookmark)
+        .whereType<Bookmark>()
+        .where((b) => b.mushaf == to)
+        .toList();
+    final copies = <String>[];
+    var found = false;
+    for (final row in rows) {
+      final old = _readBookmark(row);
+      if (old == null || old.mushaf != from) continue;
+      found = true;
+      if (!MushafEdition.sameMadaniPage(from, to, old.pageNumber) ||
+          existing.any(old.sameAs)) {
+        continue;
+      }
+      final item = jsonDecode(row) as Map<String, dynamic>;
+      item['mushaf'] = to;
+      item['pageNumber'] = old.pageNumber;
+      copies.add(jsonEncode(item));
+      existing.add(old);
+    }
+    if (!found) return;
+    try {
+      if (copies.isNotEmpty &&
+          !await prefs.setStringList(_kBookmarkKey, [...rows, ...copies])) {
+        throw StateError('Could not copy Classic bookmarks');
+      }
+      if (!await prefs.setBool(done, true)) {
+        throw StateError('Could not mark Classic bookmarks imported');
+      }
+    } catch (_) {
+      // SharedPreferences updates its in-memory view before writing to disk.
+      await prefs.reload();
+      rethrow;
+    }
+  }
+
   static Future<List<Bookmark>> getBookmarks(String currentMushaf) async {
     final prefs = await SharedPreferences.getInstance();
     final id = MushafEdition.of(currentMushaf).id;
     await PageAyahIndex.ensureLoaded(id);
+    if (id == MushafEdition.replacementId) {
+      // Existing 1441H readers can open offline even if storage is full.
+      try {
+        await _importClassicBookmarks(prefs);
+      } catch (error) {
+        debugPrint('Classic bookmark copy deferred: $error');
+      }
+    }
     return _storedBookmarks(prefs)
         .map(_readBookmark)
         .whereType<Bookmark>()
@@ -299,7 +422,14 @@ class StorageManager {
 
   static Future<void> saveMushaf(String mushaf) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('mushaf', mushaf);
+    try {
+      if (!await prefs.setString('mushaf', mushaf)) {
+        throw StateError('Could not save the selected Mushaf');
+      }
+    } catch (_) {
+      await prefs.reload();
+      rethrow;
+    }
   }
 
   static Future<bool> hasReadingHistory() async {

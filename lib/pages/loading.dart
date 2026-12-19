@@ -30,6 +30,16 @@ class _LoadingScreenState extends State<LoadingScreen> {
     try {
       final edition = MushafEdition.of(await StorageManager.getMushaf());
       if (await StorageManager.hasReadingHistory()) active = edition;
+      if (edition.legacy) {
+        try {
+          if (await StorageManager.upgradeClassicIfReady()) {
+            _read();
+            return;
+          }
+        } catch (error) {
+          debugPrint('Keeping the existing Madani copy: $error');
+        }
+      }
       final state = await StorageManager.localState(edition);
       if (state == LocalMushaf.ready) {
         _read();

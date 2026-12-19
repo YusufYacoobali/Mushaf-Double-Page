@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:convert';
+import 'package:mushaf_two_page/utils/reader_highlight_preferences.dart';
+import 'package:mushaf_two_page/pages/settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -147,6 +150,149 @@ void main() {
     expect(await StorageManager.getPageScalePortrait(), 0.8);
     expect(await StorageManager.getCurrentPage(), 45);
   });
+
+  testWidgets(
+    'Classic upgrades offline at launch only with a verified local 1441H',
+    (tester) async {
+      await tester.runAsync(() async {
+        writeTestMushaf(docs, 'madani');
+        writeTestMushaf(docs, id);
+      });
+      SharedPreferences.setMockInitialValues({
+        'mushaf': 'madani',
+        'madani_version3': 2,
+        '${id}_version3': 1,
+        'CurrentPage1': 300,
+        'bookmarks1': [
+          '{"mushaf":"madani","pageNumber":300,"note":"original"}',
+          '{"mushaf":"madani","pageNumber":6,"surahNumber":2,"ayah":7}',
+          '{"mushaf":"madani","pageNumber":624}',
+          '{"mushaf":"$id","pageNumber":300}',
+          '{"mushaf":"indopak_classic_11","pageNumber":14}',
+          '{bad row',
+        ],
+        ReaderHighlightPreferences.storageKey: jsonEncode({
+          'mushaf': 'madani',
+          'page': 6,
+          'surah': 2,
+          'ayah': 7,
+        }),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final rows = prefs.getStringList('bookmarks1')!;
+      await tester.pumpWidget(const MaterialApp(home: LoadingScreen()));
+      await waitForWidget(tester, find.byType(MyPDFViewer));
+      expect(await StorageManager.getMushaf(), id);
+      expect(await StorageManager.getCurrentPage(), 300);
+      expect(prefs.getInt('CurrentPage1'), 300);
+      expect(File('${docs.path}/madani/624.webp').existsSync(), isTrue);
+      expect(
+        (await ReaderHighlightPreferences.load(id))?.identity,
+        '$id:6:2:7',
+      );
+      expect(
+        (await ReaderHighlightPreferences.load('madani'))?.identity,
+        'madani:6:2:7',
+      );
+      expect(prefs.getStringList('bookmarks1')!.take(rows.length), rows);
+      expect(await StorageManager.getBookmarks('madani'), hasLength(3));
+      final books = await StorageManager.getBookmarks(id);
+      expect(books.map((b) => b.pageNumber), [300, 6]);
+      expect(books.last.ayah, 7);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      await prefs.reload();
+      expect(await StorageManager.upgradeClassicIfReady(), isFalse);
+      expect(await StorageManager.getBookmarks(id), hasLength(2));
+      await StorageManager.saveBookmarks([], mushaf: id);
+      expect(await StorageManager.getBookmarks(id), isEmpty);
+      expect(await StorageManager.getBookmarks('madani'), hasLength(3));
+      expect(prefs.getStringList('bookmarks1'), contains('{bad row'));
+    },
+  );
+
+  test(
+    'missing, damaged or ambiguous upgrades leave Classic and both positions alone',
+    () async {
+      writeTestMushaf(docs, 'madani');
+      SharedPreferences.setMockInitialValues({
+        'mushaf': 'madani',
+        'madani_version3': 2,
+        'CurrentPage1_madani': 603,
+      });
+      expect(await StorageManager.upgradeClassicIfReady(), isFalse);
+      final pages = writeTestMushaf(docs, id);
+      final last = File('${pages.path}/640.webp');
+      last.deleteSync();
+      await StorageManager.markMushafDownloaded(id, 1);
+      expect(await StorageManager.upgradeClassicIfReady(), isFalse);
+      expect(await StorageManager.getCurrentPage(), 603);
+      last.writeAsBytesSync(webpPixel);
+      for (final page in [1, 3, 608, 624]) {
+        await StorageManager.saveCurrentPage(page);
+        expect(await StorageManager.upgradeClassicIfReady(), isFalse);
+        expect(await StorageManager.getCurrentPage(), page);
+      }
+      await StorageManager.saveCurrentPage(55, mushaf: id);
+      await StorageManager.saveCurrentPage(603);
+      expect(await StorageManager.upgradeClassicIfReady(), isFalse);
+      expect(await StorageManager.getMushaf(), 'madani');
+      expect(await StorageManager.getCurrentPage(), 603);
+      expect(await StorageManager.saved1441Page(), 55);
+      expect(await StorageManager.isMushafAvailable('madani'), isTrue);
+    },
+  );
+
+  testWidgets(
+    'Settings offers the independent 1441H position and retains Classic',
+    (tester) async {
+      await tester.runAsync(() async {
+        writeTestMushaf(docs, 'madani');
+        writeTestMushaf(docs, id);
+      });
+      SharedPreferences.setMockInitialValues({
+        'mushaf': 'madani',
+        'madani_version3': 2,
+        '${id}_version3': 1,
+        'CurrentPage1_madani': 603,
+        'CurrentPage1_$id': 55,
+      });
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Settings(readerMushaf: 'madani', readerPage: 603),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Switch to Madani 1441H'));
+      await waitForWidget(tester, find.text('Downloaded'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('mushaf-madani_1441h_15')));
+      await tester.pumpAndSettle();
+      expect(find.text('Resume 1441H on page 52'), findsOneWidget);
+      await tester.ensureVisible(find.text('Use this Mushaf'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use this Mushaf'));
+      await waitForWidget(tester, find.text('Madani 1441H (15 lines)').last);
+      for (
+        var i = 0;
+        i < 100 && find.byType(MushafPicker).evaluate().isNotEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(MushafPicker), findsNothing);
+      expect(await StorageManager.getMushaf(), id);
+      expect(await StorageManager.getCurrentPage(), 55);
+      expect(
+        (await SharedPreferences.getInstance()).getInt('CurrentPage1_madani'),
+        603,
+      );
+    },
+  );
 
   testWidgets('a fresh launch offers previews before any download', (t) async {
     SharedPreferences.setMockInitialValues({});

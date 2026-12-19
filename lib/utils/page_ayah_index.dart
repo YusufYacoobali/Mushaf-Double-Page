@@ -174,6 +174,7 @@ class PageAyahIndex {
     final source = MushafEdition.of(from);
     final target = MushafEdition.of(to);
     if (source == target) return page.clamp(target.firstPage, target.lastPage);
+    if (MushafEdition.sameMadaniPage(from, to, page)) return page;
     if (page < source.firstAyahPage) return target.firstAyahPage;
     if (page > source.lastAyahPage) return target.lastAyahPage;
     final anchor = segmentsForPage(page, mushaf: from).first;

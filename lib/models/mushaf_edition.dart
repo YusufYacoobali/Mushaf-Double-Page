@@ -34,10 +34,22 @@ class MushafEdition {
   String get pageMap => 'assets/arabic-text/${mapKey}_page_map.json';
   String get ayahRegions => 'assets/arabic-text/${mapKey}_ayah_rects.json';
   bool get isMadani => id.startsWith('madani');
+  static const classicId = 'madani';
+  static const replacementId = 'madani_1441h_15';
+
+  bool get legacy => id == classicId;
   bool get recommended => id == 'indopak_tajweed' || id == 'madani_1441h_15';
   int get firstPage => includeCovers ? 1 : firstAyahPage;
   int get lastPage => includeCovers ? fileCount : lastAyahPage;
   int printedNumber(int page) => page - firstAyahPage + firstPrintedNumber;
+
+  // The two 15-line maps have identical verse segments on files 4–607.
+  // The Classic cover and appendix pages have no 1441H reader equivalents.
+  static bool sameMadaniPage(String from, String to, int page) =>
+      ((from == classicId && to == replacementId) ||
+          (from == replacementId && to == classicId)) &&
+      page >= of(replacementId).firstAyahPage &&
+      page <= of(replacementId).lastAyahPage;
 
   static final _byId = {for (final edition in all) edition.id: edition};
 
