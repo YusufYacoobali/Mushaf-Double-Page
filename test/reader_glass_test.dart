@@ -41,14 +41,14 @@ void main() {
         expect(find.text('Opaque'), findsOneWidget);
         await tester.ensureVisible(slider);
         await tester.pumpAndSettle();
-        expect(opacity(), closeTo(.60, .001));
+        expect(opacity(), closeTo(.65, .001));
         await tester.tapAt(
           tester.getCenter(slider) +
               Offset(tester.getSize(slider).width * .24, 0),
         );
         await tester.pumpAndSettle();
         final selected = opacity();
-        expect(selected, inExclusiveRange(.60, 1.0));
+        expect(selected, inExclusiveRange(.65, 1.0));
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getDouble(ReaderGlass.key), closeTo(selected, .001));
         expect(prefs.getBool('liquid_glass'), false);
@@ -57,7 +57,7 @@ void main() {
         platform.accessibilityFeaturesTestValue =
             const FakeAccessibilityFeatures(highContrast: true);
         await tester.pumpAndSettle();
-        expect(opacity(), 1);
+        expect(opacity(), closeTo(.65, .001));
         expect(slider, findsOneWidget);
         await tester.ensureVisible(slider);
         await tester.pumpAndSettle();
@@ -75,7 +75,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(reset);
         await tester.pumpAndSettle();
-        expect(opacity(), 1);
+        expect(opacity(), closeTo(.65, .001));
         platform.clearAccessibilityFeaturesTestValue();
         await tester.pumpAndSettle();
         expect(opacity(), selected);
@@ -91,7 +91,7 @@ void main() {
   test(
     'out-of-range or old preferences cannot make controls invisible',
     () async {
-      for (final (saved, expected) in [(false, .60), (-1, .45), (1.5, 1.0)]) {
+      for (final (saved, expected) in [(false, .65), (-1, .45), (1.5, 1.0)]) {
         SharedPreferences.setMockInitialValues({ReaderGlass.key: saved});
         await ReaderGlass.load();
         expect(ReaderGlass.opacity.value, expected);

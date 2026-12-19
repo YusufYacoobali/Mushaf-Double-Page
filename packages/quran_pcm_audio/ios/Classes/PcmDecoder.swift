@@ -34,6 +34,30 @@ enum PcmDecoder {
         let file = try AVAudioFile(forReading: URL(fileURLWithPath: path), commonFormat: .pcmFormatFloat32, interleaved: false)
         let source = file.processingFormat
         guard source.channelCount == 1 || source.channelCount == 2 else { throw PcmError.invalidRecording }
+        // AVAudioFile can report EOF either as zero frames or as OSStatus -39
+        // on the read after the final buffer. Do not use file.length to trim
+        // MP3s: it can be an estimate. Both paths must keep the last short read.
+        var receivedAudio = false
+        var atEnd = false
+        func read(_ capacity: AVAudioFrameCount) throws -> AVAudioPCMBuffer? {
+            guard !atEnd else { return nil }
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: capacity) else {
+                throw PcmError.invalidRecording
+            }
+            do {
+                try file.read(into: buffer, frameCount: capacity)
+            } catch let error as NSError where receivedAudio &&
+                error.domain == NSOSStatusErrorDomain && error.code == Int(kAudioFileEndOfFileError) {
+                atEnd = true
+                return nil
+            }
+            guard buffer.frameLength > 0 else {
+                atEnd = true
+                return nil
+            }
+            receivedAudio = true
+            return buffer
+        }
         // Only the queue probe opts a recording in. Never invert upmixed mono.
         let restore = invert && source.channelCount == 2
         func deliver(_ buffer: AVAudioPCMBuffer) {
@@ -42,13 +66,9 @@ enum PcmDecoder {
         }
         let target = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
         if source.sampleRate == target.sampleRate && source.channelCount == target.channelCount {
-            // A compressed file can report an estimated length. A successful
-            // zero-frame read is EOF even if that estimate is larger.
             while !cancelled() {
                 let ended: Bool = try autoreleasepool {
-                    let buffer = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: 4096)!
-                    try file.read(into: buffer, frameCount: 4096)
-                    guard buffer.frameLength > 0 else { return true }
+                    guard let buffer = try read(4096) else { return true }
                     deliver(buffer)
                     return false
                 }
@@ -66,10 +86,12 @@ enum PcmDecoder {
                 let status = converter.convert(to: output, error: &error) { requested, status in
                     if cancelled() { status.pointee = .endOfStream; return nil }
                     do {
-                        let input = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: min(requested, 4096))!
-                        try file.read(into: input, frameCount: input.frameCapacity)
-                        status.pointee = input.frameLength > 0 ? .haveData : .endOfStream
-                        return input.frameLength > 0 ? input : nil
+                        guard let input = try read(min(requested, 4096)) else {
+                            status.pointee = .endOfStream
+                            return nil
+                        }
+                        status.pointee = .haveData
+                        return input
                     } catch {
                         readError = error; status.pointee = .endOfStream; return nil
                     }

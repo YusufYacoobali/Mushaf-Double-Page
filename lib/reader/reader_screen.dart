@@ -96,8 +96,8 @@ class _MyPDFViewerState extends State<MyPDFViewer>
       (WidgetsBinding.instance.lifecycleState == null ||
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
 
-  double _pageScalePortrait = 0.8;
-  double _pageScaleLandscape = 0.7; // slightly smaller to fit side-by-side
+  double _pageScalePortrait = StorageManager.defaultPageScale;
+  double _pageScaleLandscape = StorageManager.defaultPageScale;
 
   /// 🔑 single source of truth
   int _logicalPage = 1;

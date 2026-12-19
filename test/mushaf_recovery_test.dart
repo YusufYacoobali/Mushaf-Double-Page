@@ -9,6 +9,8 @@ import 'package:mushaf_two_page/logic/storage_manager.dart';
 import 'package:mushaf_two_page/models/mushaf_edition.dart';
 import 'package:mushaf_two_page/pages/loading.dart';
 import 'package:mushaf_two_page/pages/mushaf_picker.dart';
+import 'package:mushaf_two_page/pages/welcome.dart';
+import 'package:mushaf_two_page/utils/reader_glass.dart';
 import 'package:mushaf_two_page/reader/reader_screen.dart';
 import 'package:mushaf_two_page/utils/cache.dart';
 import 'package:mushaf_two_page/utils/page_ayah_index.dart';
@@ -147,7 +149,7 @@ void main() {
     });
     expect(await StorageManager.getDarkMode(), isFalse);
     expect(await StorageManager.getAppDarkMode(), isFalse);
-    expect(await StorageManager.getPageScalePortrait(), 0.8);
+    expect(await StorageManager.getPageScalePortrait(), .70);
     expect(await StorageManager.getCurrentPage(), 45);
   });
 
@@ -493,11 +495,39 @@ void main() {
     },
   );
 
-  testWidgets('a fresh launch offers previews before any download', (t) async {
+  test('upgrading keeps both implicit and explicit reader choices', () async {
+    SharedPreferences.setMockInitialValues({
+      'mushaf': id,
+      'quran_landscape_page_scale': .77,
+      ReaderGlass.key: .82,
+    });
+    expect(await StorageManager.needsWelcome(returning: true), isFalse);
+    expect(await StorageManager.getPageScalePortrait(), .8);
+    expect(await StorageManager.getPageScaleLandscape(), .77);
+    await ReaderGlass.load();
+    expect(ReaderGlass.opacity.value, .82);
+    expect(ReaderGlass.opacityFor(true).value, 1);
+    expect(await StorageManager.needsWelcome(returning: false), isFalse);
+  });
+
+  testWidgets('first launch welcomes once before previews and downloads', (
+    t,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(390, 844);
     addTearDown(t.view.reset);
+    await t.pumpWidget(const MaterialApp(home: LoadingScreen()));
+    await waitForWidget(t, find.byType(WelcomePage));
+    await t.pumpAndSettle();
+    expect(find.textContaining('10 editions'), findsOneWidget);
+    expect(find.text('No ads. No paywalls. Ever.'), findsOneWidget);
+    expect(find.byType(MushafPicker), findsNothing);
+    expect(docs.listSync(), isEmpty);
+    await t.tap(find.byKey(const ValueKey('welcome-continue')));
+    await t.pumpAndSettle();
+    expect(find.byType(WelcomePage), findsNothing);
+    await t.pumpWidget(const SizedBox());
     await t.pumpWidget(const MaterialApp(home: LoadingScreen()));
     await waitForWidget(t, find.text('Choose your Mushaf'));
     await t.pumpAndSettle();
@@ -511,6 +541,11 @@ void main() {
     await t.tap(find.text('Cancel'));
     await t.pumpAndSettle();
     expect(await StorageManager.hasReadingHistory(), isFalse);
+    expect(await StorageManager.getPageScalePortrait(), .70);
+    expect(await StorageManager.getPageScaleLandscape(), .70);
+    await ReaderGlass.load();
+    expect(ReaderGlass.opacity.value, .65);
+    expect(ReaderGlass.opacityFor(true).value, .65);
     expect(docs.listSync(), isEmpty);
   });
 

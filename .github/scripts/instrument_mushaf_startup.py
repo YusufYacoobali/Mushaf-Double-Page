@@ -11,7 +11,7 @@ inject("lib/main.dart", "import 'dart:async';", """import 'dart:async';
 import 'logic/quran_audio_controller.dart';
 import 'models/quran_audio.dart';""")
 inject("lib/main.dart", "  runApp(const MyApp());", """  runApp(const MyApp());
-  Timer(const Duration(seconds: 5), () async {
+  Timer(const Duration(seconds: 1), () async {
     final c = QuranAudioController.instance;
     final r = quranReciters.firstWhere((r) => r.id=='yasser_dussary');
     print('MUSHAF_BOOT start At-Tariq');
@@ -38,3 +38,13 @@ inject(output, "if let log = log { NSLog(\"%@\", log) }",
     '''if let log = log { NSLog("MUSHAF_BOOT %@", log) }''')
 inject("packages/quran_pcm_audio/ios/Classes/QuranPcmAudioPlugin.swift", 'let method = call.method',
     'let method = call.method\n        NSLog("MUSHAF_BOOT command %@ %lld",method,generation)')
+
+inject(output, 'if count == 0 { throw PcmError.emptyRecording }',
+    '''if count == 0 { throw PcmError.emptyRecording }
+                NSLog("MUSHAF_BOOT decoded verse=%d frames=%lld",verse,count)''')
+inject(output, "decodedAll = true",
+    '''decodedAll = true
+                    NSLog("MUSHAF_BOOT decoded all frames=%lld underruns=%d",decoded,underruns)''')
+inject(output, 'let terminal = cancelled || failure != nil || state == "completed"',
+    '''let terminal = cancelled || failure != nil || state == "completed"
+        if state == "completed" { NSLog("MUSHAF_BOOT complete frames=%lld underruns=%d",clock.played,underruns) }''')
