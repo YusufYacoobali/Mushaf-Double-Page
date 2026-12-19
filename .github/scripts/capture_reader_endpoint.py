@@ -30,6 +30,15 @@ def assert_clear_duo_page(png, frame):
             assert ratio >= .08, f"possible obscuring overlay: near-white paper fraction {ratio:.3f}"
 
 
+def screenshot_command(udid, state, ipad):
+    if ipad:
+        return ["xcrun", "simctl", "io", udid, "screenshot"]
+    if udid:
+        assert state["udid"] == udid, "display belongs to another simulator"
+        return ["xcrun", "simctl", "io", udid, "screenshot", f"--display={state['displayId']}"]
+    return ["duoctl", "screenshot"]
+
+
 def capture(source, png, posture, percent, after, phase, before, state, udid, expected_page=None):
     layout = png.with_suffix(".layout.json")
     previous = read(before) if before else None
@@ -48,11 +57,7 @@ def capture(source, png, posture, percent, after, phase, before, state, udid, ex
                 assert not frame["navigationExpanded"], "waiting for the reference dock state"
             if previous:
                 check_pair(previous, frame, phase)
-            command = (
-                ["xcrun", "simctl", "io", udid, "screenshot"]
-                if ipad
-                else ["duoctl", "screenshot"]
-            )
+            command = screenshot_command(udid, state, ipad)
             if ipad:
                 png.unlink(missing_ok=True)
             try:

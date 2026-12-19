@@ -6,13 +6,28 @@ APP=ci-app/Runner.app
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
 UDID=""
 STARTUP_READY=0
+CASE="${READER_TEST_CASE:-layout}"
+TARGET="${DUO_TARGET:-duo-smoke}"
+PROFILE="${READER_CAPTURE_PROFILE:-smoke}"
+# Exercise real folding without restarting the app between fixed-zoom frames.
+if [[ "$CASE" == layout && "$PROFILE" == smoke ]]; then
+  export READER_QA_SINGLE_ZOOM=100 READER_QA_SPREAD_ZOOM=100
+fi
 op() { local stage="$1" seconds="$2"; shift 2; python3 .github/scripts/ci_run.py --operation "$stage" --timeout "$seconds" --output screenshots/operations -- "$@"; }
+display_state() {
+  local name="$1"; shift
+  python3 .github/scripts/ci_run.py --operation "$name" --timeout 185 --output screenshots/operations \
+    --value-file "$STATE" -- duoctl -d "$UDID" "$@"
+}
 cleanup() {
  local status=$?
  if [[ -n "${DATA:-}" && ! -f "${CACHE:-/nonexistent}/pages.json" ]]; then
   op asset-cache 90 python3 .github/scripts/reader_asset_cache.py export --data "$DATA" --prefs "$DATA/Library/Preferences/$BUNDLE_ID.plist" --cache "$CACHE" || true
  fi
  if [[ -n "$UDID" ]]; then
+  if [[ "$status" -ne 0 && -f "${DATA:-}/Documents/reader-geometry.json" ]]; then
+    cp "$DATA/Documents/reader-geometry.json" screenshots/last-geometry.json
+  fi
   # Do not waste time trying to capture an unresponsive simulator display.
   if [[ "$STARTUP_READY" == 1 ]]; then op screenshot 45 duoctl screenshot screenshots/final-frame.png || true; fi
   if [[ "$status" -ne 0 ]]; then bash .github/scripts/simulator_host_health.sh diagnose screenshots/host-health || true; fi
@@ -57,6 +72,7 @@ for attempt in 1 2; do
         op notification-preflight 120 applesimutils --byId "$UDID" --bundle "$BUNDLE_ID" --setPermissions notifications=NO
         op notification-boot 180 xcrun simctl bootstatus "$UDID" -b
       fi
+      LAUNCHED_AFTER="$(date +%s)"
       if op seed 35 bash .github/scripts/seed_simulator_reading_page.sh "$UDID" "$BUNDLE_ID" "$DATA" &&
          op asset-cache 120 python3 .github/scripts/reader_asset_cache.py import --data "$DATA" --prefs "$DATA/Library/Preferences/$BUNDLE_ID.plist" --cache "$CACHE" &&
          op launch 90 xcrun simctl launch "$UDID" "$BUNDLE_ID"; then
@@ -80,23 +96,19 @@ if [[ "$STARTUP_READY" != 1 ]]; then
   exit 1
 fi
 op download 540 python3 .github/scripts/reader_asset_cache.py wait --data "$DATA"
-# A first-run iOS permission alert obscures the REAL reader, even when all
-# 851 pages are loaded. Previously 'duoctl state' hung before we ever reached
-# the code intended to dismiss that dialog. Capture the lit panel FIRST, use
-# OCR to locate the real "Don't Allow" button, send a physical Duo touch, and
-# require a subsequent clean screenshot (never an unconditional blind tap).
+# Read the live panel once, as in the full Duo suite. Repeating display
+# discovery for each screenshot can block in devicectl on the hosted Mac.
+STATE=screenshots/duo-reader-start-state.json
+display_state display-ready state
+export DUO_PERMISSION_DISPLAY
+DUO_PERMISSION_DISPLAY="$(jq -er '.displayId' "$STATE")"
 op permission 320 python3 .github/scripts/dismiss_duo_notification.py "$UDID" screenshots/permission
-# Only query hinge/CoreMotion after the simulator's SpringBoard dialog has
-# been physically dismissed. Capture a separate state for posture validation.
-op display-ready 155 bash -c 'duoctl -d "$DUOCTL_UDID" state > screenshots/duo-reader-start-state.json'
-op display-capture 110 duoctl screenshot screenshots/duo-reader-start.png
-CASE="${READER_TEST_CASE:-layout}"
-TARGET="${DUO_TARGET:-duo-smoke}"
-PROFILE="${READER_CAPTURE_PROFILE:-smoke}"
+unset DUO_PERMISSION_DISPLAY
 MODES="folded portrait landscape book"
 if [[ "$TARGET" != duo-smoke ]]; then MODES="${TARGET#duo-}"; fi
 for mode in $MODES; do
  export READER_CASE="$mode"
+ STATE="screenshots/$mode-display.json"
  case "$mode" in
   folded)
    # A fresh Duo is normally closed. Avoid an unnecessary hinge transition
@@ -106,11 +118,14 @@ import json
 s=json.load(open('screenshots/duo-reader-start-state.json'))
 raise SystemExit(0 if s.get('activeScreen')=='cover' and float(s.get('hingeAngle',-1))<=15 else 1)
 PY
-   then op posture 110 duoctl close --duration 1.5; fi
+   then display_state posture close --duration 1.5
+   else cp screenshots/duo-reader-start-state.json "$STATE"; fi
    LABEL=duo-folded; MIN=70; EXPECT=single ;;
-  portrait) op posture 110 duoctl open --duration 1.5; op rotation 90 duoctl rotate portrait; LABEL=duo-unfolded-portrait; MIN=70; EXPECT=single ;;
-  landscape) op posture 110 duoctl open --duration 1.5; op rotation 90 duoctl rotate landscape; LABEL=duo-unfolded-wide; MIN=60; EXPECT=spread ;;
-  book) op posture 110 duoctl half --duration 1.5; op rotation 90 duoctl rotate landscape; LABEL=duo-half-open-book; MIN=60; EXPECT=dualScreenBook ;;
+  portrait) op posture 180 duoctl open --duration 1.5; display_state rotation rotate portrait; LABEL=duo-unfolded-portrait; MIN=70; EXPECT=single ;;
+  landscape)
+   if [[ "$TARGET" != duo-smoke ]]; then op posture 180 duoctl open --duration 1.5; fi
+   display_state rotation rotate landscape; LABEL=duo-unfolded-wide; MIN=60; EXPECT=spread ;;
+  book) op posture 180 duoctl half --duration 1.5; display_state rotation rotate landscape; LABEL=duo-half-open-book; MIN=60; EXPECT=dualScreenBook ;;
   *) echo "Unknown Duo target $TARGET" >&2; exit 2 ;;
  esac
  sleep 1
@@ -120,12 +135,17 @@ PY
  if [[ "$CASE" == layout || "$CASE" == all ]]; then
   if [[ "$PROFILE" == endpoints ]]; then
    bash .github/scripts/capture_duo_zoom.sh "$LABEL" "$MIN" 100
+  elif [[ "$CASE" == layout ]]; then
+   op screenshot 105 python3 .github/scripts/capture_reader_endpoint.py "$DATA/Documents/reader-geometry.json" \
+     "screenshots/$LABEL-max-100.png" "$LABEL" 100 "$LAUNCHED_AFTER" --page 4 --state "$STATE" --udid "$UDID"
   else
    bash .github/scripts/capture_duo_zoom.sh "$LABEL" 100 100
   fi
   if [[ "$mode" == book ]]; then
-   op gesture 50 python3 .github/scripts/record_book_swipe.py
-   op screenshot 90 python3 .github/scripts/simulator_reader_input.py capture "$UDID" screenshots/duo-half-open-book-after-swipe.png --zoom 100 --layout-metadata "$DATA/Documents/reader-geometry.json" --expected-mode dualScreenBook
+   SWIPE_AFTER="$(date +%s)"
+   op gesture 100 python3 .github/scripts/record_book_swipe.py
+   op screenshot 105 python3 .github/scripts/capture_reader_endpoint.py "$DATA/Documents/reader-geometry.json" \
+     screenshots/duo-half-open-book-after-swipe.png "$LABEL" 100 "$SWIPE_AFTER" --page 6 --state "$STATE" --udid "$UDID"
    op gesture 15 python3 - "$DATA/Documents/reader-geometry.json" "$DATA/Library/Preferences/$BUNDLE_ID.plist" <<'PY'
 import json,plistlib,sys,time
 rendered=json.load(open(sys.argv[1]));assert rendered['focusedPage']==6,rendered

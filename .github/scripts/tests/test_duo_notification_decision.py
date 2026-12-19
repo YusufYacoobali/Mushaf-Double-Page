@@ -12,6 +12,17 @@ import dismiss_duo_notification as permission
 
 
 class DuoPermissionTest(unittest.TestCase):
+    def test_duo_captures_use_the_panel_from_the_same_simulator(self):
+        from capture_reader_endpoint import screenshot_command
+        state = {'udid': 'device-A', 'displayId': 2}
+        self.assertEqual(screenshot_command('device-A', state, False),
+                         ['xcrun', 'simctl', 'io', 'device-A', 'screenshot', '--display=2'])
+        with self.assertRaises(AssertionError):
+            screenshot_command('device-B', state, False)
+        self.assertEqual(screenshot_command('ipad', None, True),
+                         ['xcrun', 'simctl', 'io', 'ipad', 'screenshot'])
+        self.assertEqual(screenshot_command(None, state, False), ['duoctl', 'screenshot'])
+
     def test_smoke_capture_waits_for_late_prompt_and_two_bright_frames(self):
         clear = dict(notificationPrompt=False, nearWhiteFraction=.3)
         alert = dict(notificationPrompt=True, nearWhiteFraction=0, denyNotification={'x': .25, 'y': .6})
