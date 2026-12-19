@@ -101,6 +101,7 @@ public final class QuranPcmAudioPlugin: NSObject, FlutterPlugin, FlutterStreamHa
                         guard let id = args["id"] as? String, let path = args["path"] as? String else { throw PcmError.invalidCommand }
                         var source = ["id": id, "path": path]
                         source["polarity"] = args["polarity"] as? String
+                        source["verse"] = args["verse"] as? String
                         try current.enqueue(source)
                     case "play": try current.setPlaying(true)
                     case "pause": try current.setPlaying(false)

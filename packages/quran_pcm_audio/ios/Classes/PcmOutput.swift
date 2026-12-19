@@ -3,7 +3,7 @@ import AVFoundation
 enum PcmError: Error { case invalidCommand, invalidRecording, emptyRecording, engineUnavailable }
 private struct TimelineRow {
     let id: String
-    let start: Int64
+    var start: Int64
     var decoded: Int64 = 0
     var end: Int64?
 }
@@ -113,6 +113,13 @@ final class PcmOutput {
     }
 
     private func produce() {
+        let stream = mushaf_mp3_create()
+        defer { mushaf_mp3_destroy(stream) }
+        let stopped = { [weak self] () -> Bool in
+            guard let self = self else { return true }
+            self.condition.lock(); defer { self.condition.unlock() }
+            return self.cancelled || self.failure != nil
+        }
         var first = true
         do {
             while true {
@@ -174,16 +181,30 @@ final class PcmOutput {
                 }
                 let invert = source["polarity"] == "inverted"
                 let cacheKey = invert ? "inverted:" + path : path
-                if let reusable = cache[cacheKey] {
+                let verse: Int32 = invert ? 0 : (Int32(source["verse"] ?? "") ?? 0)
+                if let stream = stream, mushaf_mp3_begin(stream, path, verse, source["previous"] ?? "") == 1 {
+                    // An identical tail/head belongs to the new ayah's timeline.
+                    // Its samples are already scheduled, so never enqueue it twice.
+                    let overlap = Int64(mushaf_mp3_overlap(stream))
+                    if overlap > 0 {
+                        condition.lock()
+                        let current = rows.count - 1
+                        if current > 0 && rows[current-1].end == decoded && rows[current-1].decoded > overlap {
+                            rows[current-1].end = decoded - overlap
+                            rows[current-1].decoded -= overlap
+                            rows[current].start -= overlap
+                            rows[current].decoded += overlap
+                        }
+                        condition.unlock()
+                    }
+                    // Continuous PCM depends on history. Never cache it by filename.
+                    try PcmDecoder.decode(stream: stream, cancelled: stopped, emit: append)
+                } else if let reusable = cache[cacheKey] {
                     cacheOrder.removeAll { $0 == cacheKey }; cacheOrder.append(cacheKey)
                     for buffer in reusable { append(buffer) }
                 } else {
                     var reusable: [AVAudioPCMBuffer] = [], reusableFrames: Int64 = 0
-                    try PcmDecoder.decode(path: path, invert: invert, cancelled: { [weak self] in
-                        guard let self = self else { return true }
-                        self.condition.lock(); defer { self.condition.unlock() }
-                        return self.cancelled || self.failure != nil
-                    }) { buffer in
+                    try PcmDecoder.decode(path: path, invert: invert, cancelled: stopped) { buffer in
                         reusableFrames += Int64(buffer.frameLength)
                         if reusableFrames <= 88200 { reusable.append(buffer) } else { reusable.removeAll() }
                         append(buffer)

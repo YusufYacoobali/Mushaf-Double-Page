@@ -20,7 +20,7 @@ cannot build or run the Apple implementation.
 
 | Milestone | Implementation | Validation |
 | --- | --- | --- |
-| A: native engine | Local `quran_pcm_audio` plugin, Android MediaCodec/AudioTrack and iOS AVAudioFile/AVAudioConverter/AVAudioEngine | Android compile/native tests; Apple XCTest sources provided, require macOS |
+| A: native engine | Shared Layer III decoder and platform decoders in `quran_pcm_audio`, with Android AudioTrack and iOS AVAudioEngine output | Native sample tests and Android compile checks. Apple XCTest requires macOS |
 | B: progressive producer | Existing repository scheduler, first-recording startup, bounded native FIFO/scheduling and short-recording reuse | Delayed-next-download regression; native runtime tests below |
 | C: playback modes | Existing controller/cursor, ranges, full surahs, queues, introductions, finite/infinite repeats, navigation, background handler and Journey | Existing regression suite plus continuous backend contract tests |
 | D: reliability | Generation cancellation, paused intent, played-frame clock, bounded resources, dispose-before-fallback | Long repeat, boundary, startup, seek and fallback regressions |
@@ -53,6 +53,43 @@ Both engines use a stable 44,100 Hz stereo output. Android uses signed 16-bit PC
 iOS uses non-interleaved float PCM. Compatible recordings avoid resampling. Mono
 and different rates are converted without recreating output.
 
+### Joining EveryAyah cuts
+
+Some files are consecutive sections of one encoded MP3. The opening frame of
+an ayah may refer to compressed data stored at the end of the previous ayah.
+Resetting the decoder at that boundary loses audio even with a full PCM queue.
+Both producers use the same Layer III decoder for these joins. The vendored
+[`minimp3`](https://github.com/lieff/minimp3/tree/1e6bba12c4e0a9dbe6f6df3f2b63948afd408a13)
+source is CC0 and lives beside `MushafMp3.c` inside the CocoaPods source tree.
+Android builds the same code with CMake and a small JNI bridge.
+
+* Only consecutive numbered ayahs from the same surah can join. Introductions,
+  per-ayah repeats, standalone selections and polarity-corrected files reset
+  the decoder. A range loop starts a fresh stream.
+* Inspect complete, constant-rate Layer III packets at 44.1 or 22.05 kHz.
+  Require matching format, frame padding cadence and an exact match between
+  the available main data and the next frame's back pointer. Leave independent
+  encodes, gapless metadata and uncertain transitions to the platform.
+* Count an unambiguous, byte-identical suffix and prefix of up to 32 packets
+  once. Credit those samples to the next ayah's playhead without requeuing them.
+  No quiet-audio trimming, fades, speed changes or silence insertion.
+* On a mid-surah start, a cached predecessor may supply up to 16 packets of
+  discarded decoder history. It is never downloaded for this purpose. If a
+  start needs missing history, use the platform decoder for this file and
+  prime from its tail for the next verified join.
+* Keep just the previous and incoming compressed clips during a transition,
+  each capped at 8 MiB plus packet offsets. Release the previous clip after
+  validation. Emit up to 3,456 stereo frames per chunk. Context-dependent
+  PCM bypasses the short-file cache. The original offline files are unchanged.
+
+Run `python .github/scripts/tests/test_continuous_mp3.py` with a C compiler.
+Set `DOSSARY_86` to a directory containing the original `086001.mp3` through
+`086017.mp3` to include the optional At-Tariq regression. The fixture has ten
+duplicated packets at the first join. After accounting for them once, the test
+compares all 3,088,512 stereo frames with the verified single-stream input.
+
+### Platform decoding
+
 Android uses MediaExtractor and MediaCodec. Only extractor-declared encoder
 delay/padding may be removed. Those values are zeroed in the codec configuration
 so the explicit bounded trimmer is the sole owner. Streaming linear resampling retains
@@ -67,9 +104,7 @@ packet-table priming/remainder handling. `AVAudioConverter` handles differing
 formats; compatible stereo PCM is scheduled directly. Apple native decoder/count
 and converter verification remains a macOS/device acceptance requirement.
 
-Neither path concatenates compressed bytes, examines amplitude to trim quiet
-audio, inserts boundary silence, fades, overlaps, changes playback speed or writes
-WAVs. The Stage-A WAV tool and proof target remain development-only reference
+The Stage-A WAV tool and proof target remain development-only reference
 tools. They do not implement production startup or offline caching.
 
 ## Resource limits

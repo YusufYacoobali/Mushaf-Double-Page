@@ -74,7 +74,10 @@ class QuranPcmAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Even
                 val sources = call.argument<List<Map<String, String>>>("sources")!!
                 require(sources.isNotEmpty() && sources.size <= 6)
                 engine = PcmOutput(generation, seconds, call.argument<Number>("seekFrames")!!.toLong())
-                sources.forEach { engine!!.enqueue(it.getValue("id"), it.getValue("path"), it["polarity"] == "inverted") }
+                sources.forEach {
+                    engine!!.enqueue(it.getValue("id"), it.getValue("path"), it["polarity"] == "inverted",
+                        it["verse"]?.toIntOrNull() ?: 0, it["previous"])
+                }
                 engine!!.start()
                 main.removeCallbacks(tick)
                 if (sink != null) main.post(tick)
@@ -89,7 +92,8 @@ class QuranPcmAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Even
                 if (current != null && current.generation == generation) {
                     when (call.method) {
                         "snapshot" -> { result.success(current.snapshot()); return }
-                        "enqueue" -> current.enqueue(call.argument<String>("id")!!, call.argument<String>("path")!!, call.argument<String>("polarity") == "inverted")
+                        "enqueue" -> current.enqueue(call.argument<String>("id")!!, call.argument<String>("path")!!,
+                            call.argument<String>("polarity") == "inverted", call.argument<String>("verse")?.toIntOrNull() ?: 0)
                         "finish" -> current.finish()
                         "play" -> current.setPlaying(true)
                         "pause" -> current.setPlaying(false)
@@ -105,8 +109,8 @@ class QuranPcmAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Even
     }
 }
 
-private data class Source(val id: String, val path: String, val invert: Boolean)
-private data class Row(val id: String, val start: Long, var decoded: Long = 0, var end: Long? = null)
+private data class Source(val id: String, val path: String, val invert: Boolean, val verse: Int, val previous: String?)
+private data class Row(val id: String, var start: Long, var decoded: Long = 0, var end: Long? = null)
 
 /** Two non-real-time workers with an eight-second bounded FIFO. The platform's
  * real-time audio thread only consumes AudioTrack's small hardware-facing ring.
@@ -134,10 +138,10 @@ internal class PcmOutput(val generation: Long, seconds: Int, private val seek: L
     private var lastPresented = 0L
     private val timestamp = AudioTimestamp()
 
-    fun enqueue(id: String, path: String, invert: Boolean = false) = synchronized(lock) {
+    fun enqueue(id: String, path: String, invert: Boolean = false, verse: Int = 0, previous: String? = null) = synchronized(lock) {
         require(!complete && sources.size + rows.size < 6) { "Native recording queue overflow" }
         require(path.startsWith("/") && id.isNotEmpty())
-        sources.add(Source(id, path, invert))
+        sources.add(Source(id, path, invert, verse, previous))
         lock.notifyAll()
     }
     fun finish() = synchronized(lock) { complete = true; lock.notifyAll() }
@@ -147,7 +151,7 @@ internal class PcmOutput(val generation: Long, seconds: Int, private val seek: L
         rows.removeAll { it.id in ids && it.end != null && it.end!! <= lastPresented }
     }
     fun start() {
-        thread(name = "Quran MP3 decoder") { protect { produce() } }
+        thread(name = "Quran MP3 decoder") { protect { ContinuousMp3().use { produce(it) } } }
         thread(name = "Quran PCM writer") { protect { consume() } }
     }
     private fun protect(action: () -> Unit) {
@@ -159,7 +163,7 @@ internal class PcmOutput(val generation: Long, seconds: Int, private val seek: L
             }
         }
     }
-    private fun produce() {
+    private fun produce(stream: ContinuousMp3) {
         var first = true
         while (!cancelled && failure == null) {
             val source = synchronized(lock) {
@@ -194,7 +198,20 @@ internal class PcmOutput(val generation: Long, seconds: Int, private val seek: L
                 }
             }
             val cached = cache[source.path]
-            if (cached != null) {
+            if (stream.begin(source.path, if (source.invert) 0 else source.verse, source.previous)) {
+                // Credit the already queued tail to the new ayah for seeks and highlights.
+                val overlap = stream.overlap
+                if (overlap > 0) synchronized(lock) {
+                    val prior = rows.getOrNull(rows.size - 2)
+                    if (prior != null && prior.end == decoded && prior.decoded > overlap) {
+                        prior.end = decoded - overlap
+                        prior.decoded -= overlap
+                        row.start -= overlap
+                        row.decoded += overlap
+                    }
+                }
+                stream.decode({ cancelled || failure != null }, append)
+            } else if (cached != null) {
                 cached.forEach(append)
             } else {
                 val reusable = ArrayList<ShortArray>()

@@ -9,6 +9,9 @@ apply plugin: 'kotlin-android'
 android {
     namespace 'com.quran.pcm'
     compileSdk 36
+    externalNativeBuild {
+        cmake { path file('CMakeLists.txt') }
+    }
     defaultConfig { minSdk 23; testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner' }
     sourceSets.androidTest.assets.srcDirs = ['../../../test/fixtures', 'src/androidTest/assets']
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

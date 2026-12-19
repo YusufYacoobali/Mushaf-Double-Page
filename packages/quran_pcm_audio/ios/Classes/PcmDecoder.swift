@@ -3,6 +3,24 @@ import AVFoundation
 /// Core Audio decodes original MP3 packets and their declared packet-table
 /// priming/remainder. No guessed delay or amplitude trimming is applied.
 enum PcmDecoder {
+    static func decode(stream: OpaquePointer, cancelled: () -> Bool, emit: (AVAudioPCMBuffer) -> Void) throws {
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
+        let capacity = 3 * 1152
+        var samples = [Int16](repeating: 0, count: 2 * capacity)
+        while !cancelled() {
+            let frames = Int(mushaf_mp3_read(stream, &samples, Int32(capacity)))
+            if frames == 0 { return }
+            guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)),
+                  let channels = buffer.floatChannelData else { throw PcmError.invalidRecording }
+            buffer.frameLength = AVAudioFrameCount(frames)
+            for i in 0..<frames {
+                channels[0][i] = Float(samples[2*i]) / 32768
+                channels[1][i] = Float(samples[2*i+1]) / 32768
+            }
+            emit(buffer)
+        }
+    }
+
     static func suffix(_ input: AVAudioPCMBuffer, dropping: AVAudioFrameCount) -> AVAudioPCMBuffer {
         let count = input.frameLength - dropping
         let result = AVAudioPCMBuffer(pcmFormat: input.format, frameCapacity: count)!

@@ -225,13 +225,44 @@ class ContinuousPcmBackend implements AudioPlaybackBackend {
     shuffleModeEnabled: false,
     loopMode: LoopMode.off,
   );
-  Map<String, Object> _recording(IndexedAudioSource source) => {
-    'id': _id(source),
-    'path': (source as UriAudioSource).uri.toFilePath(),
-    if (source is ProgressiveAudioSource &&
-        source.options?.invertRightChannel == true)
-      'polarity': 'inverted',
-  };
+  Map<String, Object> _recording(
+    IndexedAudioSource source, {
+    bool first = false,
+  }) {
+    final occurrence = source.tag as QuranAudioOccurrence;
+    final item = occurrence.item;
+    final plan = occurrence.cursor.plan;
+    final uri = (source as UriAudioSource).uri;
+    final invert =
+        source is ProgressiveAudioSource &&
+        source.options?.invertRightChannel == true;
+    final result = <String, Object>{
+      'id': occurrence.occurrenceId,
+      'path': uri.toFilePath(),
+      if (invert) 'polarity': 'inverted',
+    };
+    final ayah = item.ayah;
+    if (ayah == null ||
+        invert ||
+        plan.uniqueAyahCount < 2 ||
+        (plan.repeatMode == AudioRepeatMode.ayah && plan.repeatCount != 1)) {
+      return result;
+    }
+    // A candidate only. Native code verifies the MPEG data before carrying
+    // decoder history across adjacent verses of the same surah.
+    final verse = item.surah * 1000 + ayah;
+    result['verse'] = '$verse';
+    if (first &&
+        ayah > 1 &&
+        uri.pathSegments.last == '${verse.toString().padLeft(6, '0')}.mp3') {
+      // An optional local seek hint. Never download or play a prior ayah.
+      result['previous'] = uri
+          .resolve('${(verse - 1).toString().padLeft(6, '0')}.mp3')
+          .toFilePath();
+    }
+    return result;
+  }
+
   Future<void> _invoke(String method, [Map<String, Object>? args]) async {
     await _channel.invokeMethod<void>(method, {
       'generation': _generation,
@@ -341,7 +372,10 @@ class ContinuousPcmBackend implements AudioPlaybackBackend {
     _frames = _buffered = 0;
     final generation = _generation;
     await _invoke('prepare', {
-      'sources': _sources.skip(_index).map(_recording).toList(),
+      'sources': [
+        for (var i = _index; i < _sources.length; i++)
+          _recording(_sources[i], first: i == _index),
+      ],
       'seekFrames':
           (initialPosition ?? Duration.zero).inMicroseconds *
           sampleRate ~/

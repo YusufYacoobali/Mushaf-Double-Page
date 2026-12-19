@@ -7,7 +7,9 @@ Pod::Spec.new do |s|
   s.license = { :type => 'Proprietary' }
   s.author = 'Mushaf'
   s.source = { :path => '.' }
-  s.source_files = 'Classes/**/*'
+  s.source_files = 'Classes/**/*.{swift,h,c}'
+  s.public_header_files = 'Classes/MP3/MushafMp3.h'
+  s.preserve_paths = 'Classes/MP3/minimp3.inc'
   s.dependency 'Flutter'
   s.platform = :ios, '15.0'
   s.swift_version = '5.0'

@@ -154,6 +154,48 @@ void main() {
     await native.close();
   });
 
+  test('only adjacent-play candidates carry verse numbers to native', () async {
+    final dossary = quranReciters.firstWhere((r) => r.id == 'yasser_dussary');
+    await controller.playPlan(
+      plan(surah: 86, from: 1, to: 17, reciter: dossary),
+    );
+    await flush();
+    expect(native.sources.take(3).map((s) => s['verse']), [
+      null,
+      '86001',
+      '86002',
+    ]);
+    expect(native.sources.every((s) => !s.containsKey('previous')), isTrue);
+
+    await controller.playPlan(plan(count: 2, repeat: AudioRepeatMode.ayah));
+    await flush();
+    expect(native.sources, isNotEmpty);
+    expect(native.sources.every((s) => !s.containsKey('verse')), isTrue);
+  });
+
+  test(
+    'a mid-surah seek can prime from a local sibling without playing it',
+    () async {
+      final cursor = QuranPlaybackCursor(plan(surah: 86, from: 2, to: 17));
+      final source = ProgressiveAudioSource(
+        Uri.parse('file:///audio/reciter/086002.mp3'),
+        tag: QuranAudioOccurrence(
+          occurrenceId: 'second',
+          item: cursor.item,
+          cursor: cursor,
+          sessionGeneration: 1,
+        ),
+      );
+      await native.backend.setAudioSources([source]);
+      await native.backend.seek(const Duration(milliseconds: 450));
+      final row = native.sources.single;
+      expect(row['verse'], '86002');
+      expect(row['path'], endsWith('086002.mp3'));
+      expect(row['previous'], endsWith('086001.mp3'));
+      expect(native.frame, 19845);
+    },
+  );
+
   test(
     'iPhone plays a highlighted ayah once from one complete local file',
     () async {
@@ -550,6 +592,9 @@ void main() {
             eligible ? 'inverted' : null,
             null,
           ], reason: reciter.id);
+          if (eligible) {
+            expect(native.sources.first.containsKey('verse'), isFalse);
+          }
         }
       },
     );
