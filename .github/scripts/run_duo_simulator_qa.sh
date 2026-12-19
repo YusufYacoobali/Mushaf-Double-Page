@@ -11,13 +11,15 @@ TARGET="${DUO_TARGET:-duo-smoke}"
 PROFILE="${READER_CAPTURE_PROFILE:-smoke}"
 # Exercise real folding without restarting the app between fixed-zoom frames.
 if [[ "$CASE" == layout && "$PROFILE" == smoke ]]; then
+  command -v xcodegen >/dev/null || brew install xcodegen
+  bash .github/scripts/build_ipad_rotation_harness.sh
   export READER_QA_SINGLE_ZOOM=100 READER_QA_SPREAD_ZOOM=100
 fi
 op() { local stage="$1" seconds="$2"; shift 2; python3 .github/scripts/ci_run.py --operation "$stage" --timeout "$seconds" --output screenshots/operations -- "$@"; }
 display_state() {
   local name="$1"; shift
   python3 .github/scripts/ci_run.py --operation "$name" --timeout 185 --output screenshots/operations \
-    --value-file "$STATE" -- duoctl -d "$UDID" "$@"
+    --value-file "$STATE" -- python3 .github/scripts/duo_screen.py "$@"
 }
 cleanup() {
  local status=$?
@@ -28,8 +30,7 @@ cleanup() {
   if [[ "$status" -ne 0 && -f "${DATA:-}/Documents/reader-geometry.json" ]]; then
     cp "$DATA/Documents/reader-geometry.json" screenshots/last-geometry.json
   fi
-  # Do not waste time trying to capture an unresponsive simulator display.
-  if [[ "$STARTUP_READY" == 1 ]]; then op screenshot 45 duoctl screenshot screenshots/final-frame.png || true; fi
+  if [[ -n "${XC_PID:-}" ]]; then kill "$XC_PID" 2>/dev/null || true; fi
   if [[ "$status" -ne 0 ]]; then bash .github/scripts/simulator_host_health.sh diagnose screenshots/host-health || true; fi
   op shutdown 45 xcrun simctl shutdown "$UDID" || true
   op delete 45 xcrun simctl delete "$UDID" || true
@@ -96,8 +97,16 @@ if [[ "$STARTUP_READY" != 1 ]]; then
   exit 1
 fi
 op download 540 python3 .github/scripts/reader_asset_cache.py wait --data "$DATA"
-# Read the live panel once, as in the full Duo suite. Repeating display
-# discovery for each screenshot can block in devicectl on the hosted Mac.
+# Bind the XCTest driver to this newly created simulator only.
+if [[ "$CASE" == layout && "$PROFILE" == smoke ]]; then
+  xcodebuild test-without-building -project tools/ios_ui_qa/ReaderUIHarness.xcodeproj \
+    -scheme ReaderVisualTests -derivedDataPath ui-build -destination "platform=iOS Simulator,id=$UDID" \
+    -parallel-testing-enabled NO -only-testing:ReaderVisualTests/DuoInputTests/testInput \
+    CODE_SIGNING_ALLOWED=NO >screenshots/operations/xc-screen.log 2>&1 &
+  XC_PID=$!
+  DUO_XC_DIR=$(python3 .github/scripts/duo_screen.py ready)
+  export DUO_XC_DIR DUO_STATE=screenshots/duo-reader-start-state.json
+fi
 STATE=screenshots/duo-reader-start-state.json
 display_state display-ready state
 export DUO_PERMISSION_DISPLAY
@@ -108,6 +117,8 @@ MODES="folded portrait landscape book"
 if [[ "$TARGET" != duo-smoke ]]; then MODES="${TARGET#duo-}"; fi
 for mode in $MODES; do
  export READER_CASE="$mode"
+ CAPTURE_AFTER=$LAUNCHED_AFTER
+ if [[ "$mode" != folded ]]; then CAPTURE_AFTER=$(date +%s); fi
  STATE="screenshots/$mode-display.json"
  case "$mode" in
   folded)
@@ -121,11 +132,11 @@ PY
    then display_state posture close --duration 1.5
    else cp screenshots/duo-reader-start-state.json "$STATE"; fi
    LABEL=duo-folded; MIN=70; EXPECT=single ;;
-  portrait) op posture 180 duoctl open --duration 1.5; display_state rotation rotate portrait; LABEL=duo-unfolded-portrait; MIN=70; EXPECT=single ;;
+  portrait) display_state posture open --duration 1.5; display_state rotation rotate portrait; LABEL=duo-unfolded-portrait; MIN=70; EXPECT=single ;;
   landscape)
-   if [[ "$TARGET" != duo-smoke ]]; then op posture 180 duoctl open --duration 1.5; fi
+   if [[ "$TARGET" != duo-smoke ]]; then display_state posture open --duration 1.5; fi
    display_state rotation rotate landscape; LABEL=duo-unfolded-wide; MIN=60; EXPECT=spread ;;
-  book) op posture 180 duoctl half --duration 1.5; display_state rotation rotate landscape; LABEL=duo-half-open-book; MIN=60; EXPECT=dualScreenBook ;;
+  book) display_state posture half --duration 1.5; display_state rotation rotate landscape; LABEL=duo-half-open-book; MIN=60; EXPECT=dualScreenBook ;;
   *) echo "Unknown Duo target $TARGET" >&2; exit 2 ;;
  esac
  sleep 1
@@ -137,7 +148,7 @@ PY
    bash .github/scripts/capture_duo_zoom.sh "$LABEL" "$MIN" 100
   elif [[ "$CASE" == layout ]]; then
    op screenshot 105 python3 .github/scripts/capture_reader_endpoint.py "$DATA/Documents/reader-geometry.json" \
-     "screenshots/$LABEL-max-100.png" "$LABEL" 100 "$LAUNCHED_AFTER" --page 4 --state "$STATE" --udid "$UDID"
+     "screenshots/$LABEL-max-100.png" "$LABEL" 100 "$CAPTURE_AFTER" --page 4 --state "$STATE" --udid "$UDID"
   else
    bash .github/scripts/capture_duo_zoom.sh "$LABEL" 100 100
   fi
@@ -166,4 +177,9 @@ PY
  fi
  echo "PASS $LABEL $CASE" | tee -a screenshots/case-results.txt
 done
+if [[ -n "${XC_PID:-}" ]]; then
+  python3 .github/scripts/duo_screen.py finish
+  wait "$XC_PID"
+  unset XC_PID
+fi
 op asset-cache 90 python3 .github/scripts/reader_asset_cache.py export --data "$DATA" --prefs "$DATA/Library/Preferences/$BUNDLE_ID.plist" --cache "$CACHE" || true

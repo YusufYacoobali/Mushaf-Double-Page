@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import time
@@ -61,7 +62,12 @@ def capture(source, png, posture, percent, after, phase, before, state, udid, ex
             if ipad:
                 png.unlink(missing_ok=True)
             try:
-                subprocess.run(command + [str(png)], check=True, timeout=30)
+                if not ipad and os.getenv('DUO_XC_DIR'):
+                    from duo_screen import capture as screen
+                    assert state['sizePoints'] == [frame['viewport'][k] for k in ('width', 'height')], 'wrong live panel'
+                    screen(png, state)
+                else:
+                    subprocess.run(command + [str(png)], check=True, timeout=30)
             except subprocess.TimeoutExpired as exc:
                 if not ipad:
                     raise

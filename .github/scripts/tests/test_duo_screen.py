@@ -1,0 +1,43 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import duo_screen
+
+
+class ScreenTests(unittest.TestCase):
+    def test_transient_dark_panel_does_not_replay_hinge(self):
+        state = dict(udid='sim', hingeAngle=180)
+        with patch.object(duo_screen.subprocess, 'run', side_effect=[
+            subprocess.CompletedProcess([], 1, '', 'no display is active'),
+            subprocess.CompletedProcess([], 0, json.dumps(state), ''),
+        ]) as run, patch.object(duo_screen.time, 'sleep'):
+            self.assertEqual(duo_screen.display('sim', 'open'), state)
+            self.assertEqual([c.args[0][-1] for c in run.call_args_list], ['open', 'state'])
+
+    def test_xctest_rejects_stale_or_wrong_panel(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, DUOCTL_UDID='sim', DUO_XC_DIR=tmp), \
+                patch.object(duo_screen, 'request', return_value='fresh'):
+            state = dict(udid='sim', sizePoints=[466, 678], displayId=1)
+            png = Path(tmp) / 'reader.png'
+            png.write_bytes(b'stale')
+            with self.assertRaises(FileNotFoundError):
+                duo_screen.capture(png, state)
+            self.assertFalse(png.exists())
+            source = Path(tmp) / 'fresh.png'
+            Image.new('RGB', (669, 951)).save(source)
+            with self.assertRaisesRegex(AssertionError, 'wrong Duo panel'):
+                duo_screen.capture(png, state)
+            Image.new('RGB', (932, 1356)).save(source)
+            duo_screen.capture(png, state)
+            self.assertEqual(source.read_bytes(), png.read_bytes())
+            with self.assertRaisesRegex(AssertionError, 'wrong Duo simulator'):
+                duo_screen.capture(png, dict(state, udid='other'))

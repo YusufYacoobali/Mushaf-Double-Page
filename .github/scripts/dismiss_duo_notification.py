@@ -36,6 +36,10 @@ def screen_geometry(udid):
     return width,height
 
 def screenshot(path):
+    if os.getenv('DUO_XC_DIR'):
+        from duo_screen import capture
+        capture(path, json.loads(Path(os.environ['DUO_STATE']).read_text()))
+        return inspect_frame(path, dock='bottom')
     display = os.getenv('DUO_PERMISSION_DISPLAY')
     if display:
         command = ['xcrun', 'simctl', 'io', os.environ['DUOCTL_UDID'], 'screenshot',
