@@ -1,0 +1,103 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mushaf_two_page/components/glass.dart';
+import 'package:mushaf_two_page/pages/settings.dart';
+import 'package:mushaf_two_page/utils/app_palette.dart';
+import 'package:mushaf_two_page/utils/reader_glass.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  for (final size in [const Size(360, 780), const Size(844, 390)]) {
+    testWidgets(
+      'Settings adjusts the reader glass live and remembers it at $size',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        SharedPreferences.setMockInitialValues({'liquid_glass': false});
+        await tester.pumpWidget(const MaterialApp(home: Settings()));
+        await tester.pumpAndSettle();
+        final slider = find.byKey(const ValueKey('reader-glass-opacity'));
+        final preview = find.byKey(const ValueKey('reader-glass-preview'));
+        double opacity() {
+          final decoration =
+              tester
+                      .widget<DecoratedBox>(
+                        find
+                            .descendant(
+                              of: preview,
+                              matching: find.byType(DecoratedBox),
+                            )
+                            .first,
+                      )
+                      .decoration
+                  as BoxDecoration;
+          return decoration.gradient!.colors[1].a;
+        }
+
+        expect(find.text('Reader glass opacity'), findsOneWidget);
+        expect(find.text('More transparent'), findsOneWidget);
+        expect(find.text('Opaque'), findsOneWidget);
+        await tester.ensureVisible(slider);
+        await tester.pumpAndSettle();
+        expect(opacity(), closeTo(.60, .001));
+        await tester.tapAt(
+          tester.getCenter(slider) +
+              Offset(tester.getSize(slider).width * .24, 0),
+        );
+        await tester.pumpAndSettle();
+        final selected = opacity();
+        expect(selected, inExclusiveRange(.60, 1.0));
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getDouble(ReaderGlass.key), closeTo(selected, .001));
+        expect(prefs.getBool('liquid_glass'), false);
+        final platform = tester.platformDispatcher;
+        addTearDown(platform.clearAccessibilityFeaturesTestValue);
+        platform.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(highContrast: true);
+        await tester.pumpAndSettle();
+        expect(opacity(), 1);
+        expect(slider, findsNothing);
+        expect(prefs.getDouble(ReaderGlass.key), closeTo(selected, .001));
+        platform.clearAccessibilityFeaturesTestValue();
+        await tester.pumpAndSettle();
+        expect(opacity(), selected);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await prefs.reload();
+        await tester.pumpWidget(const MaterialApp(home: Settings()));
+        await tester.pumpAndSettle();
+        expect(opacity(), selected);
+      },
+    );
+  }
+
+  test(
+    'out-of-range or old preferences cannot make controls invisible',
+    () async {
+      for (final (saved, expected) in [(false, .60), (-1, .45), (1.5, 1.0)]) {
+        SharedPreferences.setMockInitialValues({ReaderGlass.key: saved});
+        await ReaderGlass.load();
+        expect(ReaderGlass.opacity.value, expected);
+      }
+      for (final palette in [AppPalette.emerald, AppPalette.blackDark]) {
+        final original = glassDecoration(palette, floating: true);
+        final tinted = glassDecoration(
+          palette,
+          floating: true,
+          readerOpacity: .6,
+        );
+        final opaque = glassDecoration(
+          palette,
+          floating: true,
+          readerOpacity: 1,
+        );
+        expect(
+          tinted.gradient!.colors[1].a,
+          greaterThan(original.gradient!.colors[1].a),
+        );
+        expect(opaque.gradient!.colors.every((c) => c.a == 1), isTrue);
+      }
+    },
+  );
+}

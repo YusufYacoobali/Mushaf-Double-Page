@@ -178,6 +178,7 @@ class _PanelState extends State<_Panel> {
     final currentJuz = juz.isEmpty ? null : juz.last.juz;
 
     return GlassPanel(
+      readerOverlay: true,
       floating: true,
       radius: 28,
       child: SizedBox.expand(

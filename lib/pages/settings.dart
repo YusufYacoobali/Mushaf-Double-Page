@@ -1,4 +1,5 @@
 import '../components/glass.dart';
+import '../utils/reader_glass.dart';
 import '../models/mushaf_edition.dart';
 import 'mushaf_picker.dart';
 import 'package:mushaf_two_page/components/adaptive_surface.dart';
@@ -37,6 +38,7 @@ class _SettingsState extends State<Settings> {
   }
 
   Future<void> _loadStates() async {
+    await ReaderGlass.load();
     final dark = await StorageManager.getDarkMode();
     final appDark = await StorageManager.getAppDarkMode();
     final mushaf = await StorageManager.getMushaf();
@@ -274,6 +276,7 @@ class _SettingsState extends State<Settings> {
                   if (mounted) setState(() => readerWhiteBackground = value);
                 },
               ),
+              _glassSetting(context, p),
             ]),
             group('Quran reader', [
               row(
@@ -320,6 +323,111 @@ class _SettingsState extends State<Settings> {
             ]),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _glassSetting(BuildContext context, AppPalette palette) {
+    final contrast = MediaQuery.highContrastOf(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(15, 14, 15, 17),
+      child: ValueListenableBuilder<double>(
+        valueListenable: ReaderGlass.opacity,
+        builder: (context, value, _) {
+          final label = '${(value * 100).round()}%';
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const GlassIcon(Icons.opacity_rounded),
+                  const SizedBox(width: 13),
+                  const Expanded(child: Text('Reader glass opacity')),
+                  Text(
+                    contrast ? '100%' : label,
+                    style: TextStyle(color: palette.text),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ExcludeSemantics(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(17),
+                  child: SizedBox(
+                    height: 76,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.asset(
+                          MushafEdition.of(selectedMushaf).preview,
+                          fit: BoxFit.cover,
+                          cacheWidth: 740,
+                        ),
+                        Center(
+                          child: GlassPanel(
+                            key: const ValueKey('reader-glass-preview'),
+                            readerOverlay: true,
+                            floating: true,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 22,
+                                vertical: 12,
+                              ),
+                              child: IconTheme(
+                                data: IconThemeData(
+                                  color: palette.text,
+                                  size: 22,
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.bookmark_outline_rounded),
+                                    SizedBox(width: 22),
+                                    Icon(Icons.play_arrow_rounded),
+                                    SizedBox(width: 22),
+                                    Icon(Icons.settings_outlined),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (contrast)
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: Text(
+                    'Increase Contrast keeps reader controls opaque. Your setting is saved.',
+                  ),
+                )
+              else ...[
+                Semantics(
+                  label: 'Reader glass opacity',
+                  child: Slider(
+                    key: const ValueKey('reader-glass-opacity'),
+                    value: value,
+                    min: ReaderGlass.minimum,
+                    divisions: 11,
+                    label: label,
+                    semanticFormatterCallback: (v) =>
+                        '${(v * 100).round()}% opacity',
+                    onChanged: ReaderGlass.setOpacity,
+                  ),
+                ),
+                const Row(
+                  children: [
+                    Expanded(child: Text('More transparent')),
+                    Text('Opaque'),
+                  ],
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }

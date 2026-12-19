@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
+import '../utils/reader_glass.dart';
 import 'glass_optics.dart';
 
 class GlassBackground extends StatelessWidget {
@@ -97,10 +98,17 @@ BoxDecoration glassDecoration(
   double radius = 26,
   bool selected = false,
   bool floating = false,
+  double? readerOpacity,
 }) {
   final base = selected ? p.accentSoft : p.surfaceRaised;
   final dark = p.isDark;
   final milk = dark ? const Color(0xFF242424) : Colors.white;
+  // The slider controls the lightest tint. Preserve the edge shading
+  // and give dark controls a denser background for light icons.
+  double tint(double original, double depth) => readerOpacity == null
+      ? original
+      : readerOpacity + (1 - readerOpacity) * depth;
+
   return BoxDecoration(
     borderRadius: BorderRadius.circular(radius),
     gradient: LinearGradient(
@@ -108,11 +116,16 @@ BoxDecoration glassDecoration(
       end: Alignment.bottomRight,
       stops: const [0, .48, 1],
       colors: [
-        milk.withValues(alpha: dark ? .82 : .74),
+        milk.withValues(alpha: tint(dark ? .82 : .74, dark ? .67 : .54)),
         (selected ? base : milk).withValues(
-          alpha: floating ? (dark ? .57 : .44) : (dark ? .8 : .63),
+          alpha: tint(
+            floating ? (dark ? .57 : .44) : (dark ? .8 : .63),
+            dark ? .23 : 0,
+          ),
         ),
-        (selected ? base : p.surface).withValues(alpha: dark ? .76 : .61),
+        (selected ? base : p.surface).withValues(
+          alpha: tint(dark ? .76 : .61, dark ? .56 : .30),
+        ),
       ],
     ),
     border: selected ? Border.all(color: p.accent, width: 1.8) : null,
@@ -145,22 +158,33 @@ class GlassPanel extends StatelessWidget {
     required this.child,
     this.radius = 26,
     this.floating = false,
+    this.readerOverlay = false,
     this.selected = false,
     this.palette,
   });
   final Widget child;
   final double radius;
-  final bool floating, selected;
+  final bool floating, selected, readerOverlay;
   final AppPalette? palette;
 
   @override
   Widget build(BuildContext context) {
+    if (!readerOverlay) return _panel(context, null);
+    return ValueListenableBuilder<double>(
+      valueListenable: ReaderGlass.opacity,
+      builder: (context, value, _) =>
+          _panel(context, MediaQuery.highContrastOf(context) ? 1.0 : value),
+    );
+  }
+
+  Widget _panel(BuildContext context, double? opacity) {
     final p = palette ?? AppPalette.of(context);
     final decoration = glassDecoration(
       p,
       radius: radius,
       selected: selected,
       floating: floating,
+      readerOpacity: opacity,
     );
     Widget content = DecoratedBox(
       decoration: BoxDecoration(
@@ -398,6 +422,7 @@ class GlassSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GlassPanel(
+    readerOverlay: true,
     radius: 30,
     floating: true,
     child: SizedBox(

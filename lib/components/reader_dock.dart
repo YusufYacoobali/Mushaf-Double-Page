@@ -194,6 +194,7 @@ class ReaderDock extends StatelessWidget {
       child: contextControls == null
           ? const SizedBox.shrink(key: ValueKey('no-reader-context'))
           : GlassPanel(
+              readerOverlay: true,
               key: const ValueKey('reader-context-panel'),
               radius: portrait ? 25 : 23,
               palette: palette,
@@ -228,6 +229,7 @@ class ReaderDock extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   GlassPanel(
+                    readerOverlay: true,
                     radius: 26,
                     floating: true,
                     palette: palette,
@@ -245,6 +247,7 @@ class ReaderDock extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   GlassPanel(
+                    readerOverlay: true,
                     radius: 26,
                     floating: true,
                     palette: palette,
@@ -396,6 +399,7 @@ class _PortraitBarState extends State<_PortraitBar> {
       children: [
         Expanded(
           child: GlassPanel(
+            readerOverlay: true,
             radius: 28,
             floating: true,
             palette: p,
@@ -424,6 +428,7 @@ class _PortraitBarState extends State<_PortraitBar> {
           SizedBox.square(
             dimension: 56,
             child: GlassPanel(
+              readerOverlay: true,
               radius: 28,
               floating: true,
               palette: p,
@@ -513,6 +518,7 @@ class NavigationPullTab extends StatelessWidget {
                     width: 52 - t * 8,
                     height: 20 - t * 4,
                     child: GlassPanel(
+                      readerOverlay: true,
                       palette: palette,
                       floating: true,
                       radius: 12,

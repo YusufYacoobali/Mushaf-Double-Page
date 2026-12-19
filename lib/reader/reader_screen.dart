@@ -39,6 +39,7 @@ import '../utils/ios_display_regions.dart';
 import '../utils/navigator.dart';
 import '../utils/page_ayah_index.dart';
 import '../utils/reader_geometry_probe.dart';
+import '../utils/reader_glass.dart';
 import '../utils/reader_highlight_preferences.dart';
 import '../utils/reader_layout.dart';
 import '../utils/reader_paging.dart';
@@ -175,6 +176,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     _docDir = await getApplicationDocumentsDirectory();
     _mushaf = await StorageManager.getMushaf();
     await Future.wait([
+      ReaderGlass.load(),
       PageAyahIndex.ensureLoaded(_mushaf),
       AyahRectIndex.ensureLoaded(_mushaf),
     ]);
