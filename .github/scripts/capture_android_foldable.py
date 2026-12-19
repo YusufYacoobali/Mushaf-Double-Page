@@ -286,6 +286,13 @@ class Capture:
             frame = self.dock(True, refresh=step % 3 == 0)
             current = frame["zoom"]
             action = "Zoom in" if current * 100 < target else "Zoom out"
+            if "Page size" in frame["controls"]:
+                before = self.device_clock()
+                self.tap(frame["controls"]["Page size"], frame)
+                frame = self.wait_frame(
+                    lambda f: action in f["controls"] and "Done resizing" in f["controls"],
+                    after=before, timeout=8,
+                )
             before = self.device_clock()
             self.tap(frame["controls"][action], frame)
             self.wait_frame(lambda f: abs(f["zoom"] - current) > 0.001, after=before, timeout=12)

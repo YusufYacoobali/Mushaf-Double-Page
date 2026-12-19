@@ -244,7 +244,9 @@ class _ReaderGeometryProbeState extends State<ReaderGeometryProbe> {
         schedule();
         return false;
       },
-      child: widget.child,
+      // The portrait Page size switch rebuilds just the dock. Observe the
+      // next frame so QA can tap the newly visible buttons by their labels.
+      child: Listener(onPointerUp: (_) => schedule(), child: widget.child),
     );
   }
 }

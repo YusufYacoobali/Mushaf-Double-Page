@@ -22,6 +22,28 @@ def frame(page, single):
 
 
 class TurnRecordingTest(unittest.TestCase):
+    def test_zoom_opens_page_size_only_on_bottom_docks(self):
+        for bottom in (True, False):
+            for start, target, button in ((.95, 100, "Zoom in"), (.65, 60, "Zoom out")):
+                with self.subTest(bottom=bottom, target=target), tempfile.TemporaryDirectory() as directory:
+                    reader = capture.Capture("emulator", "galaxy-z-fold8", {}, directory, 6)
+                    current = {"zoom": start, "controls": {"Page size": "open"} if bottom else {button: "step"}}
+                    taps = []
+                    def tap(control, _frame):
+                        taps.append(control)
+                        if control == "open":
+                            current["controls"] = {button: "step", "Done resizing": "close"}
+                        elif control == "step":
+                            current["zoom"] = target / 100
+                    def wait(predicate=lambda _: True, **kwargs):
+                        self.assertTrue(predicate(current))
+                        return current
+                    reader.device_clock = MagicMock(return_value=1)
+                    reader.dock = MagicMock(return_value=current)
+                    reader.wait_frame, reader.tap = wait, tap
+                    self.assertEqual(reader.zoom(target)["zoom"], target / 100)
+                    self.assertEqual(taps, ["open", "step"] if bottom else ["step"])
+
     def test_shamarly_seed_selects_its_own_saved_page(self):
         xml = capture.preference_xml("", 8, "madani_shamarly_15")
         root = capture.ET.fromstring(xml)

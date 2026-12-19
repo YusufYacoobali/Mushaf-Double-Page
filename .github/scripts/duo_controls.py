@@ -64,7 +64,7 @@ elif a.case=='navigation':
                         'collapsed tab did not appear')
  until(lambda s:'Open navigation' in s['controls'],'collapsed tab did not appear')
  capture('closed')
- ensure_control_change('Open navigation',lambda s:'Zoom in' in s['controls'],
+ ensure_control_change('Open navigation',lambda s:'Collapse navigation' in s['controls'],
                        'navigation did not open')
  capture('open')
  assert state()['focusedPage']==original,'navigation changed focused page'
@@ -82,10 +82,11 @@ else:
    for attempt in range(len(TAPS)):
     s=state()
     if round(s['zoom']*100)==expected:break
-    if label not in s['controls']:
-     if 'Open navigation' not in s['controls']:
-      raise RuntimeError(f'No zoom or navigation control at {current}%: {s}')
-     ensure_control_change('Open navigation',lambda v:label in v['controls'],
+    if 'Open navigation' in s['controls']:
+     s=ensure_control_change('Open navigation',lambda v:'Collapse navigation' in v['controls'],
+                             'navigation did not open')
+    if 'Page size' in s['controls']:
+     ensure_control_change('Page size',lambda v:label in v['controls'] and 'Done resizing' in v['controls'],
                            'zoom controls did not open')
     try:
      touch(label,attempt)
