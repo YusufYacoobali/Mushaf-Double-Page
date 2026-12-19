@@ -104,7 +104,21 @@ class AppPalette extends ThemeExtension<AppPalette> {
       appDark ? blackDark : emerald;
 
   static AppPalette of(BuildContext context) {
-    return Theme.of(context).extension<AppPalette>() ?? emerald;
+    final palette = Theme.of(context).extension<AppPalette>() ?? emerald;
+    // Increase Contrast affects foreground legibility. The glass layers and
+    // background stay the same when iOS changes accessibility settings.
+    if (!MediaQuery.highContrastOf(context)) return palette;
+    final ink = palette.isDark ? Colors.white : Colors.black;
+    final secondary = palette.isDark
+        ? const Color(0xFFE8E5E1)
+        : const Color(0xFF443F39);
+    return palette.copyWith(
+      text: ink,
+      muted: secondary,
+      surfaceText: ink,
+      surfaceMuted: secondary,
+      readerIcon: secondary,
+    );
   }
 
   ThemeData toThemeData() {

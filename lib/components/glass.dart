@@ -12,9 +12,6 @@ class GlassBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    if (MediaQuery.highContrastOf(context)) {
-      return ColoredBox(color: p.scaffold, child: child);
-    }
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -99,7 +96,6 @@ BoxDecoration glassDecoration(
   AppPalette p, {
   double radius = 26,
   bool selected = false,
-  bool opaque = false,
   bool floating = false,
 }) {
   final base = selected ? p.accentSoft : p.surfaceRaised;
@@ -107,35 +103,26 @@ BoxDecoration glassDecoration(
   final milk = dark ? const Color(0xFF242424) : Colors.white;
   return BoxDecoration(
     borderRadius: BorderRadius.circular(radius),
-    color: opaque ? base : null,
-    gradient: opaque
-        ? null
-        : LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            stops: const [0, .48, 1],
-            colors: [
-              milk.withValues(alpha: dark ? .82 : .74),
-              (selected ? base : milk).withValues(
-                alpha: floating ? (dark ? .57 : .44) : (dark ? .8 : .63),
-              ),
-              (selected ? base : p.surface).withValues(alpha: dark ? .76 : .61),
-            ],
-          ),
-    border: selected || opaque
-        ? Border.all(
-            color: selected ? p.accent : p.border,
-            width: selected ? 1.8 : 1,
-          )
-        : null,
-    boxShadow: [
-      if (!opaque)
-        BoxShadow(
-          color: Colors.black.withValues(alpha: dark ? .35 : .15),
-          blurRadius: 2,
-          spreadRadius: -.1,
-          offset: const Offset(0, .8),
+    gradient: LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      stops: const [0, .48, 1],
+      colors: [
+        milk.withValues(alpha: dark ? .82 : .74),
+        (selected ? base : milk).withValues(
+          alpha: floating ? (dark ? .57 : .44) : (dark ? .8 : .63),
         ),
+        (selected ? base : p.surface).withValues(alpha: dark ? .76 : .61),
+      ],
+    ),
+    border: selected ? Border.all(color: p.accent, width: 1.8) : null,
+    boxShadow: [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: dark ? .35 : .15),
+        blurRadius: 2,
+        spreadRadius: -.1,
+        offset: const Offset(0, .8),
+      ),
       BoxShadow(
         color: Colors.black.withValues(
           alpha: dark
@@ -169,29 +156,22 @@ class GlassPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = palette ?? AppPalette.of(context);
-    final opaque =
-        MediaQuery.highContrastOf(context) ||
-        MediaQuery.accessibleNavigationOf(context);
     final decoration = glassDecoration(
       p,
       radius: radius,
       selected: selected,
-      opaque: opaque,
       floating: floating,
     );
     Widget content = DecoratedBox(
       decoration: BoxDecoration(
-        color: decoration.color,
         gradient: decoration.gradient,
         borderRadius: decoration.borderRadius,
         border: decoration.border,
       ),
       child: Material(type: MaterialType.transparency, child: child),
     );
-    if (!opaque) {
-      content = GlassRim(radius: radius, dark: p.isDark, child: content);
-      if (floating) content = GlassOptics(radius: radius, child: content);
-    }
+    content = GlassRim(radius: radius, dark: p.isDark, child: content);
+    if (floating) content = GlassOptics(radius: radius, child: content);
     return CustomPaint(
       painter: _OuterShadow(radius, decoration.boxShadow!),
       child: ClipRRect(

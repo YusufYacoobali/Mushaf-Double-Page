@@ -2,6 +2,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../utils/app_motion.dart';
+
 /// The controls are composed after this filter. Only the scenery seen
 /// through the rounded edge is refracted, including a moving page below it.
 class GlassOptics extends StatefulWidget {
@@ -78,7 +80,7 @@ class _GlassRimState extends State<GlassRim> {
 
   @override
   Widget build(BuildContext context) {
-    final reduced = MediaQuery.disableAnimationsOf(context);
+    final reduced = AppMotion.reduced(context);
     final surface = CustomPaint(
       foregroundPainter: _EdgeLight(widget.radius, widget.dark, _light),
       child: widget.child,
