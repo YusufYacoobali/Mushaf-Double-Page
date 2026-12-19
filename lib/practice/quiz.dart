@@ -13,6 +13,33 @@ class QuizPrompt {
 
   final int surah, start, following;
   int get last => start + following;
+
+  /// Juz of the cue, even when the answer continues into a different Juz.
+  int juzNumber({required bool madani}) {
+    final divisions = madani ? madaniJuzQuarters : indopakJuzQuarters;
+    final index = divisions.lastIndexWhere((quarters) {
+      final (s, a) = quarters.first;
+      return s < surah || (s == surah && a <= start);
+    });
+    return index + 1;
+  }
+
+  static final _word = RegExp(
+    r'[\u0621-\u063a\u0641-\u064a\u0671][^\s\u06dd\u0660-\u0669\u06f0-\u06f90-9]*',
+  );
+
+  /// Return an exact opening from the original script. Leave at least one
+  /// word to recall and stop before a standalone pause mark.
+  String? openingWords(String nextAyah) {
+    final words = _word.allMatches(nextAyah).take(3).toList();
+    if (words.length < 2) return null;
+    final first = words.first;
+    final second = words[1];
+    final two =
+        words.length == 3 &&
+        nextAyah.substring(first.end, second.start).trim().isEmpty;
+    return nextAyah.substring(first.start, two ? second.end : first.end);
+  }
 }
 
 /// A continuous selection within one surah. [run] identifies the first Juz
@@ -31,12 +58,11 @@ class QuizScope {
   QuizScope({
     required Set<int> surahs,
     required Set<int> juz,
-    required bool madani,
+    required this.madani,
     required int following,
     required int questions,
   }) : surahs = Set.unmodifiable(surahs.toList()..sort()),
-       juz = Set.unmodifiable(juz.toList()..sort()),
-       _divisions = madani ? madaniJuzQuarters : indopakJuzQuarters {
+       juz = Set.unmodifiable(juz.toList()..sort()) {
     for (final n in surahs) {
       RangeError.checkValueInInterval(n, 1, quranAyahCounts.length, 'surah');
     }
@@ -59,7 +85,9 @@ class QuizScope {
   }
 
   final Set<int> surahs, juz;
-  final List<List<VerseReference>> _divisions;
+  final bool madani;
+  List<List<VerseReference>> get _divisions =>
+      madani ? madaniJuzQuarters : indopakJuzQuarters;
   late final List<_Passage> _passages;
   late final Set<int> neededSurahs;
   late final int verseCount, maxFollowing, following;
@@ -155,7 +183,7 @@ class QuizScope {
     for (final item in candidates.values.nonNulls) {
       final (passage, cue) = item;
       final group = passage.run ?? -cue.surah;
-      final part = passage.run == null ? 0 : _juzOf(cue);
+      final part = passage.run == null ? 0 : cue.juzNumber(madani: madani);
       final parts = groups.putIfAbsent(group, () => {});
       final chapters = parts.putIfAbsent(part, () => {});
       chapters.putIfAbsent(cue.surah, () => []).add(cue);
@@ -169,14 +197,6 @@ class QuizScope {
             _mix([for (final list in part.values) list..shuffle(rng)], rng),
         ], rng),
     ], rng).take(count).toList();
-  }
-
-  int _juzOf(QuizPrompt cue) {
-    return _divisions.lastIndexWhere((quarter) {
-          final (s, a) = quarter.first;
-          return s < cue.surah || (s == cue.surah && a <= cue.start);
-        }) +
-        1;
   }
 
   /// Give every nonempty group a turn before repeating any of them.

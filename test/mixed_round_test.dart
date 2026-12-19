@@ -47,7 +47,12 @@ void main() {
     QuizPrompt(surah: 36, start: 2, following: 3),
     QuizPrompt(surah: 108, start: 2, following: 1),
   ];
-  const names = {2: 'Al-Baqarah', 36: 'Ya-Sin', 108: 'Al-Kawthar'};
+  const names = {
+    2: 'Al-Baqarah',
+    36: 'Ya-Sin',
+    55: 'Ar-Rahman',
+    108: 'Al-Kawthar',
+  };
   const verses = {
     2: {2: 'A', 3: 'B', 4: 'C', 5: 'D', 6: 'E', 7: 'F'},
     36: {2: 'G', 3: 'H', 4: 'I', 5: 'J'},
@@ -63,6 +68,8 @@ void main() {
     WidgetTester t, {
     _Clip? audio,
     String script = 'uthmani',
+    String edition = mushaf,
+    bool scansAvailable = true,
     List<QuizPrompt> questions = prompts,
     Map<int, Map<int, String>> text = verses,
     ValueChanged<(int, int, int)?>? onResult,
@@ -87,7 +94,8 @@ void main() {
                       script: script,
                       fontSize: 'Large',
                       audio: audio,
-                      mushaf: mushaf,
+                      mushaf: edition,
+                      scansAvailable: scansAvailable,
                     ),
                   ),
                 );
@@ -166,6 +174,77 @@ void main() {
       ));
     },
   );
+
+  // 36:22 starts Juz 23 in Indo-Pak but is still in Juz 22 in Madani.
+  // Keep the Arabic script fixed so only the edition determines the answer.
+  for (final (mode, edition, juz) in [
+    ('Look', mushaf, 22),
+    ('Listen', 'indopak_tajweed', 23),
+  ]) {
+    testWidgets('$mode hints are staged, survive rotation and reset on close', (
+      t,
+    ) async {
+      const opening = 'ءَأَتَّخِذُ مِن';
+      const rest = 'دُونِهِۦٓ ءَالِهَةً';
+      final audio = mode == 'Listen' ? _Clip() : null;
+      await open(
+        t,
+        audio: audio,
+        edition: edition,
+        scansAvailable: false,
+        questions: const [QuizPrompt(surah: 36, start: 22, following: 1)],
+        text: const {
+          36: {
+            22: 'وَمَا لِىَ لَآ أَعْبُدُ ٱلَّذِى فَطَرَنِى وَإِلَيْهِ تُرْجَعُونَ',
+            23: '$opening $rest إِن يُرِدْنِ ٱلرَّحْمَـٰنُ بِضُرٍّ لَّا تُغْنِ عَنِّى شَفَـٰعَتُهُمْ شَيْـًٔا وَلَا يُنقِذُونِ',
+          },
+        },
+      );
+      const second = 'Start of next ayah';
+      final spoilers = RegExp('Juz |Ya-Sin|36:22|$opening|$rest');
+      if (audio != null) {
+        await press(t, 'Hint');
+        expect(find.text(second), findsNothing);
+        audio.finish();
+        await t.pumpAndSettle();
+      }
+      expect(find.bySemanticsLabel(spoilers), findsNothing);
+      await press(t, 'Hint');
+      expect(find.text('Juz $juz · Ya-Sin'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('36:22|$opening|$rest')),
+        findsNothing,
+      );
+      await press(t, second);
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      expect(find.text(opening), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('36:22|$rest')), findsNothing);
+      await t.tap(find.byTooltip('Close hint'));
+      await t.pumpAndSettle();
+      expect(find.bySemanticsLabel(spoilers), findsNothing);
+      await press(t, 'Hint');
+      expect(find.text(second), findsOneWidget);
+      expect(find.text(opening), findsNothing);
+      if (audio != null) expect(audio.requests, [(36, 22)]);
+    });
+  }
+
+  testWidgets('the second hint never gives away a one-word ayah', (t) async {
+    const answer = 'مُدْهَآمَّتَانِ';
+    await open(
+      t,
+      questions: const [QuizPrompt(surah: 55, start: 63, following: 1)],
+      text: const {
+        55: {63: 'فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ', 64: answer},
+      },
+    );
+    await press(t, 'Hint');
+    await press(t, 'Start of next ayah');
+    expect(find.text('The next ayah is one word.'), findsOneWidget);
+    expect(find.text(answer), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(answer)), findsNothing);
+  });
 
   testWidgets('Look removes Indo-Pak numbers and controls only from the cue', (
     t,

@@ -32,6 +32,49 @@ List<VerseReference> _starts(QuizScope scope) => [
 ];
 
 void main() {
+  test('a hint identifies the Juz of the cue in the selected edition', () {
+    const cue = QuizPrompt(surah: 36, start: 22, following: 6);
+    expect(cue.juzNumber(madani: true), 22);
+    expect(cue.juzNumber(madani: false), 23);
+    for (final madani in [true, false]) {
+      final starts = madani ? madaniJuzQuarters : indopakJuzQuarters;
+      for (final (i, quarters) in starts.indexed) {
+        final (s, a) = quarters.first;
+        final next = QuizPrompt(surah: s, start: a, following: 1);
+        expect(next.juzNumber(madani: madani), i + 1);
+        if (i == 0) continue;
+        final before = QuizPrompt(
+          surah: a == 1 ? s - 1 : s,
+          start: a == 1 ? quranAyahCounts[s - 2] : a - 1,
+          following: 1,
+        );
+        expect(before.juzNumber(madani: madani), i);
+      }
+    }
+  });
+
+  test(
+    'opening hints preserve exact words in both scripts and hide the answer',
+    () {
+      const cue = QuizPrompt(surah: 55, start: 1, following: 5);
+      expect(cue.openingWords('ٱلرَّحْمَـٰنُ'), isNull);
+      expect(cue.openingWords('اَلرَّحْمٰنُ ۝١ۙ'), isNull);
+      expect(cue.openingWords('عَلَّمَ ٱلْقُرْءَانَ'), 'عَلَّمَ');
+      expect(cue.openingWords('عَلَّمَ الْقُرْاٰنَ ۝٢ؕ'), 'عَلَّمَ');
+      expect(cue.openingWords('قُلْ هُوَ ٱللَّهُ أَحَدٌ'), 'قُلْ هُوَ');
+      expect(cue.openingWords('قُلْ هُوَ اللّٰهُ اَحَدٌ ۝١ۚ'), 'قُلْ هُوَ');
+      expect(
+        cue.openingWords('۞ إِنَّ ٱللَّهَ لَا يَسْتَحْىِۦٓ'),
+        'إِنَّ ٱللَّهَ',
+      );
+      expect(
+        cue.openingWords('بَلَىٰٓ ۚ إِن تَصْبِرُوا۟ وَتَتَّقُوا۟'),
+        'بَلَىٰٓ',
+      );
+      expect(cue.openingWords('۞ ۝١ۚ'), isNull);
+    },
+  );
+
   test('empty selection has no questions or required text', () {
     final empty = _scope();
     expect(empty.neededSurahs, isEmpty);

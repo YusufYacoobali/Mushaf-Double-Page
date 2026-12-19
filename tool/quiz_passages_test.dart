@@ -7,6 +7,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/models/quran_audio.dart';
 import 'package:mushaf_two_page/practice/quiz.dart';
+import 'package:mushaf_two_page/utils/juz_quarters.dart';
 
 typedef _Text = Map<int, Map<int, String>>;
 
@@ -60,6 +61,53 @@ void main() {
       late _Text text;
       setUpAll(() async {
         text = await _read(script);
+      });
+
+      test('hints follow printed Juz and leave at least one word hidden', () {
+        final words = RegExp(r'\S+');
+        final letter = RegExp('[ء-غف-يٱ]');
+        final divisions = script == 'uthmani'
+            ? madaniJuzQuarters
+            : indopakJuzQuarters;
+        final starts = {for (final row in divisions) row.first};
+        int juz = 0, single = 0, two = 0;
+        for (final chapter in text.entries) {
+          for (final verse in chapter.value.entries) {
+            final ref = (chapter.key, verse.key);
+            if (starts.contains(ref)) juz++;
+            final cue = QuizPrompt(surah: ref.$1, start: ref.$2, following: 1);
+            expect(
+              cue.juzNumber(madani: script == 'uthmani'),
+              juz,
+              reason: '$ref',
+            );
+
+            // Check every ayah as the proposed hint source. Standalone
+            // pause signs, rub ornaments and verse numbers are not words.
+            final raw = verse.value;
+            final pieces = words
+                .allMatches(raw)
+                .where((m) => letter.hasMatch(m[0]!))
+                .take(3)
+                .toList();
+            final opening = cue.openingWords(raw);
+            expect(pieces, isNotEmpty);
+            if (pieces.length == 1) {
+              single++;
+              expect(opening, isNull, reason: '$ref');
+            } else {
+              if (pieces.length == 2) two++;
+              final allowed = [
+                for (final word in pieces.take(pieces.length - 1))
+                  raw.substring(pieces.first.start, word.end),
+              ];
+              expect(allowed, contains(opening), reason: '$ref');
+            }
+          }
+        }
+        expect((juz, single, two), (30, 28, 176));
+        const cue = QuizPrompt(surah: 1, start: 1, following: 1);
+        expect(cue.openingWords('۞ ۚ ۝١٣'), isNull);
       });
 
       test('a mixed five-question round covers both surahs and Juz 26–30', () {

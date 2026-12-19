@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
+import '../models/mushaf_edition.dart';
+import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 import '../utils/page_ayah_index.dart';
 import '../utils/quran_arabic_style.dart';
@@ -20,15 +22,17 @@ class PracticeRound extends StatefulWidget {
     required this.verses,
     required this.script,
     required this.fontSize,
+    required this.mushaf,
     this.audio,
-    this.mushaf,
+    this.scansAvailable = true,
   });
 
   final String Function(int) surahName;
   final List<QuizPrompt> prompts;
   final String script, fontSize;
   final Map<int, Map<int, String>> verses;
-  final String? mushaf;
+  final String mushaf;
+  final bool scansAvailable;
   final QuizAudio? audio;
 
   @override
@@ -282,10 +286,9 @@ class _PracticeRoundState extends State<PracticeRound> {
     // Capture this question for lazy rows, including the context link.
     final prompt = _current;
     final surah = prompt.surah;
-    final mushaf = widget.mushaf;
-    final page = mushaf == null
-        ? null
-        : PageAyahIndex.pageOfAyah(surah, prompt.start, mushaf: mushaf);
+    final page = widget.scansAvailable
+        ? PageAyahIndex.pageOfAyah(surah, prompt.start, mushaf: widget.mushaf)
+        : null;
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
       itemCount: prompt.following + 1 + (page == null ? 0 : 1),
@@ -328,12 +331,144 @@ class _PracticeRoundState extends State<PracticeRound> {
     );
   }
 
+  Future<void> _hint() async {
+    if (_complete ||
+        _revealed ||
+        _left ||
+        ModalRoute.isCurrentOf(context) != true ||
+        !(_audio?.completed ?? true)) {
+      return;
+    }
+
+    final prompt = _current;
+    final juz = prompt.juzNumber(
+      madani: MushafEdition.of(widget.mushaf).isMadani,
+    );
+    final surah = widget.surahName(prompt.surah);
+    final p = AppPalette.of(context);
+    // The hint lasts only as long as the sheet. Do not put the next words in
+    // the widget (or accessibility) tree until the learner asks for them.
+    var more = false;
+    await showModalBottomSheet<void>(
+      context: context,
+      sheetAnimationStyle: AppMotion.style(context),
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      constraints: const BoxConstraints(maxWidth: 500),
+      builder: (_) => StatefulBuilder(
+        builder: (ctx, update) => GlassSheet(
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.lightbulb_outline_rounded, color: p.accent),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            'Juz $juz · $surah',
+                            style: TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w700,
+                              color: p.surfaceText,
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Close hint',
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (!more)
+                    OutlinedButton(
+                      onPressed: () => update(() => more = true),
+                      child: const Text(
+                        'Start of next ayah',
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  else
+                    _nextHint(p, prompt),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _nextHint(AppPalette p, QuizPrompt prompt) {
+    final verse = widget.verses[prompt.surah]![prompt.start + 1]!;
+    final opening = prompt.openingWords(verse);
+    return Semantics(
+      liveRegion: true,
+      child: opening == null
+          ? const Text(
+              'The next ayah is one word.',
+              textAlign: TextAlign.center,
+            )
+          : Column(
+              children: [
+                Text(
+                  'The next ayah begins',
+                  style: TextStyle(color: p.surfaceMuted),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  opening,
+                  textDirection: TextDirection.rtl,
+                  textAlign: TextAlign.center,
+                  style: _style(p, boost: 10),
+                ),
+              ],
+            ),
+    );
+  }
+
   Widget _actions() {
     if (!_revealed) {
-      return FilledButton.icon(
-        onPressed: (_audio?.completed ?? true) ? _reveal : null,
-        icon: const Icon(Icons.fact_check_outlined),
-        label: const Text('Reveal ayahs', textAlign: TextAlign.center),
+      final ready = _audio?.completed ?? true;
+      final large = MediaQuery.textScalerOf(context).scale(16) > 22;
+      return Row(
+        children: [
+          Expanded(
+            flex: 2,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(48, 50),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
+              onPressed: ready ? _hint : null,
+              icon: large ? null : const Icon(Icons.lightbulb_outline_rounded),
+              label: const Text('Hint', textAlign: TextAlign.center),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 3,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
+              onPressed: ready ? _reveal : null,
+              icon: large ? null : const Icon(Icons.fact_check_outlined),
+              label: const Text('Reveal ayahs', textAlign: TextAlign.center),
+            ),
+          ),
+        ],
       );
     }
     return Row(

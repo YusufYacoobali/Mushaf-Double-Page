@@ -181,7 +181,8 @@ class _PracticePageState extends State<PracticePage> {
           script: prefs.script,
           fontSize: prefs.fontSize,
           audio: listen ? widget.createAudio() : null,
-          mushaf: widget.scansAvailable ? widget.mushaf : null,
+          mushaf: widget.mushaf,
+          scansAvailable: widget.scansAvailable,
         ),
       );
     } catch (_) {
