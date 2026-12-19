@@ -2,6 +2,7 @@ import '../components/glass.dart';
 import '../utils/reader_glass.dart';
 import '../models/mushaf_edition.dart';
 import 'mushaf_picker.dart';
+import 'page_view.dart';
 import 'package:mushaf_two_page/components/adaptive_surface.dart';
 import 'tasbeeh.dart';
 import 'package:mushaf_two_page/utils/app_motion.dart';
@@ -336,10 +337,23 @@ class _SettingsState extends State<Settings> {
 
   Widget _glassSetting(BuildContext context, AppPalette palette) {
     final contrast = MediaQuery.highContrastOf(context);
+    void setOpacity(double value) =>
+        ReaderGlass.setOpacity(value, highContrast: contrast);
+    Widget image = Image.asset(
+      MushafEdition.of(selectedMushaf).preview,
+      fit: BoxFit.cover,
+      cacheWidth: 740,
+    );
+    if (isDarkMode) {
+      image = ColorFiltered(
+        colorFilter: QuranPageView.invertFilter,
+        child: image,
+      );
+    }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(15, 14, 15, 17),
+      padding: const EdgeInsets.fromLTRB(15, 6, 15, 15),
       child: ValueListenableBuilder<double>(
-        valueListenable: ReaderGlass.opacity,
+        valueListenable: ReaderGlass.opacityFor(contrast),
         builder: (context, value, _) {
           final label = '${(value * 100).round()}%';
           return Column(
@@ -349,10 +363,23 @@ class _SettingsState extends State<Settings> {
                 children: [
                   const GlassIcon(Icons.opacity_rounded),
                   const SizedBox(width: 13),
-                  const Expanded(child: Text('Reader glass opacity')),
-                  Text(
-                    contrast ? '100%' : label,
-                    style: TextStyle(color: palette.text),
+                  Expanded(
+                    child: Text(
+                      'Reader glass opacity',
+                      style: TextStyle(
+                        color: palette.text,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: -.25,
+                      ),
+                    ),
+                  ),
+                  Text(label, style: TextStyle(color: palette.muted)),
+                  IconButton(
+                    tooltip: 'Reset reader glass opacity',
+                    icon: const Icon(Icons.restart_alt_rounded),
+                    onPressed: () =>
+                        setOpacity(contrast ? 1 : ReaderGlass.defaultOpacity),
                   ),
                 ],
               ),
@@ -365,11 +392,7 @@ class _SettingsState extends State<Settings> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.asset(
-                          MushafEdition.of(selectedMushaf).preview,
-                          fit: BoxFit.cover,
-                          cacheWidth: 740,
-                        ),
+                        image,
                         Center(
                           child: GlassPanel(
                             key: const ValueKey('reader-glass-preview'),
@@ -382,7 +405,7 @@ class _SettingsState extends State<Settings> {
                               ),
                               child: IconTheme(
                                 data: IconThemeData(
-                                  color: palette.text,
+                                  color: palette.readerIcon,
                                   size: 22,
                                 ),
                                 child: const Row(
@@ -405,33 +428,35 @@ class _SettingsState extends State<Settings> {
                 ),
               ),
               if (contrast)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
                   child: Text(
-                    'Increase Contrast keeps reader controls opaque. Your setting is saved.',
-                  ),
-                )
-              else ...[
-                Semantics(
-                  label: 'Reader glass opacity',
-                  child: Slider(
-                    key: const ValueKey('reader-glass-opacity'),
-                    value: value,
-                    min: ReaderGlass.minimum,
-                    divisions: 11,
-                    label: label,
-                    semanticFormatterCallback: (v) =>
-                        '${(v * 100).round()}% opacity',
-                    onChanged: ReaderGlass.setOpacity,
+                    'This setting applies while Increase Contrast is on.',
+                    style: TextStyle(fontSize: 13, color: palette.muted),
                   ),
                 ),
-                const Row(
+              Semantics(
+                label: 'Reader glass opacity',
+                child: Slider(
+                  key: const ValueKey('reader-glass-opacity'),
+                  value: value,
+                  min: ReaderGlass.minimum,
+                  divisions: 11,
+                  label: label,
+                  semanticFormatterCallback: (v) =>
+                      '${(v * 100).round()}% opacity',
+                  onChanged: setOpacity,
+                ),
+              ),
+              DefaultTextStyle.merge(
+                style: TextStyle(fontSize: 13, color: palette.muted),
+                child: const Row(
                   children: [
                     Expanded(child: Text('More transparent')),
                     Text('Opaque'),
                   ],
                 ),
-              ],
+              ),
             ],
           );
         },

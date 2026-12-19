@@ -12,10 +12,19 @@ The app is live and actively maintained.
   installation or backup. Readers can also switch to a downloaded copy offline
   or choose to repair the damaged edition. A page that fails to decode offers
   the same recovery options directly in the reader.
-- Eleven Indo-Pak and Madani editions in **Settings → Pick Mushaf**, with
+- Ten Indo-Pak and Madani editions in **Settings → Pick Mushaf**, with
   filters, recommended editions, zoomable previews and offline availability.
   To free space, open an inactive edition and choose **Remove download**.
   Bookmarks, reading position and recitation audio stay on the device.
+- Madani 1441H replaces Classic. Both editions place all 6,236 ayahs on
+  files 4–607. Classic readers with a verified 1441H copy and no conflicting
+  position resume automatically on matching pages. Others can upgrade now or
+  keep reading offline and switch later. Cover and appendix bookmarks stay
+  stored separately. An inactive Classic download can be removed from the
+  bottom of **Pick Mushaf**. Classic is no longer offered for download.
+- **Settings → Appearance → Reader glass opacity** previews the controls on
+  the current Mushaf. Adjust the tint from 45% to 100% or reset to 60%.
+  Increase Contrast starts at 100% and remembers its own setting.
 - Single pages in ordinary phone/tablet portrait, facing pages where the layout
   supports them, and display-region handling for foldable devices.
   Facing scans share a height even when marginal symbols make one page wider.
@@ -23,7 +32,7 @@ The app is live and actively maintained.
   reverse; two-page turns carry the corresponding page content.
 - EveryAyah recitation with ranges, surah queues, repeats, background/media
   controls and offline audio saving. Tap selection and printed ayah highlighting
-  are available on all eleven editions, including ayahs split across pages.
+  are available on all ten editions, including ayahs split across pages.
 - Automatic page navigation as recitation advances. Scrollable two-page views
   bring the current page's ayah into view; fitted single-page views stay fixed.
 - Page and ayah bookmarks, selected-ayah actions, translations, tafsir and surah
@@ -70,7 +79,8 @@ flutter test tool/verify_mushaf_packs_test.dart --dart-define=MUSHAF_PACKS=/path
 
 Add `--dart-define=ORIGINAL_MUSHAF_PACKS=/path/to/Qurans` to verify the
 two original downloads (`quran_indopak_tajweed.zip` and `madani.zip`) in
-the same run. All eleven ZIPs have a pinned size and SHA-256 digest.
+the same run. The ten current ZIPs and the retired Classic archive each have
+a pinned size and SHA-256 digest.
 
 The maintenance record includes the ordinary-phone rendering commands and the native iOS and Android foldable workflow triggers. [Visual verification on v9](docs/refactoring-backlog.md#visual-verification-on-v9)
 

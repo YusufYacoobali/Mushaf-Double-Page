@@ -171,9 +171,10 @@ class GlassPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!readerOverlay) return _panel(context, null);
     return ValueListenableBuilder<double>(
-      valueListenable: ReaderGlass.opacity,
-      builder: (context, value, _) =>
-          _panel(context, MediaQuery.highContrastOf(context) ? 1.0 : value),
+      valueListenable: ReaderGlass.opacityFor(
+        MediaQuery.highContrastOf(context),
+      ),
+      builder: (context, value, _) => _panel(context, value),
     );
   }
 

@@ -41,6 +41,32 @@ class MushafPicker extends StatefulWidget {
   final String? readerMushaf;
   final int? readerPage;
 
+  /// Give existing owners one explicit upgrade offer. Cancelling, going back
+  /// or losing connectivity leaves their current offline copy available.
+  static Future<bool> offerMadaniUpgrade(BuildContext context) async {
+    final edition = MushafEdition.of(MushafEdition.replacementId);
+    final state = await StorageManager.localState(edition);
+    final current = await StorageManager.getCurrentPage();
+    final saved = await StorageManager.saved1441Page();
+    if (!context.mounted) return false;
+    final result = await showDialog<_PreviewResult>(
+      context: context,
+      animationStyle: AppMotion.style(context),
+      builder: (_) => _PreviewDialog(
+        edition: edition,
+        current: false,
+        installed: state == LocalMushaf.ready,
+        damaged: state == LocalMushaf.damaged,
+        offer: true,
+        classicPage: current,
+        savedPage: current == saved ? null : saved,
+        select: (resume) =>
+            StorageManager.switchFromClassic(resume: resume, page: current),
+      ),
+    );
+    return result == _PreviewResult.selected;
+  }
+
   @override
   State<MushafPicker> createState() => _MushafPickerState();
 }
@@ -50,7 +76,6 @@ class _MushafPickerState extends State<MushafPicker> {
   final _damaged = <String>{};
   _Filter _filter = _Filter.all;
   bool _openingLocal = false;
-  bool _classicHistory = false;
 
   @override
   void initState() {
@@ -72,11 +97,16 @@ class _MushafPickerState extends State<MushafPicker> {
       });
 
   Future<void> _checkDownloads() async {
-    if (await StorageManager.hasClassicHistory() && mounted) {
-      setState(() => _classicHistory = true);
-    }
     for (final edition in MushafEdition.all) {
       if (!mounted) return;
+      // An inactive Classic download can still be offloaded from Settings.
+      if (edition.legacy &&
+          (widget.opening ||
+              widget.repairEdition != null ||
+              widget.readerMushaf == edition.id ||
+              widget.selected == edition.id)) {
+        continue;
+      }
       final state = await _check(edition);
       if (!mounted) return;
       if (state == LocalMushaf.ready) {
@@ -93,16 +123,10 @@ class _MushafPickerState extends State<MushafPicker> {
 
   Future<void> _select(MushafEdition edition, {bool resume = true}) async {
     if (_upgrading(edition)) {
-      // Recheck after the preview. A failed or cancelled installation must
-      // never publish the new preference or replace the offline reader.
-      if (await StorageManager.localState(edition) != LocalMushaf.ready) {
-        throw StateError('1441H is not installed');
-      }
-      if (resume && await StorageManager.saved1441Page() != null) {
-        await StorageManager.getBookmarks(edition.id);
-        await StorageManager.saveMushaf(edition.id);
-        return;
-      }
+      return StorageManager.switchFromClassic(
+        resume: resume,
+        page: widget.readerPage,
+      );
     }
     if (widget.opening && widget.readerMushaf == null) {
       await StorageManager.startReading(edition);
@@ -248,6 +272,8 @@ class _MushafPickerState extends State<MushafPicker> {
 
   Widget _welcome(AppPalette p) {
     final repair = widget.repairEdition;
+    final upgrading = repair?.legacy == true;
+    final replacement = MushafEdition.of(MushafEdition.replacementId);
     final offline = _installed.isEmpty
         ? null
         : MushafEdition.of(_installed.first);
@@ -279,6 +305,8 @@ class _MushafPickerState extends State<MushafPicker> {
             child: Text(
               repair == null
                   ? 'Preview a page, then download your favourite edition to read offline.'
+                  : upgrading
+                  ? 'Madani 1441H replaces Madani Classic. Your reading page and Quran bookmarks will carry over.'
                   : '${repair.title} could not open. Repair the download or choose another edition.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 14, height: 1.4, color: p.muted),
@@ -300,9 +328,13 @@ class _MushafPickerState extends State<MushafPicker> {
               const SizedBox(height: 6),
             ],
             OutlinedButton.icon(
-              onPressed: _openingLocal ? null : () => _preview(repair),
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Repair download'),
+              onPressed: _openingLocal
+                  ? null
+                  : () => _preview(upgrading ? replacement : repair),
+              icon: Icon(
+                upgrading ? Icons.auto_stories_rounded : Icons.refresh_rounded,
+              ),
+              label: Text(upgrading ? 'Open Madani 1441H' : 'Repair download'),
             ),
           ],
         ],
@@ -312,27 +344,16 @@ class _MushafPickerState extends State<MushafPicker> {
 
   Iterable<Widget> _rows(int columns, AppPalette palette) sync* {
     final availableFirst = widget.repairEdition != null;
-    final visible = MushafEdition.all
-        .where(_filter.includes)
-        .where(
-          (e) =>
-              !e.legacy ||
-              _classicHistory ||
-              widget.selected == e.id ||
-              widget.readerMushaf == e.id ||
-              _installed.contains(e.id) ||
-              _damaged.contains(e.id),
-        )
-        .where(
-          (e) =>
-              !availableFirst ||
-              e != widget.repairEdition && !_installed.contains(e.id),
-        );
+    final choices = MushafEdition.all.where(
+      (e) => !e.legacy && _filter.includes(e),
+    );
+    final visible = choices.where(
+      (e) =>
+          !availableFirst ||
+          e != widget.repairEdition && !_installed.contains(e.id),
+    );
     final editions = [
-      if (availableFirst)
-        ...MushafEdition.all
-            .where(_filter.includes)
-            .where((e) => _installed.contains(e.id)),
+      if (availableFirst) ...choices.where((e) => _installed.contains(e.id)),
       ...visible.where((e) => e.recommended),
       ...visible.where((e) => !e.recommended),
     ];
@@ -354,6 +375,15 @@ class _MushafPickerState extends State<MushafPicker> {
             ],
           ),
         ),
+      );
+    }
+    const old = MushafEdition.classicId;
+    if (_filter != _Filter.indoPak &&
+        (_installed.contains(old) || _damaged.contains(old))) {
+      yield TextButton.icon(
+        onPressed: () => _preview(MushafEdition.of(old)),
+        icon: const Icon(Icons.delete_outline_rounded, size: 19),
+        label: const Text('Remove old Madani download'),
       );
     }
   }
@@ -499,12 +529,13 @@ class _PreviewDialog extends StatefulWidget {
     required this.installed,
     required this.damaged,
     required this.select,
+    this.offer = false,
     required this.classicPage,
     required this.savedPage,
   });
 
   final MushafEdition edition;
-  final bool current, installed, damaged;
+  final bool current, installed, damaged, offer;
   final int? classicPage, savedPage;
   final Future<void> Function(bool) select;
 
@@ -569,7 +600,9 @@ class _PreviewDialogState extends State<_PreviewDialog> {
         scrollable: true,
         title: const Text('Remove download?'),
         content: Text(
-          'Remove ${edition.title} from this device? Your bookmarks, reading progress and audio will stay. You can download the pages again at any time.',
+          edition.legacy
+              ? 'Madani Classic is no longer available to download. Your bookmarks, reading progress and audio will stay on this device.'
+              : 'Remove ${edition.title} from this device? Your bookmarks, reading progress and audio will stay. You can download the pages again at any time.',
         ),
         actions: [
           TextButton(
@@ -649,10 +682,10 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                   ),
                   const SizedBox(height: 14),
                   SizedBox(
-                    height: (MediaQuery.sizeOf(context).height * .52).clamp(
-                      150,
-                      540,
-                    ),
+                    height:
+                        (MediaQuery.sizeOf(context).height *
+                                (widget.offer ? .36 : .52))
+                            .clamp(150, 540),
                     child: InteractiveViewer(
                       maxScale: 5,
                       child: Image.asset(
@@ -689,8 +722,8 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                         padding: const EdgeInsets.only(bottom: 10),
                         child: Text(
                           page < edition.firstPage || page > edition.lastPage
-                              ? 'Covers and end pages stay in Classic. 1441H opens at the nearest Quran page. Your Classic copy and bookmarks stay available.'
-                              : 'The Quran pages match Classic. Your bookmarks carry over and your Classic copy stays available.',
+                              ? '1441H opens at the nearest Quran page. Classic covers and end pages have no equivalent. Your original bookmarks stay saved.'
+                              : 'Madani 1441H replaces Classic with a clearer scan of the same 604 Quran pages. Your position and Quran bookmarks carry over. You can also switch later in Settings → Pick Mushaf.',
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -716,7 +749,8 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                         ),
                         textAlign: TextAlign.center,
                       ),
-                    if (!widget.installed &&
+                    if (!edition.legacy &&
+                        !widget.installed &&
                         (!widget.current || widget.damaged))
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
@@ -729,7 +763,7 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                           ),
                         ),
                       ),
-                    if (!widget.current || widget.damaged)
+                    if (!edition.legacy && (!widget.current || widget.damaged))
                       FilledButton(
                         style: FilledButton.styleFrom(
                           backgroundColor: palette.accent,
@@ -745,7 +779,9 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                           textAlign: TextAlign.center,
                         ),
                       ),
-                    if ((widget.installed || widget.damaged) && !widget.current)
+                    if (!widget.offer &&
+                        (widget.installed || widget.damaged) &&
+                        !widget.current)
                       TextButton.icon(
                         style: TextButton.styleFrom(
                           foregroundColor: Theme.of(context).colorScheme.error,
@@ -760,7 +796,11 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                     TextButton(
                       onPressed: () => Navigator.pop(context),
                       child: Text(
-                        widget.current && !widget.damaged ? 'Close' : 'Cancel',
+                        widget.offer
+                            ? 'Keep reading offline'
+                            : widget.current && !widget.damaged
+                            ? 'Close'
+                            : 'Cancel',
                       ),
                     ),
                   ],

@@ -294,6 +294,140 @@ void main() {
     },
   );
 
+  test(
+    'Classic covers and appendices resume on the nearest Quran page',
+    () async {
+      for (final (saved, expected) in [(1, 4), (607, 607), (624, 607)]) {
+        SharedPreferences.setMockInitialValues({
+          'mushaf': 'madani',
+          'CurrentPage1_madani': saved,
+        });
+        await StorageManager.selectMushaf(id);
+        expect(await StorageManager.getCurrentPage(), expected);
+      }
+    },
+  );
+
+  testWidgets(
+    'inactive Classic can be removed but never selected or downloaded',
+    (t) async {
+      SharedPreferences.setMockInitialValues({
+        'mushaf': 'indopak_tajweed',
+        'madani_version3': 2,
+      });
+      await t.runAsync(() async => writeTestMushaf(docs, 'madani'));
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(900, 1200);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        const MaterialApp(home: MushafPicker(selected: 'indopak_tajweed')),
+      );
+      await t.tap(find.text('Madani'));
+      final remove = find.text('Remove old Madani download');
+      await waitForWidget(t, remove);
+      expect(find.byKey(const ValueKey('mushaf-madani')), findsNothing);
+      await t.tap(remove);
+      await t.pumpAndSettle();
+      expect(find.text('Use this Mushaf'), findsNothing);
+      expect(find.textContaining('Download and use'), findsNothing);
+      await t.tap(find.text('Remove download'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('no longer available'), findsOneWidget);
+      await t.tap(find.text('Remove'));
+      await waitForWidget(t, find.textContaining('removed from this device'));
+      expect(Directory('${docs.path}/madani').existsSync(), isFalse);
+      expect(await StorageManager.getMushaf(), 'indopak_tajweed');
+    },
+  );
+
+  testWidgets('installed 1441H replaces Classic offline at the legacy page', (
+    t,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'mushaf': 'madani',
+      'CurrentPage1': 45,
+      'madani_version3': 2,
+      '${id}_version3': 1,
+      'recent_surahs_madani':
+          '{"current":{"surah":2,"page":45},"previous":{"surah":1,"page":4}}',
+      ReaderHighlightPreferences.storageKey:
+          '{"mushaf":"madani","page":45,"surah":2,"ayah":255}',
+    });
+    await t.runAsync(() async {
+      writeTestMushaf(docs, 'madani');
+      writeTestMushaf(docs, id);
+    });
+    await t.pumpWidget(const MaterialApp(home: LoadingScreen()));
+    await waitForWidget(t, find.byType(MyPDFViewer));
+    expect(await StorageManager.getMushaf(), id);
+    expect(await StorageManager.getCurrentPage(), 45);
+    expect(
+      (await ReaderHighlightPreferences.load(id))?.identity,
+      '$id:45:2:255',
+    );
+    final history = RecentSurahHistory(id);
+    await history.load();
+    expect(history.previous?.page, 4);
+    await t.pumpWidget(const SizedBox());
+    await t.pumpAndSettle();
+  });
+
+  testWidgets(
+    'a broken replacement never removes Classic or forces a download',
+    (t) async {
+      SharedPreferences.setMockInitialValues({
+        'mushaf': 'madani',
+        'CurrentPage1_madani': 300,
+        'madani_version3': 2,
+        '${id}_version3': 1,
+      });
+      await t.runAsync(() async {
+        writeTestMushaf(docs, 'madani');
+        writeTestMushaf(docs, id);
+        await File('${docs.path}/$id/44.webp').delete();
+      });
+      await t.pumpWidget(const MaterialApp(home: LoadingScreen()));
+      final later = find.text('Keep reading offline');
+      await waitForWidget(t, later);
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.text('Repair · 117 MB'), findsOneWidget);
+      await t.ensureVisible(later);
+      await t.pump(const Duration(milliseconds: 500));
+      await t.tap(later);
+      await waitForWidget(t, find.byType(MyPDFViewer));
+      expect(await StorageManager.getMushaf(), 'madani');
+      expect(await StorageManager.getCurrentPage(), 300);
+      expect(await StorageManager.madaniUpgradeDeferred, isTrue);
+      expect(File('${docs.path}/madani/300.webp').existsSync(), isTrue);
+      await t.pumpWidget(const SizedBox());
+      await t.pumpAndSettle();
+      await t.pumpWidget(const MaterialApp(home: LoadingScreen()));
+      await waitForWidget(t, find.byType(MyPDFViewer));
+      expect(later, findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await t.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'missing Classic offers the new download instead of repairing Classic',
+    (t) async {
+      SharedPreferences.setMockInitialValues({
+        'mushaf': 'madani',
+        'CurrentPage1': 624,
+      });
+      await t.pumpWidget(const MaterialApp(home: LoadingScreen()));
+      final action = find.text('Open Madani 1441H');
+      await waitForWidget(t, action);
+      expect(find.text('Repair download'), findsNothing);
+      await t.tap(action);
+      await t.pumpAndSettle();
+      expect(find.text('Download and use · 117 MB'), findsOneWidget);
+      expect(await StorageManager.getMushaf(), 'madani');
+      expect(docs.listSync(), isEmpty);
+    },
+  );
+
   testWidgets('a fresh launch offers previews before any download', (t) async {
     SharedPreferences.setMockInitialValues({});
     t.view.devicePixelRatio = 1;

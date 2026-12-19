@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/mushaf_edition.dart';
 import 'page_ayah_index.dart';
 import 'surah_mapper.dart';
 
@@ -22,7 +23,11 @@ class RecentSurahHistory {
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.get(_key);
+    final raw =
+        prefs.get(_key) ??
+        (mushaf == MushafEdition.replacementId
+            ? prefs.get('recent_surahs_${MushafEdition.classicId}')
+            : null);
     if (raw is! String) return;
     await PageAyahIndex.ensureLoaded(mushaf);
     try {

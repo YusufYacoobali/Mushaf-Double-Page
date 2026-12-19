@@ -10,7 +10,6 @@ import '../models/mushaf_edition.dart';
 import '../models/quran_audio.dart' show quranAyahCounts;
 import '../utils/cache.dart';
 import '../utils/page_ayah_index.dart';
-import '../utils/reader_highlight_preferences.dart';
 import 'mushaf_installer.dart';
 
 export 'mushaf_installer.dart'
@@ -21,6 +20,7 @@ class StorageManager {
   /// Preference keys
   static const _kCurrentPageKey = 'CurrentPage1';
   static const _kBookmarkKey = 'bookmarks1';
+  static const _madaniDeferredKey = 'madani_1441_upgrade_deferred';
   static const _darkModeKey = 'dark_mode';
   static const _appDarkModeKey = 'app_dark_mode';
   static const _ayahHighlightingKey = 'ayah_highlighting_enabled';
@@ -60,25 +60,12 @@ class StorageManager {
     return page.clamp(edition.firstPage, edition.lastPage);
   }
 
-  static Future<bool> hasClassicHistory() async {
+  static Future<bool> get madaniUpgradeDeferred async =>
+      (await SharedPreferences.getInstance()).get(_madaniDeferredKey) == true;
+
+  static Future<void> deferMadaniUpgrade() async {
     final prefs = await SharedPreferences.getInstance();
-    const id = MushafEdition.classicId;
-    if (prefs.get('mushaf') == id ||
-        prefs.containsKey(_pageKey(id)) ||
-        prefs.containsKey(_originKey(id)) ||
-        prefs.containsKey('${id}_version3')) {
-      return true;
-    }
-    for (final raw in _storedBookmarks(prefs)) {
-      try {
-        final item = jsonDecode(raw);
-        if (item is Map && item['mushaf'] == id) return true;
-      } on FormatException {
-        continue;
-      }
-    }
-    return (await ReaderHighlightPreferences.load(id, exactEdition: true)) !=
-        null;
+    await prefs.setBool(_madaniDeferredKey, true);
   }
 
   static Future<int?> saved1441Page() async {
@@ -106,6 +93,23 @@ class StorageManager {
     }
     await selectMushaf(to, source: from, page: page);
     return true;
+  }
+
+  /// The picker and first-run upgrade prompt use the same validated switch.
+  static Future<void> switchFromClassic({
+    required bool resume,
+    int? page,
+  }) async {
+    final edition = MushafEdition.of(MushafEdition.replacementId);
+    if (await localState(edition) != LocalMushaf.ready) {
+      throw StateError('1441H is not installed');
+    }
+    if (resume && await saved1441Page() != null) {
+      await getBookmarks(edition.id);
+      await saveMushaf(edition.id);
+      return;
+    }
+    await selectMushaf(edition.id, source: MushafEdition.classicId, page: page);
   }
 
   /// Keep the original page across edition changes. A new layout may start

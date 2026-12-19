@@ -42,12 +42,22 @@ class _LoadingScreenState extends State<LoadingScreen> {
       }
       final state = await StorageManager.localState(edition);
       if (state == LocalMushaf.ready) {
+        if (edition.legacy &&
+            !await StorageManager.madaniUpgradeDeferred &&
+            mounted) {
+          try {
+            final upgraded = await MushafPicker.offerMadaniUpgrade(context);
+            if (!upgraded) await StorageManager.deferMadaniUpgrade();
+          } catch (error) {
+            debugPrint('Keeping the offline Classic copy: $error');
+          }
+        }
         _read();
         return;
       }
       // Existing native screenshot workflows install a seeded edition on
       // disposable simulators. Production and ordinary debug builds never do.
-      if (const bool.fromEnvironment('READER_LAYOUT_QA')) {
+      if (const bool.fromEnvironment('READER_LAYOUT_QA') && !edition.legacy) {
         await StorageManager.ensureMushafDownloaded(
           edition.id,
           edition.version,
