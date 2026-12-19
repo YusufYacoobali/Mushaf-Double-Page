@@ -316,7 +316,7 @@ class ReaderLayout {
               Rect.fromLTRB(region.left, region.top, region.right, size.height),
           ]
         : spreadRegions;
-    final spreadBounds = originalLandscapeBounds
+    var spreadBounds = originalLandscapeBounds
         ? Offset.zero & size
         : fullHeightUnfoldedIOSLandscape || fullHeightIOSBook
         ? Rect.fromLTRB(
@@ -326,6 +326,30 @@ class ReaderLayout {
             size.height,
           )
         : combined;
+    // A flat fold can also report a punch-hole camera on the side. Let
+    // continuous paper extend under that camera, while the dock stays safe.
+    // Keep unrelated insets and never expand a separate physical panel.
+    if (fitPages &&
+        continuousSpread &&
+        !displayFeatures.any(
+          (feature) => feature.type == DisplayFeatureType.hinge,
+        )) {
+      for (final feature in displayFeatures) {
+        final cutout = feature.bounds;
+        if (feature.type != DisplayFeatureType.cutout ||
+            cutout.height >= spreadBounds.height ||
+            cutout.bottom <= spreadBounds.top ||
+            cutout.top >= spreadBounds.bottom) {
+          continue;
+        }
+        spreadBounds = Rect.fromLTRB(
+          cutout.left < safeBounds.left ? 0 : spreadBounds.left,
+          spreadBounds.top,
+          cutout.right > safeBounds.right ? size.width : spreadBounds.right,
+          spreadBounds.bottom,
+        );
+      }
+    }
     final coverDock =
         !preserveLegacyIPadPortrait && (foldedCover || androidCoverDock);
     return ReaderLayout(

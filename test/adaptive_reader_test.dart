@@ -31,6 +31,80 @@ void main() {
   });
   tearDownAll(() async => dir.delete(recursive: true));
 
+  for (final edition in MushafEdition.all) {
+    testWidgets('${edition.id} landscape fills both edges at 100%', (
+      tester,
+    ) async {
+      const size = Size(844, 390);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() => AyahRectIndex.ensureLoaded(edition.id));
+      // Shamarly 8–9 has a marginal mark on only one of the two scans.
+      final right = edition.includeCovers ? 8 : edition.firstPage + 4;
+      final left = right + 1;
+      final paging = ReaderPaging.forEdition(edition, right);
+      addTearDown(paging.dispose);
+      final taps = <(int, double)>[];
+      final layout = ReaderLayout.resolve(
+        size: size,
+        padding: const EdgeInsets.symmetric(horizontal: 47),
+        iosPhoneWidePortrait: true,
+        pageAspectRatio: edition.aspectRatio,
+      );
+      expect(layout.controlsRegion.left, 47);
+      for (final zoom in [.6, 1.0]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AdaptiveQuranPages(
+              mushaf: edition.id,
+              paging: paging,
+              layout: layout,
+              singleScale: .8,
+              spreadScale: zoom,
+              imagePath: (_) => image,
+              isDarkMode: false,
+              aspectRatio: edition.aspectRatio,
+              highlightFor: (_) => [],
+              highlightColor: Colors.amber,
+              onPageChanged: (_) {},
+              onFocus: (_) {},
+              onTap: (page, x, y) => taps.add((page, x)),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        Rect scan(int page) => tester.getRect(
+          find.descendant(
+            of: find.byKey(ValueKey('quran-page-$page')),
+            matching: find.byType(Image),
+          ),
+        );
+        final a = scan(left), b = scan(right);
+        final inset = (size.width - 1) * (1 - zoom) / 2;
+        expect(a.left, closeTo(inset, .001));
+        expect(b.right, closeTo(size.width - inset, .001));
+        expect(b.left - a.right, closeTo(1, .001));
+        expect(a.top, closeTo(b.top, .001));
+        expect(a.height, closeTo(b.height, .001));
+        for (final page in [left, right]) {
+          final ratio = AyahRectIndex.pageAspectRatio(edition.id, page);
+          expect(
+            scan(page).size.aspectRatio,
+            closeTo(ratio ?? edition.aspectRatio, .00001),
+          );
+        }
+        if (zoom == 1) {
+          await tester.tapAt(Offset(2, 100));
+          await tester.tapAt(Offset(size.width - 2, 100));
+          expect(taps.map((e) => e.$1), [left, right]);
+          expect(taps.first.$2, closeTo(2 / a.width, .001));
+          expect(taps.last.$2, closeTo(1 - 2 / b.width, .001));
+        }
+      }
+    });
+  }
+
   testWidgets('Madani 1441H shares a baseline and maps taps to each scan', (
     tester,
   ) async {

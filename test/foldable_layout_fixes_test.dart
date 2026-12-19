@@ -173,6 +173,50 @@ void main() {
     },
   );
 
+  test(
+    'flat spreads can reach a side camera without moving controls or crossing a hinge',
+    () {
+      const flat = DisplayFeature(
+        bounds: Rect.fromLTWH(475, 0, 0, 669),
+        type: DisplayFeatureType.fold,
+        state: DisplayFeatureState.postureFlat,
+      );
+      for (final left in [true, false]) {
+        final camera = DisplayFeature(
+          bounds: Rect.fromLTWH(left ? 4 : 917, 320, 30, 30),
+          type: DisplayFeatureType.cutout,
+          state: DisplayFeatureState.unknown,
+        );
+        final padding = EdgeInsets.fromLTRB(
+          left ? 36 : 8,
+          0,
+          left ? 8 : 36,
+          24,
+        );
+        final layout = ReaderLayout.resolve(
+          size: window,
+          padding: padding,
+          displayFeatures: [flat, camera],
+        );
+        expect(layout.sizing, ReaderPageSizing.spreadWidth);
+        expect(
+          layout.usableContentBounds,
+          Rect.fromLTRB(left ? 0 : 8, 0, left ? 943 : 951, 645),
+        );
+        expect(
+          layout.controlsRegion,
+          padding.deflateRect(Offset.zero & window),
+        );
+        final book = ReaderLayout.resolve(
+          size: window,
+          padding: padding,
+          displayFeatures: [hinge, camera],
+        );
+        expect(book.pageRegions, book.safeRegions);
+      }
+    },
+  );
+
   test('foldable bounds and page sizing are selected independently', () {
     final folded = ReaderLayout.resolve(
       size: const Size(466, 678),

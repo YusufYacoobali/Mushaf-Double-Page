@@ -126,7 +126,10 @@ class QuranPageView {
                   : width / aspectRatio,
               child: fullWidthPortrait
                   ? QuranPageTurnView.framePortrait(
-                      context, logicalPage, width, content,
+                      context,
+                      logicalPage,
+                      width,
+                      content,
                     )
                   : content,
             );
@@ -193,8 +196,8 @@ class QuranPageView {
         physical == 0 ? leftPageNumber : rightPageNumber;
     bool visible(int page) => page >= firstPage && page < totalPages;
 
-    // The text frames have the same height. Fit the wider scan first, then
-    // give its neighbour that height too, keeping any padding on the outside.
+    // A physical hinge fixes each panel's width, so the wider scan limits
+    // the common height there. A continuous spread can share the full width.
     final leftRatio = scanRatio?.call(leftPageNumber);
     final rightRatio = scanRatio?.call(rightPageNumber);
     final spreadRatio = math.max(
@@ -233,10 +236,14 @@ class QuranPageView {
       );
     }
 
-    Widget framedPage(int index, AudioViewportHandle viewport) {
+    Widget framedPage(
+      int index,
+      AudioViewportHandle viewport, {
+      double? ratio,
+    }) {
       final leaf = AspectRatio(
         key: ValueKey('quran-page-$index'),
-        aspectRatio: spreadRatio,
+        aspectRatio: ratio ?? spreadRatio,
         child: buildPage(index, viewport.pageKey(index)),
       );
       return wrapLeaf?.call(index, leaf) ?? leaf;
@@ -347,8 +354,15 @@ class QuranPageView {
               ),
             );
           }
-          // Width-based zoom keeps both pages at their printed aspect ratio.
-          final pageWidth = (constraints.maxWidth - 1) / 2 * clamped;
+          // Marginal marks can make one scan wider. Divide the available
+          // paper in proportion to both scans, keeping one common height
+          // and the 1px gutter without cropping or padding the outer edges.
+          final leftAspect = leftRatio ?? spreadRatio;
+          final rightAspect = rightRatio ?? spreadRatio;
+          final paperWidth = (constraints.maxWidth - 1) * clamped;
+          final leftWidth =
+              paperWidth * (leftAspect / (leftAspect + rightAspect));
+          final rightWidth = paperWidth - leftWidth;
 
           return AudioVerticalViewport(
             pages: [
@@ -359,34 +373,37 @@ class QuranPageView {
             onScrollFocus: onFocus,
             transformIdentity: (
               clamped,
-              spreadRatio,
+              leftAspect,
+              rightAspect,
               constraints.biggest,
               centerShortLandscapeSpread,
             ),
             builder: (viewport) {
-              Widget? leftPage;
-              Widget? rightPage;
-
-              if (visible(leftPageNumber)) {
-                leftPage = SizedBox(
-                  width: pageWidth,
-                  child: framedPage(leftPageNumber, viewport),
-                );
-              }
-              if (visible(rightPageNumber)) {
-                rightPage = SizedBox(
-                  width: pageWidth,
-                  child: framedPage(rightPageNumber, viewport),
-                );
-              }
-
               final row = Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  leftPage ?? SizedBox(width: pageWidth),
+                  SizedBox(
+                    width: leftWidth,
+                    child: visible(leftPageNumber)
+                        ? framedPage(
+                            leftPageNumber,
+                            viewport,
+                            ratio: leftAspect,
+                          )
+                        : null,
+                  ),
                   const SizedBox(width: 1),
-                  rightPage ?? SizedBox(width: pageWidth),
+                  SizedBox(
+                    width: rightWidth,
+                    child: visible(rightPageNumber)
+                        ? framedPage(
+                            rightPageNumber,
+                            viewport,
+                            ratio: rightAspect,
+                          )
+                        : null,
+                  ),
                 ],
               );
 
