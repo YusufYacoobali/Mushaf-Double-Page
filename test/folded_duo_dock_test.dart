@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/components/reader_dock.dart';
+import 'package:mushaf_two_page/components/glass.dart';
 import 'package:mushaf_two_page/main.dart';
 import 'package:mushaf_two_page/logic/quran_audio_controller.dart';
 import 'audio_test_fixtures.dart';
@@ -167,6 +168,50 @@ void main() {
         isNull,
       );
     },
+  );
+
+  testWidgets(
+    'Settings changes only the dock tint on returning to the reader',
+    (tester) async {
+      final source = await openReader(tester, false);
+      await fold(tester, source);
+      final page = find.byKey(const ValueKey('quran-page-4'));
+      final original = tester.getRect(page);
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      final slider = find.byKey(const ValueKey('reader-glass-opacity'));
+      await tester.ensureVisible(slider);
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getTopRight(slider) + const Offset(-12, 24));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Slider>(slider).value, 1);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(page), original);
+      final panels = find.descendant(
+        of: find.byType(ReaderDock),
+        matching: find.byType(GlassPanel),
+      );
+      expect(panels, findsWidgets);
+      for (final panel in tester.widgetList<GlassPanel>(panels)) {
+        expect(panel.readerOverlay, isTrue);
+        final surface = find
+            .descendant(
+              of: find.byWidget(panel),
+              matching: find.byType(DecoratedBox),
+            )
+            .first;
+        final decoration =
+            tester.widget<DecoratedBox>(surface).decoration as BoxDecoration;
+        expect(
+          decoration.gradient!.colors.every((color) => color.a == 1),
+          isTrue,
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 
   for (final arrowOnly in [true, false]) {
