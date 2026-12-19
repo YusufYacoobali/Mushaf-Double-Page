@@ -172,12 +172,14 @@ final class PcmOutput {
                         self.poll()
                     }
                 }
-                if let reusable = cache[path] {
-                    cacheOrder.removeAll { $0 == path }; cacheOrder.append(path)
+                let invert = source["polarity"] == "inverted"
+                let cacheKey = invert ? "inverted:" + path : path
+                if let reusable = cache[cacheKey] {
+                    cacheOrder.removeAll { $0 == cacheKey }; cacheOrder.append(cacheKey)
                     for buffer in reusable { append(buffer) }
                 } else {
                     var reusable: [AVAudioPCMBuffer] = [], reusableFrames: Int64 = 0
-                    try PcmDecoder.decode(path: path, cancelled: { [weak self] in
+                    try PcmDecoder.decode(path: path, invert: invert, cancelled: { [weak self] in
                         guard let self = self else { return true }
                         self.condition.lock(); defer { self.condition.unlock() }
                         return self.cancelled || self.failure != nil
@@ -191,7 +193,7 @@ final class PcmOutput {
                             let oldest = cacheOrder.removeFirst()
                             cachedFrames -= (cache.removeValue(forKey: oldest) ?? []).reduce(0) { $0 + Int64($1.frameLength) }
                         }
-                        cache[path] = reusable; cacheOrder.append(path); cachedFrames += reusableFrames
+                        cache[cacheKey] = reusable; cacheOrder.append(cacheKey); cachedFrames += reusableFrames
                     }
                 }
                 condition.lock()

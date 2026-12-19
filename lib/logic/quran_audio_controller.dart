@@ -652,7 +652,8 @@ class QuranAudioController extends ChangeNotifier {
       );
       if (generation == _session &&
           !kIsWeb &&
-          defaultTargetPlatform == TargetPlatform.android &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS) &&
           reciter.id == 'abdullah_juhany') {
         entry.invertRightChannel = await _repository.needsStereoCorrection(
           path,

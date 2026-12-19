@@ -315,9 +315,7 @@ void main() {
           repository.stereoChecks.clear();
           await controller.playPlan(plan(reciter: reciter, to: 3));
           await flush();
-          final eligible =
-              platform == TargetPlatform.android &&
-              reciter.id == 'abdullah_juhany';
+          final eligible = reciter.id == 'abdullah_juhany';
           expect(
             repository.stereoChecks,
             eligible ? [path, '/audio/${reciter.id}/112-3.mp3'] : isEmpty,
@@ -330,54 +328,58 @@ void main() {
         }
       },
     );
-  }
 
-  test(
-    'decode failure disposes native output before fallback, preserving cursor and pause',
-    () async {
-      final selection = plan(
-        to: 2,
-        count: 4,
-        reciter: quranReciters.firstWhere((r) => r.id == 'abdullah_juhany'),
-      );
-      repository.invertedFiles.add('/audio/${selection.reciter.id}/112-2.mp3');
-      await controller.playPlan(selection);
-      await flush();
-      expect(native.sources.first['polarity'], 'inverted');
-      native.clock(44100);
-      await flush();
-      final occurrence = controller.currentOccurrence;
-      await controller.pause();
-      final gate = native.stopGate = Completer<void>();
-      native.events.add({
-        'generation': native.generation,
-        'error': 'future decoder failed',
-      });
-      await flush();
-      expect(legacy.sourceLoads, 0);
-      expect(legacy.starts, 0);
-      gate.complete();
-      native.stopGate = null;
-      await flush();
-      expect(controller.activeBackend, 'just_audio');
-      expect(
-        (legacy.sequence.first as ProgressiveAudioSource)
-            .options!
-            .invertRightChannel,
-        isTrue,
-      );
-      expect(controller.currentOccurrence, occurrence);
-      expect(controller.currentRepeat, 2);
-      expect(controller.paused, isTrue);
-      expect(controller.playbackPosition, Duration.zero);
-      expect(
-        controller.continuousFallbackReason,
-        contains('future decoder failed'),
-      );
-      await controller.play();
-      expect(legacy.starts, 1);
-    },
-  );
+    test(
+      '$platform decode failure preserves polarity, cursor and pause on fallback',
+      () async {
+        debugDefaultTargetPlatformOverride = platform;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final selection = plan(
+          to: 2,
+          count: 4,
+          reciter: quranReciters.firstWhere((r) => r.id == 'abdullah_juhany'),
+        );
+        repository.invertedFiles.add(
+          '/audio/${selection.reciter.id}/112-2.mp3',
+        );
+        await controller.playPlan(selection);
+        await flush();
+        expect(native.sources.first['polarity'], 'inverted');
+        native.clock(44100);
+        await flush();
+        final occurrence = controller.currentOccurrence;
+        await controller.pause();
+        final gate = native.stopGate = Completer<void>();
+        native.events.add({
+          'generation': native.generation,
+          'error': 'future decoder failed',
+        });
+        await flush();
+        expect(legacy.sourceLoads, 0);
+        expect(legacy.starts, 0);
+        gate.complete();
+        native.stopGate = null;
+        await flush();
+        expect(controller.activeBackend, 'just_audio');
+        expect(
+          (legacy.sequence.first as ProgressiveAudioSource)
+              .options!
+              .invertRightChannel,
+          isTrue,
+        );
+        expect(controller.currentOccurrence, occurrence);
+        expect(controller.currentRepeat, 2);
+        expect(controller.paused, isTrue);
+        expect(controller.playbackPosition, Duration.zero);
+        expect(
+          controller.continuousFallbackReason,
+          contains('future decoder failed'),
+        );
+        await controller.play();
+        expect(legacy.starts, 1);
+      },
+    );
+  }
 
   test(
     'Pause during native preparation cannot be undone by a late ready event',

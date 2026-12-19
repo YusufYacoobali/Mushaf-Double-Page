@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
@@ -11,6 +13,61 @@ import 'audio_playback_test.dart'
 import 'package:mushaf_two_page/logic/audio_repository.dart';
 
 void main() {
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets(
+      '$platform Play forwards the selected recording to just_audio',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = platform;
+        try {
+          for (final (reciter, surah, ayah, invert) in [
+            ('abdullah_juhany', 112, 2, true),
+            ('abdullah_juhany', 1, 1, false),
+            ('alafasy', 112, 2, false),
+          ]) {
+            SharedPreferences.setMockInitialValues({
+              'audio_selection_configured': true,
+              'audio_reciter': reciter,
+              'audio_repeat_count': 1,
+            });
+            final player = FakePlayer();
+            final repository = ControlledRepository()
+              ..invertedFiles.add('/audio/$reciter/112-2.mp3');
+            final controller = QuranAudioController.forTesting(
+              player: player,
+              repository: repository,
+              resolveIntroduction: fixtureIntroduction,
+            );
+            await tester.pumpWidget(
+              MaterialApp(
+                home: Scaffold(
+                  body: AudioModal(
+                    controller: controller,
+                    initialSurah: surah,
+                    initialFromAyah: ayah,
+                    initialToAyah: ayah,
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            await tester.ensureVisible(find.text('Play'));
+            await tester.tap(find.text('Play'));
+            await tester.pumpAndSettle();
+            expect(player.starts, 1);
+            final source = player.sequence.single as ProgressiveAudioSource;
+            expect(source.uri.toFilePath(), '/audio/$reciter/$surah-$ayah.mp3');
+            expect(source.options?.invertRightChannel ?? false, invert);
+            await tester.pumpWidget(const SizedBox.shrink());
+            await controller.stop();
+            controller.dispose();
+          }
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      },
+    );
+  }
+
   testWidgets('Salah Bukhatir can be selected and restored', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final controller = QuranAudioController.forTesting(

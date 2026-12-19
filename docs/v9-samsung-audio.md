@@ -2,7 +2,15 @@
 
 The listener confirmed that polarity correction cleared Al-Juhany’s recitation on the Samsung speaker and that his original recordings already sound clear on iOS. The reader uses the same speech audio-session configuration as `main`. Android’s continuous output specifies `USAGE_MEDIA / CONTENT_TYPE_SPEECH`.
 
-## Verification with the restored speech profile
+## Earbud playback on v2
+
+The reader now checks local Al-Juhany MP3s on both Android and iOS. The Android measurements below describe the earlier Android-only release. An iPhone listener later reported muffling with earbuds. The source contains opposing channels, but there is no capture of the earbuds’ output.
+
+On iOS a separate AVAudioFile reads the probe windows off the playback thread. The reader sends one decision to both the continuous decoder and the just_audio fallback. The decoder corrects stereo PCM before caching or seeking. The fallback uses a pre-effects tap on the selected local AVPlayerItem. A missing decision leaves the source unchanged. Neither backend changes the session, output route or saved recording.
+
+For a device check, select Al-Juhany in the reader and play 112:1–4 on the speaker. Connect earbuds during playback, repeat 112:2 and seek within it. Check for clear voice, smooth transitions and an accurate position. Compare Al-Juhany 1:1 and Alafasy 112:2 on both outputs, then disconnect the earbuds. Repeat on iPhone and Android, including fallback where available.
+
+## Earlier verification with the restored speech profile
 
 On Android 10/API 29, the reader played cached Al-Juhany 112:2–3 through continuous PCM and separately through the Media3 fallback. Android reported `CONTENT_TYPE_SPEECH` for both. The 202,752 stereo frames accepted by continuous output were **byte-identical** to the confirmed correction under the neutral profile (SHA-256 `eaa45d91b0b2f231fd0b25bfb39b48d929a251df3e7f9b656a7e261367e582f0`). Each complete Media3 ayah also matched its earlier corrected capture. Both joins added zero PCM frames in this run. Media3 emitted 529 zero frames at final EOF.
 
@@ -23,7 +31,7 @@ The 167 focused Flutter tests cover cache reuse, joins, repeats, interruptions, 
 
 The reported symptom persisted after the media-profile change. On Al-Juhany’s original 112:2, the two channels carry most of the voice with opposite polarity. Adding them cancels the shared voice and leaves more of the room sound. Independent FFmpeg decoding and both Android playback paths reproduce this from the same MP3. The app’s warm-cache 112:2 SHA-256 was `aaf7894410f1cfa9797a796b19b745cb22f616b3d9bdedff5dba8607fdca28a5`. The controller stops the previous output before changing players. The two-ayah capture below follows the selected recordings in order. The reporting Samsung’s acoustic output and its browser’s treatment of the stereo channels have not been captured.
 
-When Al-Juhany is selected on Android, the reader checks up to three 400 ms excerpts spread through each local stereo MP3 during queue preparation. Each probe discards 80 ms of decoder warm-up. It subtracts the channel means and measures the energy that survives averaging the channels. At least two excerpts and their combined active energy must show at least 12 dB of cancellation. An active excerpt retaining half or more of the stereo energy vetoes the change. Excerpts below −40 dBFS and recordings shorter than 900 ms provide insufficient evidence. All other Android reciters and all iOS selections go straight from file preparation to playback. For eligible files, the repository retains the decision in memory for up to 16 file versions.
+When Al-Juhany is selected on Android, the reader checks up to three 400 ms excerpts spread through each local stereo MP3 during queue preparation. Each probe discards 80 ms of decoder warm-up. It subtracts the channel means and measures the energy that survives averaging the channels. At least two excerpts and their combined active energy must show at least 12 dB of cancellation. An active excerpt retaining half or more of the stereo energy vetoes the change. Excerpts below −40 dBFS and recordings shorter than 900 ms provide insufficient evidence. In the original Android-only release, all other Android reciters and all iOS selections went straight from file preparation to playback. For eligible files, the repository retains the decision in memory for up to 16 file versions.
 
 When the check passes, Android continuous PCM and the just_audio fallback reverse the polarity of the right output channel for that recording. This preserves the two separate channels, sample timing, natural pauses and the cached MP3. The only S16 endpoint exception is −32768, whose nearest representable positive value is 32767. Mono, in-phase stereo and inconclusive measurements play as supplied. Independent FFmpeg measurements on the 25 existing audit originals selected 24 and left Al-Juhany’s 1:1 alone.
 
