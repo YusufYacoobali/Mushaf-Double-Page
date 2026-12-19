@@ -120,6 +120,34 @@ def wait_for_decision(udid, output, authorization, bundle=None):
     raise RuntimeError('No confirmed OS notification decision followed by two unobstructed reader frames')
 
 
+def wait_for_clear_reader(udid, output):
+    # A first clear frame can precede the delayed SpringBoard prompt. Require
+    # consecutive bright, unobstructed frames and only tap an identified alert.
+    evidence = []
+    clear = 0
+    taps = 0
+    for attempt in range(8):
+        path = output / f'notification-check-{attempt}.png'
+        frame = screenshot(path)
+        button = frame.get('denyNotification')
+        prompt = frame['notificationPrompt']
+        clear = clear + 1 if not button and not prompt and frame['nearWhiteFraction'] > .08 else 0
+        evidence.append({'attempt': attempt, 'screenshot': str(path),
+                         'denyNotificationDetected': bool(button), 'notificationPrompt': prompt,
+                         'nearWhiteFraction': frame['nearWhiteFraction']})
+        (output / 'permission-verification.json').write_text(
+            json.dumps({'verified': clear >= 2, 'attempts': evidence}, indent=2) + '\n')
+        if clear >= 2:
+            print('PASS: two clear Duo reader frames without a notification dialog', flush=True)
+            return
+        if prompt and button and taps < 2:
+            width, height = screen_geometry(udid)
+            run(['duoctl', '-d', udid, 'tap', str(button['x'] * width), str(button['y'] * height)], 35)
+            taps += 1
+        time.sleep(2)
+    raise RuntimeError('Could not verify two clear Duo reader frames')
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('udid')
@@ -132,29 +160,7 @@ def main():
     if args.authorization:
         wait_for_decision(args.udid, args.output, args.authorization, args.bundle)
         return
-    evidence=[]
-    for attempt in range(3):
-        path=args.output/f'notification-check-{attempt}.png'
-        frame=screenshot(path)
-        button=frame.get('denyNotification')
-        evidence.append({'attempt':attempt,'screenshot':str(path),
-                         'denyNotificationDetected':bool(button)})
-        if button is None:
-            (args.output/'permission-verification.json').write_text(
-                json.dumps({'verified':True,'attempts':evidence},indent=2)+'\n')
-            print('PASS: real Duo screenshot has no notification permission dialog',flush=True)
-            return
-        if attempt==2:
-            break
-        width,height=screen_geometry(args.udid)
-        x=round(button['x']*width,2)
-        y=round(button['y']*height,2)
-        print(f'Observed system permission at ({x},{y}) in {width}x{height} points; tapping actual button',flush=True)
-        run(['duoctl','tap',str(x),str(y)], 95)
-        time.sleep(2)
-    (args.output/'permission-verification.json').write_text(
-        json.dumps({'verified':False,'attempts':evidence},indent=2)+'\n')
-    raise RuntimeError('First-run notification permission dialog still covers Quran')
+    wait_for_clear_reader(args.udid, args.output)
 
 if __name__ == '__main__':
     main()

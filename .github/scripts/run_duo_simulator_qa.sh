@@ -50,6 +50,13 @@ for attempt in 1 2; do
     if op install 150 xcrun simctl install "$UDID" "$APP" &&
        python3 .github/scripts/ci_run.py --operation container --timeout 120 --output screenshots/operations --value-file screenshots/container.txt -- xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data; then
       DATA=$(tail -n 1 screenshots/container.txt)
+      # The notification prompt can arrive after the first clear frame and
+      # block the hinge service. Use the same disposable simulator setup as
+      # the full visual suite, before starting the real reader.
+      if command -v applesimutils >/dev/null; then
+        op notification-preflight 120 applesimutils --byId "$UDID" --bundle "$BUNDLE_ID" --setPermissions notifications=NO
+        op notification-boot 180 xcrun simctl bootstatus "$UDID" -b
+      fi
       if op seed 35 bash .github/scripts/seed_simulator_reading_page.sh "$UDID" "$BUNDLE_ID" "$DATA" &&
          op asset-cache 120 python3 .github/scripts/reader_asset_cache.py import --data "$DATA" --prefs "$DATA/Library/Preferences/$BUNDLE_ID.plist" --cache "$CACHE" &&
          op launch 90 xcrun simctl launch "$UDID" "$BUNDLE_ID"; then
@@ -81,7 +88,7 @@ op download 540 python3 .github/scripts/reader_asset_cache.py wait --data "$DATA
 op permission 320 python3 .github/scripts/dismiss_duo_notification.py "$UDID" screenshots/permission
 # Only query hinge/CoreMotion after the simulator's SpringBoard dialog has
 # been physically dismissed. Capture a separate state for posture validation.
-op display-ready 155 bash -c 'duoctl state > screenshots/duo-reader-start-state.json'
+op display-ready 155 bash -c 'duoctl -d "$DUOCTL_UDID" state > screenshots/duo-reader-start-state.json'
 op display-capture 110 duoctl screenshot screenshots/duo-reader-start.png
 CASE="${READER_TEST_CASE:-layout}"
 TARGET="${DUO_TARGET:-duo-smoke}"

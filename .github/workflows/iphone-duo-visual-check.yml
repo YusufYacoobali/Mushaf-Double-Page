@@ -68,7 +68,7 @@ jobs:
       - run: |
           mkdir -p ci-app
           tar -xzf reader-build/ios-simulator-runner.tgz -C ci-app
-          brew install skarol/tap/duoctl tesseract
+          brew install skarol/tap/duoctl tesseract wix/brew/applesimutils
           python3 -m venv .qa-venv
           .qa-venv/bin/pip install Pillow
           echo "$PWD/.qa-venv/bin" >> "$GITHUB_PATH"

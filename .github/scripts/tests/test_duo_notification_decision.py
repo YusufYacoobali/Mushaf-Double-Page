@@ -12,6 +12,18 @@ import dismiss_duo_notification as permission
 
 
 class DuoPermissionTest(unittest.TestCase):
+    def test_smoke_capture_waits_for_late_prompt_and_two_bright_frames(self):
+        clear = dict(notificationPrompt=False, nearWhiteFraction=.3)
+        alert = dict(notificationPrompt=True, nearWhiteFraction=0, denyNotification={'x': .25, 'y': .6})
+        frames = [clear, alert, dict(clear, nearWhiteFraction=.01), clear, clear]
+        with tempfile.TemporaryDirectory() as folder, \
+             patch.object(permission, 'screenshot', side_effect=frames) as capture, \
+             patch.object(permission, 'screen_geometry', return_value=(466, 678)), \
+             patch.object(permission, 'run') as send, patch.object(permission.time, 'sleep'):
+            permission.wait_for_clear_reader('simulator', Path(folder))
+            self.assertEqual(capture.call_count, 5)
+            send.assert_called_once_with(['duoctl', '-d', 'simulator', 'tap', '116.5', '406.8'], 35)
+
     def test_clear_reader_before_late_prompt_is_not_a_decision(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder)
