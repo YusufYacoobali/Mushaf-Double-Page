@@ -1,22 +1,32 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+
+import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
-import '../utils/reader_glass.dart';
+import '../logic/storage_manager.dart';
 import '../models/mushaf_edition.dart';
+import '../progress/progress_page.dart';
+import '../utils/app_motion.dart';
+import '../utils/app_palette.dart';
+import '../utils/app_review.dart';
+import '../utils/reader_glass.dart';
 import 'mushaf_picker.dart';
 import 'page_view.dart';
-import 'package:mushaf_two_page/components/adaptive_surface.dart';
 import 'tasbeeh.dart';
-import 'package:mushaf_two_page/utils/app_motion.dart';
-import 'package:flutter/material.dart';
-import 'package:mushaf_two_page/logic/storage_manager.dart';
-import 'package:mushaf_two_page/progress/progress_page.dart';
-import 'package:mushaf_two_page/utils/app_palette.dart';
-import 'package:mushaf_two_page/utils/app_review.dart';
 
 class Settings extends StatefulWidget {
-  const Settings({super.key, this.readerMushaf, this.readerPage});
+  const Settings({
+    super.key,
+    this.readerMushaf,
+    this.readerPage,
+    this.onStudyTools,
+  });
 
   final String? readerMushaf;
   final int? readerPage;
+
+  /// Opens the independent tools library and handles explicit reading requests.
+  final Future<void> Function()? onStudyTools;
 
   @override
   State<Settings> createState() => _SettingsState();
@@ -31,6 +41,47 @@ class _SettingsState extends State<Settings> {
   bool fitPortraitText = true;
   String selectedMushaf = 'indopak_tajweed';
   bool _loaded = false;
+
+  final _appearanceKey = GlobalKey();
+  final _glassKey = GlobalKey();
+  final _readerKey = GlobalKey();
+  final _helpKey = GlobalKey();
+  GlobalKey? _section;
+  bool? _wide;
+
+  // The columns reorder at phone width. Remember the nearest section
+  // instead of treating the same number of pixels as the same setting.
+  bool _rememberSection(ScrollEndNotification notification) {
+    if (notification.depth != 0) return false;
+    final pixels = notification.metrics.pixels;
+    var nearest = pixels;
+    _section = null;
+    for (final key in [_appearanceKey, _glassKey, _readerKey, _helpKey]) {
+      final box = key.currentContext?.findRenderObject();
+      if (box == null || !box.attached) continue;
+      final viewport = RenderAbstractViewport.of(box);
+      final top = viewport.getOffsetToReveal(box, 0).offset;
+      final distance = (top - pixels).abs();
+      if (distance < nearest) {
+        nearest = distance;
+        _section = key;
+      }
+    }
+    return false;
+  }
+
+  void _restoreSection(bool wide) {
+    if (_wide == wide) return;
+    _wide = wide;
+    final section = _section;
+    if (section == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = section.currentContext;
+      if (mounted && target != null && wide == _wide) {
+        Scrollable.ensureVisible(target);
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -61,22 +112,17 @@ class _SettingsState extends State<Settings> {
     });
   }
 
-  Future<void> _updateDarkMode(bool value) async {
-    await StorageManager.saveDarkMode(value);
-    if (!mounted) return;
-    setState(() => isDarkMode = value);
-  }
+  bool _openingTools = false;
 
-  Future<void> _updateAppDarkMode(bool value) async {
-    await StorageManager.saveAppDarkMode(value);
-    if (!mounted) return;
-    setState(() => isAppDarkMode = value);
-  }
-
-  Future<void> _updateAyahHighlighting(bool value) async {
-    await StorageManager.saveAyahHighlightingEnabled(value);
-    if (!mounted) return;
-    setState(() => ayahHighlightingEnabled = value);
+  Future<void> _openStudyTools() async {
+    final open = widget.onStudyTools;
+    if (open == null || _openingTools) return;
+    _openingTools = true;
+    try {
+      await open();
+    } finally {
+      _openingTools = false;
+    }
   }
 
   Future<void> _pickMushaf(AppPalette palette) async {
@@ -109,7 +155,7 @@ class _SettingsState extends State<Settings> {
     return Theme(
       data: palette.toThemeData(),
       child: AdaptiveSurface(
-        maxWidth: 660,
+        maxWidth: 980,
         child: Builder(builder: _buildScaffold),
       ),
     );
@@ -117,6 +163,14 @@ class _SettingsState extends State<Settings> {
 
   Widget _buildScaffold(BuildContext context) {
     final p = AppPalette.of(context);
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= 700;
+    final compact = wide && size.height < 480;
+    _restoreSection(wide);
+    // Keep the switch and its explanation together on narrow screens.
+    final columnWidth = wide ? (size.width - 50) / 2 : size.width - 32;
+    final textSize = MediaQuery.textScalerOf(context).scale(14);
+    final largeText = textSize >= 24 || (columnWidth < 340 && textSize >= 21);
     void open(Widget page) => Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -124,19 +178,28 @@ class _SettingsState extends State<Settings> {
       ),
     );
 
-    Widget group(String? title, List<Widget> rows) => Column(
+    Widget group(
+      String? title,
+      List<Widget> rows, {
+      bool first = false,
+      Key? key,
+    }) => Column(
+      key: key,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (title != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 22, 12, 9),
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                letterSpacing: -.1,
-                fontWeight: FontWeight.w600,
-                color: p.muted,
+            padding: EdgeInsets.fromLTRB(16, first ? 4 : 22, 12, 9),
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 16,
+                  letterSpacing: -.2,
+                  fontWeight: FontWeight.w700,
+                  color: p.accent,
+                ),
               ),
             ),
           ),
@@ -145,7 +208,7 @@ class _SettingsState extends State<Settings> {
           child: Column(
             children: [
               for (var i = 0; i < rows.length; i++) ...[
-                if (i != 0) const Divider(indent: 65),
+                if (i != 0) Divider(indent: largeText ? 16 : 65),
                 rows[i],
               ],
             ],
@@ -169,12 +232,15 @@ class _SettingsState extends State<Settings> {
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: 15,
-              vertical: change == null ? 13 : 7,
+              vertical: compact
+                  ? 6
+                  : change == null
+                  ? 13
+                  : 7,
             ),
             child: Row(
               children: [
-                GlassIcon(icon),
-                const SizedBox(width: 13),
+                if (!largeText) ...[GlassIcon(icon), const SizedBox(width: 13)],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -196,7 +262,7 @@ class _SettingsState extends State<Settings> {
                             style: TextStyle(
                               fontSize: 13,
                               height: 1.4,
-                              color: p.muted,
+                              color: p.text.withValues(alpha: .77),
                             ),
                           ),
                         ),
@@ -207,13 +273,149 @@ class _SettingsState extends State<Settings> {
                 if (change != null)
                   Switch(value: value!, onChanged: change)
                 else if (onTap != null)
-                  Icon(Icons.chevron_right_rounded, color: p.muted, size: 21),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: p.text.withValues(alpha: .77),
+                    size: 21,
+                  ),
               ],
             ),
           ),
         ),
       );
     }
+
+    final shortcuts = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(bottom: wide ? 4 : 16),
+          child: Text(
+            'السلام عليكم ورحمة الله وبركاته',
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: compact ? 21 : 25,
+              fontFamily: 'NotoNaskh',
+              fontWeight: FontWeight.bold,
+              color: p.accent,
+            ),
+          ),
+        ),
+        _editionCard(p, compact: compact, showPreview: !largeText),
+        SizedBox(height: compact ? 8 : 14),
+        group(null, [
+          if (widget.onStudyTools != null)
+            row(
+              Icons.grid_view_rounded,
+              'Study tools',
+              hint: 'Mushaf and meaning, memorisation and Quranic duas',
+              onTap: _openStudyTools,
+            ),
+          row(
+            Icons.insights_rounded,
+            'Your Quran Journey',
+            onTap: () => open(const ProgressPage()),
+          ),
+          row(
+            Icons.touch_app_outlined,
+            'Tasbeeh',
+            onTap: () => open(const TasbeehPage()),
+          ),
+        ]),
+      ],
+    );
+    final appearance = group(
+      'Appearance',
+      [
+        row(
+          Icons.nights_stay_rounded,
+          'Dark Mode',
+          value: isAppDarkMode,
+          hint: 'Menus and controls',
+          change: (value) => _saveSetting(
+            StorageManager.saveAppDarkMode(value),
+            () => isAppDarkMode = value,
+          ),
+        ),
+        row(
+          Icons.auto_stories_outlined,
+          'Mushaf Dark Mode',
+          value: isDarkMode,
+          hint: 'Light text on dark pages',
+          change: (value) => _saveSetting(
+            StorageManager.saveDarkMode(value),
+            () => isDarkMode = value,
+          ),
+        ),
+        row(
+          Icons.contrast_rounded,
+          'White reader background',
+          hint: 'Outside the printed page',
+          value: readerWhiteBackground,
+          change: (value) => _saveSetting(
+            StorageManager.saveReaderWhiteBackground(value),
+            () => readerWhiteBackground = value,
+          ),
+        ),
+        KeyedSubtree(
+          key: _glassKey,
+          child: _glassSetting(context, p, showIcon: !largeText),
+        ),
+      ],
+      first: wide,
+      key: _appearanceKey,
+    );
+    final reader = group('Quran reader', [
+      row(
+        Icons.swipe_rounded,
+        'Fit text in portrait',
+        hint: fitPortraitText
+            ? 'Swipe from the edge for margins or the middle to turn pages.'
+            : 'Show the full page with its margins.',
+        value: fitPortraitText,
+        change: (value) => _saveSetting(
+          StorageManager.saveFitPortraitText(value),
+          () => fitPortraitText = value,
+        ),
+      ),
+      row(
+        Icons.highlight_alt_rounded,
+        'Ayah highlighting',
+        value: ayahHighlightingEnabled,
+        change: (value) => _saveSetting(
+          StorageManager.saveAyahHighlightingEnabled(value),
+          () => ayahHighlightingEnabled = value,
+        ),
+      ),
+      row(
+        Icons.expand_less_rounded,
+        'Open controls with arrow only',
+        hint: controlsArrowOnly
+            ? ayahHighlightingEnabled
+                  ? 'Tap an ayah to highlight it. Use the arrow for controls.'
+                  : 'Only the arrow opens the controls.'
+            : 'Tap the page or use the arrow to show controls.',
+        value: controlsArrowOnly,
+        change: (value) => _saveSetting(
+          StorageManager.saveControlsArrowOnly(value),
+          () => controlsArrowOnly = value,
+        ),
+      ),
+    ], key: _readerKey);
+    final help = group('Help', [
+      row(
+        Icons.bookmark_rounded,
+        'Bookmarks',
+        hint:
+            'Open Saved to keep reading positions across Mushafs. Long-press a position to move or rename it.',
+      ),
+      row(
+        Icons.star_rounded,
+        'Rate the app',
+        onTap: () => AppReview.requestFromUser(),
+      ),
+    ], key: _helpKey);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -222,121 +424,45 @@ class _SettingsState extends State<Settings> {
         'Settings',
         onBack: () => Navigator.pop(context, true),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Text(
-                'السلام عليكم ورحمة الله وبركاته',
-                textDirection: TextDirection.rtl,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 25,
-                  fontFamily: 'NotoNaskh',
-                  fontWeight: FontWeight.bold,
-                  color: p.accent,
+      body: NotificationListener<ScrollEndNotification>(
+        onNotification: _rememberSection,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          child: wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: Column(children: [shortcuts, reader])),
+                    const SizedBox(width: 18),
+                    Expanded(child: Column(children: [appearance, help])),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [shortcuts, appearance, reader, help],
                 ),
-              ),
-            ),
-            _editionCard(p),
-            if (selectedMushaf == MushafEdition.classicId)
-              TextButton(
-                onPressed: () => _pickMushaf(p),
-                child: const Text(
-                  'Switch to Madani 1441H with matching Quran pages',
-                ),
-              ),
-            const SizedBox(height: 14),
-            group(null, [
-              row(
-                Icons.insights_rounded,
-                'Your Quran Journey',
-                onTap: () => open(const ProgressPage()),
-              ),
-              row(
-                Icons.touch_app_outlined,
-                'Tasbeeh',
-                onTap: () => open(const TasbeehPage()),
-              ),
-            ]),
-            group('Appearance', [
-              row(
-                Icons.nights_stay_rounded,
-                'Dark Mode',
-                value: isAppDarkMode,
-                change: _updateAppDarkMode,
-              ),
-              row(
-                Icons.auto_stories_outlined,
-                'Mushaf Dark Mode',
-                value: isDarkMode,
-                change: _updateDarkMode,
-              ),
-              row(
-                Icons.contrast_rounded,
-                'White reader background',
-                value: readerWhiteBackground,
-                change: (value) async {
-                  await StorageManager.saveReaderWhiteBackground(value);
-                  if (mounted) setState(() => readerWhiteBackground = value);
-                },
-              ),
-              _glassSetting(context, p),
-            ]),
-            group('Quran reader', [
-              row(
-                Icons.swipe_rounded,
-                'Fit text in portrait',
-                hint: fitPortraitText
-                    ? 'Swipe in from the edge to see a side symbol. Swipe from the middle to turn pages.'
-                    : 'Show the full page with its margins.',
-                value: fitPortraitText,
-                change: (value) async {
-                  await StorageManager.saveFitPortraitText(value);
-                  if (mounted) setState(() => fitPortraitText = value);
-                },
-              ),
-              row(
-                Icons.highlight_alt_rounded,
-                'Ayah highlighting',
-                value: ayahHighlightingEnabled,
-                change: _updateAyahHighlighting,
-              ),
-              row(
-                Icons.expand_less_rounded,
-                'Open controls with arrow only',
-                hint:
-                    'Tap an ayah to highlight it without opening the controls.',
-                value: controlsArrowOnly,
-                change: (value) async {
-                  await StorageManager.saveControlsArrowOnly(value);
-                  if (mounted) setState(() => controlsArrowOnly = value);
-                },
-              ),
-            ]),
-            group('Help', [
-              row(
-                Icons.bookmark_rounded,
-                'Bookmarks',
-                hint:
-                    'Open Saved to keep reading positions across Mushafs. Long-press a position to move or rename it.',
-              ),
-              row(
-                Icons.star_rounded,
-                'Rate the app',
-                onTap: () => AppReview.requestFromUser(),
-              ),
-            ]),
-          ],
         ),
       ),
     );
   }
 
-  Widget _glassSetting(BuildContext context, AppPalette palette) {
+  Future<void> _saveSetting(Future<void> write, VoidCallback apply) async {
+    try {
+      await write;
+      if (mounted) setState(apply);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save that setting.')),
+      );
+    }
+  }
+
+  Widget _glassSetting(
+    BuildContext context,
+    AppPalette palette, {
+    required bool showIcon,
+  }) {
     final contrast = MediaQuery.highContrastOf(context);
     void setOpacity(double value) =>
         ReaderGlass.setOpacity(value, highContrast: contrast);
@@ -362,8 +488,10 @@ class _SettingsState extends State<Settings> {
             children: [
               Row(
                 children: [
-                  const GlassIcon(Icons.opacity_rounded),
-                  const SizedBox(width: 13),
+                  if (showIcon) ...[
+                    const GlassIcon(Icons.opacity_rounded),
+                    const SizedBox(width: 13),
+                  ],
                   Expanded(
                     child: Text(
                       'Reader glass opacity',
@@ -392,7 +520,15 @@ class _SettingsState extends State<Settings> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        image,
+                        ColoredBox(
+                          color: readerWhiteBackground
+                              ? Colors.white
+                              : Colors.black,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: image,
+                          ),
+                        ),
                         Center(
                           child: GlassPanel(
                             key: const ValueKey('reader-glass-preview'),
@@ -452,8 +588,8 @@ class _SettingsState extends State<Settings> {
                 style: TextStyle(fontSize: 13, color: palette.muted),
                 child: const Row(
                   children: [
-                    Expanded(child: Text('More transparent')),
-                    Text('Opaque'),
+                    Expanded(flex: 2, child: Text('More transparent')),
+                    Expanded(child: Text('Opaque', textAlign: TextAlign.end)),
                   ],
                 ),
               ),
@@ -464,8 +600,32 @@ class _SettingsState extends State<Settings> {
     );
   }
 
-  Widget _editionCard(AppPalette p) {
+  Widget _editionCard(
+    AppPalette p, {
+    required bool compact,
+    required bool showPreview,
+  }) {
     final edition = MushafEdition.of(selectedMushaf);
+    final page = widget.readerPage;
+    final showPage =
+        selectedMushaf == widget.readerMushaf &&
+        page != null &&
+        page >= edition.firstAyahPage &&
+        page <= edition.lastAyahPage;
+    Widget preview = Image.asset(
+      edition.preview,
+      width: compact ? 40 : 58,
+      height: compact ? 56 : 82,
+      fit: BoxFit.contain,
+      cacheWidth: 270,
+      excludeFromSemantics: true,
+    );
+    if (isDarkMode) {
+      preview = ColorFiltered(
+        colorFilter: QuranPageView.invertFilter,
+        child: preview,
+      );
+    }
     return PressMotion(
       child: GlassPanel(
         radius: 30,
@@ -473,40 +633,37 @@ class _SettingsState extends State<Settings> {
         child: InkWell(
           onTap: () => _pickMushaf(p),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 13, 18),
+            padding: compact
+                ? const EdgeInsets.fromLTRB(16, 6, 13, 6)
+                : const EdgeInsets.fromLTRB(16, 12, 13, 12),
             child: Row(
               children: [
-                Transform.rotate(
-                  angle: -.07,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(9),
-                      boxShadow: [
-                        BoxShadow(
-                          color: p.shadow,
-                          blurRadius: 8,
-                          offset: const Offset(2, 4),
-                        ),
-                      ],
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(5),
-                        child: Image.asset(
-                          edition.preview,
-                          width: 58,
-                          height: 82,
-                          fit: BoxFit.contain,
-                          cacheWidth: 270,
-                          excludeFromSemantics: true,
+                if (showPreview) ...[
+                  Transform.rotate(
+                    angle: -.07,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: isDarkMode ? Colors.black : Colors.white,
+                        borderRadius: BorderRadius.circular(9),
+                        boxShadow: [
+                          BoxShadow(
+                            color: p.shadow,
+                            blurRadius: 8,
+                            offset: const Offset(2, 4),
+                          ),
+                        ],
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(5),
+                          child: preview,
                         ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 18),
+                  const SizedBox(width: 18),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -516,19 +673,42 @@ class _SettingsState extends State<Settings> {
                         style: TextStyle(
                           color: p.text,
                           fontWeight: FontWeight.w700,
-                          fontSize: 20,
+                          fontSize: compact ? 18 : 20,
                           letterSpacing: -.6,
                         ),
                       ),
-                      const SizedBox(height: 5),
+                      SizedBox(height: compact ? 2 : 5),
                       Text(
                         edition.title,
                         style: TextStyle(
                           fontSize: 14,
                           height: 1.35,
-                          color: p.muted,
+                          color: p.text.withValues(alpha: .77),
                         ),
                       ),
+                      if (showPage && !edition.legacy)
+                        Padding(
+                          padding: EdgeInsets.only(top: compact ? 2 : 4),
+                          child: Text(
+                            'Reading page ${edition.printedNumber(page)}',
+                            style: TextStyle(
+                              color: p.accent,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      if (edition.legacy) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Switch to Madani 1441H',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: p.accent,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

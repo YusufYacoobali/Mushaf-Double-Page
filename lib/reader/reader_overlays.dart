@@ -177,11 +177,11 @@ extension _ReaderOverlays on _MyPDFViewerState {
     );
   }
 
-  void _showTranslationModal({
+  Future<void> _showTranslationModal({
     int? logicalPage,
     int? focusSurah,
     int? focusAyah,
-  }) {
+  }) async {
     final requestedPage = logicalPage ?? _logicalPage;
     final viewStartPage = _paging!.pagesFor(requestedPage).first;
     // Indexed mushafs show the exact ayahs on the current physical page;
@@ -203,7 +203,7 @@ extension _ReaderOverlays on _MyPDFViewerState {
       );
       return;
     }
-    TranslationModal.show(
+    final target = await TranslationModal.show(
       context,
       logicalPage: viewStartPage,
       mushaf: _mushaf,
@@ -213,10 +213,19 @@ extension _ReaderOverlays on _MyPDFViewerState {
         for (final b in _bookmarks.where((b) => b.isAyah))
           '${b.surahNumber}:${b.ayah}',
       },
-      onToggleAyahBookmark: _toggleAyahBookmark,
-      focusSurah: focusSurah,
-      focusAyah: focusAyah,
+      onToggleAyahBookmark: (s, a, page, add) async {
+        await _toggleAyahBookmark(s, a, page, add);
+        return mounted &&
+            _bookmarks.any(
+                  (b) => b.isAyah && b.surahNumber == s && b.ayah == a,
+                ) ==
+                add;
+      },
+      focusSurah: focusSurah ?? (_selPage != null ? _selSurah : null),
+      focusAyah: focusAyah ?? (_selPage != null ? _selAyah : null),
+      focusPage: _selPage,
     );
+    if (mounted && target != null) _readTarget(target);
   }
 
   void _showAudioModal() {

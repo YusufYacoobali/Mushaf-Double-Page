@@ -14,6 +14,7 @@ import '../components/bookmark_modal.dart';
 import '../components/nav_bar_icon.dart';
 import '../components/reader_audio_controls.dart';
 import '../components/reader_dock.dart';
+import '../components/reader_location.dart';
 import '../components/reader_opening.dart';
 import '../components/translation_modal.dart';
 import '../logic/quran_audio_controller.dart';
@@ -25,6 +26,7 @@ import '../models/quran_audio.dart';
 import '../pages/mushaf_picker.dart';
 import '../pages/page_view.dart';
 import '../pages/settings.dart';
+import '../pages/study_tools.dart';
 import '../progress/daily_reading_card.dart';
 import '../progress/journey_tracking.dart';
 import '../progress/reading_progress_store.dart';
@@ -448,12 +450,47 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     _onScreenTap();
   }
 
+  void _readTarget(StudyTarget target) {
+    final leaf = target.page;
+    final page =
+        leaf != null &&
+            PageAyahIndex.containsAyah(
+              leaf,
+              target.surah,
+              target.ayah,
+              mushaf: _mushaf,
+            )
+        ? leaf
+        : PageAyahIndex.pageOfAyah(target.surah, target.ayah, mushaf: _mushaf);
+    if (page == null) return;
+    _jumpToReadingPage(page, surah: target.surah);
+    _highlightAyah(page, target.surah, target.ayah);
+  }
+
   Future<void> _openSettings() async {
-    await Navigator.push(
+    final target = await Navigator.push<Object?>(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            Settings(readerMushaf: _mushaf, readerPage: _logicalPage),
+        builder: (settingsContext) => Settings(
+          readerMushaf: _mushaf,
+          readerPage: _logicalPage,
+          onStudyTools: () async {
+            await MyApp.of(settingsContext)?.reloadTheme();
+            final edition = await StorageManager.getMushaf();
+            await PageAyahIndex.ensureLoaded(edition);
+            if (!settingsContext.mounted ||
+                ModalRoute.isCurrentOf(settingsContext) != true) {
+              return;
+            }
+            final result = await StudyTools.show(
+              settingsContext,
+              mushaf: edition,
+            );
+            if (result != null && settingsContext.mounted) {
+              Navigator.pop(settingsContext, result);
+            }
+          },
+        ),
       ),
     );
 
@@ -479,6 +516,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     });
 
     await _refreshEdition();
+    if (mounted && target is StudyTarget) _readTarget(target);
   }
 
   Future<void> _repairPage() async {
@@ -613,6 +651,17 @@ class _MyPDFViewerState extends State<MyPDFViewer>
               settled: () => _paging!.settled,
               child: Stack(
                 children: [
+                  if (_isScrollbarVisible && _dailyWelcome == null)
+                    ReaderLocation(
+                      layout: layout,
+                      scale: _pageScalePortrait,
+                      edition: _edition,
+                      page: _logicalPage,
+                      onWhite: _readerWhite,
+                      selected: _selPage == _logicalPage
+                          ? (_selSurah, _selAyah)
+                          : null,
+                    ),
                   NotificationListener<PageRepairRequested>(
                     onNotification: (_) {
                       unawaited(_repairPage());

@@ -1,9 +1,9 @@
-import '../glass.dart';
 import 'package:flutter/material.dart';
 
 import '../../utils/app_palette.dart';
 import '../../utils/surah_mapper.dart';
 import '../../utils/surah_summary_manager.dart';
+import '../glass.dart';
 
 class SurahSummarySheet extends StatefulWidget {
   final SurahRange surah;
@@ -14,214 +14,197 @@ class SurahSummarySheet extends StatefulWidget {
     required this.fontSize,
   });
 
-  static const Map<String, ({double heading, double body})> _sizes = {
-    'Small': (heading: 13.0, body: 13.0),
-    'Medium': (heading: 14.0, body: 15.0),
-    'Large': (heading: 16.0, body: 17.0),
-  };
-
   @override
   State<SurahSummarySheet> createState() => _SurahSummarySheetState();
 }
 
 class _SurahSummarySheetState extends State<SurahSummarySheet> {
   bool _urdu = false;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Study can be opened before the reader has preloaded its summaries.
+    if (SurahSummaryManager.get(widget.surah.surah) == null) _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      await SurahSummaryManager.load();
+    } catch (_) {
+      // Keep the rest of Study usable when this asset cannot be opened.
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
-    final summary = SurahSummaryManager.get(widget.surah.surah, urdu: _urdu);
-    final sizes = SurahSummarySheet._sizes[widget.fontSize]!;
+    final p = AppPalette.of(context);
+    final sections = SurahSummaryManager.get(
+      widget.surah.surah,
+      urdu: _urdu,
+    )?.sections;
 
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.7,
-      minChildSize: 0.4,
-      maxChildSize: 0.95,
-      builder: (context, scrollController) {
-        return GlassSheet(
-          child: Column(
+      initialChildSize: MediaQuery.sizeOf(context).height < 480 ? .92 : .76,
+      minChildSize: .4,
+      maxChildSize: .95,
+      builder: (context, controller) => GlassSheet(
+        // Keep the controls in the same scroll view as the text so even a
+        // partially collapsed landscape sheet can reach every action.
+        child: Scrollbar(
+          controller: controller,
+          radius: const Radius.circular(10),
+          child: ListView(
+            controller: controller,
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              MediaQuery.paddingOf(context).bottom + 24,
+            ),
             children: [
-              // Drag handle
-              Padding(
-                padding: const EdgeInsets.only(top: 10, bottom: 10),
-                child: Container(
-                  width: 40,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: palette.border,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-
-              // Header: surah name + language toggle
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 16, 12),
-                child: Row(
+              _header(p),
+              const Divider(height: 24),
+              if (_loading)
+                const LinearProgressIndicator()
+              else if (sections == null || sections.isEmpty)
+                Column(
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.surah.name,
-                            style: TextStyle(
-                              color: palette.text,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            'Summary',
-                            style: TextStyle(
-                              color: palette.muted,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // Language pill toggle
-                    Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: palette.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: palette.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _LangSegment(
-                            palette: palette,
-                            label: 'English',
-                            active: !_urdu,
-                            onTap: () => setState(() => _urdu = false),
-                          ),
-                          _LangSegment(
-                            palette: palette,
-                            label: 'اردو',
-                            active: _urdu,
-                            onTap: () => setState(() => _urdu = true),
-                          ),
-                        ],
-                      ),
+                    const Text('No summary available'),
+                    TextButton(
+                      onPressed: _load,
+                      child: const Text('Try again'),
                     ),
                   ],
-                ),
-              ),
-
-              Divider(height: 1, color: palette.border),
-
-              // Content
-              Expanded(
-                child: summary == null
-                    ? Center(
-                        child: Text(
-                          'No summary available',
-                          style: TextStyle(color: palette.muted),
-                        ),
-                      )
-                    : Scrollbar(
-                        controller: scrollController,
-                        thumbVisibility: true,
-                        radius: const Radius.circular(10),
-                        thickness: 6,
-                        child: ListView.builder(
-                          controller: scrollController,
-                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-                          itemCount: summary.sections.length,
-                          itemBuilder: (context, i) {
-                            final section = summary.sections[i];
-                            if (section.isHeading) {
-                              return Padding(
-                                padding: const EdgeInsets.only(
-                                  top: 20,
-                                  bottom: 6,
-                                ),
-                                child: Text(
-                                  section.text,
-                                  textDirection: _urdu
-                                      ? TextDirection.rtl
-                                      : TextDirection.ltr,
-                                  style: TextStyle(
-                                    color: palette.accent,
-                                    fontSize: sizes.heading,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.2,
-                                  ),
-                                ),
-                              );
-                            }
-                            final paras = section.text
-                                .split('\n\n')
-                                .map((p) => p.trim())
-                                .where((p) => p.isNotEmpty)
-                                .toList();
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                for (final para in paras)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 36),
-                                    child: Text(
-                                      para,
-                                      textDirection: _urdu
-                                          ? TextDirection.rtl
-                                          : TextDirection.ltr,
-                                      style: TextStyle(
-                                        color: palette.text,
-                                        fontSize: sizes.body,
-                                        height: 1.6,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-              ),
+                )
+              else
+                for (final section in sections)
+                  for (final paragraph in section.text.split('\n\n'))
+                    if (paragraph.trim().isNotEmpty)
+                      _paragraph(p, paragraph.trim(), section.isHeading),
             ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
-}
 
-class _LangSegment extends StatelessWidget {
-  final AppPalette palette;
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  const _LangSegment({
-    required this.palette,
-    required this.label,
-    required this.active,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: active ? palette.accent : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
+  Widget _header(AppPalette p) {
+    final size = MediaQuery.sizeOf(context);
+    final short =
+        size.width >= 560 &&
+        size.height < 500 &&
+        MediaQuery.textScalerOf(context).scale(16) <= 20;
+    final languages = Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final urdu in [false, true])
+          Semantics(
+            selected: urdu == _urdu,
+            inMutuallyExclusiveGroup: true,
+            child: TextButton(
+              onPressed: () => setState(() => _urdu = urdu),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(98, 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 8,
+                ),
+                backgroundColor: urdu == _urdu ? p.accent : p.surfaceRaised,
+                foregroundColor: urdu == _urdu ? p.onAccent : p.surfaceText,
+              ),
+              child: Text(
+                urdu ? 'اردو' : 'English',
+                textDirection: urdu ? TextDirection.rtl : TextDirection.ltr,
+                style: TextStyle(
+                  fontFamily: urdu ? 'NotoNaskh' : null,
+                  fontSize: urdu ? 18 : 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: Container(
+            width: 40,
+            height: 5,
+            decoration: BoxDecoration(
+              color: p.border,
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
         ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      widget.surah.name,
+                      style: TextStyle(
+                        color: p.text,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'Summary',
+                    style: TextStyle(color: p.surfaceMuted, fontSize: 14),
+                  ),
+                ],
+              ),
+            ),
+            if (short) languages,
+            IconButton(
+              tooltip: 'Close summary',
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ],
+        ),
+        if (!short) ...[const SizedBox(height: 14), languages],
+      ],
+    );
+  }
+
+  Widget _paragraph(AppPalette p, String text, bool heading) {
+    final size = switch (widget.fontSize) {
+      'Small' => 14.0,
+      'Large' => 18.0,
+      _ => 16.0,
+    };
+    return Padding(
+      padding: EdgeInsets.only(top: heading ? 8 : 0, bottom: heading ? 6 : 16),
+      child: Semantics(
+        header: heading,
         child: Text(
-          label,
+          text,
+          textDirection: _urdu ? TextDirection.rtl : TextDirection.ltr,
+          textAlign: TextAlign.start,
+          locale: _urdu ? const Locale('ur') : const Locale('en'),
           style: TextStyle(
-            color: active ? palette.onAccent : palette.muted,
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
+            color: heading ? p.accent : p.surfaceText,
+            fontSize: size + (_urdu ? 2 : 0) + (heading ? 1 : 0),
+            fontFamily: _urdu ? 'NotoNaskh' : null,
+            fontWeight: heading ? FontWeight.w700 : FontWeight.w400,
+            height: _urdu ? 1.9 : 1.6,
           ),
         ),
       ),

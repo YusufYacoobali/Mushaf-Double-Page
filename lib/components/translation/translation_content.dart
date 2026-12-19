@@ -1,3 +1,4 @@
+import '../../models/quran_audio.dart' show quranAyahCounts, quranSurahs;
 import '../../utils/arabic_text_manager.dart';
 import '../../utils/page_ayah_index.dart';
 import '../../utils/surah_mapper.dart';
@@ -28,8 +29,25 @@ class TranslationAyah extends TranslationEntry {
   final Map<String, String> translations;
   final Map<String, String> tafseers;
 
+  String get reference => '$surah:$ayah';
+
+  /// The original plain body, without attribution. Use [citation] for exports.
   String get textForSharing =>
       [...translations.values, ...tafseers.values].join('\n\n');
+
+  /// Keep commentary distinct from the ayah and include it only by request.
+  String citation({required bool includeArabic, bool includeTafsir = false}) =>
+      [
+        'Quran $reference · ${quranSurahs[surah - 1].name}',
+        if (includeArabic && arabic.trim().isNotEmpty) arabic,
+        for (final source in translations.entries)
+          if (source.value.trim().isNotEmpty)
+            '${source.value}\n— ${source.key}',
+        if (includeTafsir)
+          for (final source in tafseers.entries)
+            if (source.value.trim().isNotEmpty)
+              'Tafsir · ${source.key}\n${source.value}',
+      ].join('\n\n');
 }
 
 class TranslationContentLoader {
@@ -82,12 +100,15 @@ class TranslationContentLoader {
       for (final source in preferences.tafseers)
         source: await TafseerManager.getSurah(surah, source),
     };
-    final arabic = await ArabicTextManager.getSurah(
-      surah,
-      source: preferences.arabicScript,
-    );
-    // Whole-surah mode follows the first selected translation's numbered verses.
-    final numbers = ayahs ?? (translations.values.first.keys.toList()..sort());
+    final arabic = preferences.showArabic
+        ? await ArabicTextManager.getSurah(
+            surah,
+            source: preferences.arabicScript,
+          )
+        : const <int, String>{};
+    // Missing translation rows must never hide an ayah in whole-surah mode.
+    final numbers =
+        ayahs ?? [for (var n = 1; n <= quranAyahCounts[surah - 1]; n++) n];
     return [
       for (final number in numbers)
         TranslationAyah(
