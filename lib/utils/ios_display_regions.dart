@@ -13,6 +13,7 @@ class IosDisplayRegions {
       rawDivisions = divisions;
     }
     if (!size.width.isFinite || !size.height.isFinite || size.isEmpty) return;
+    _cameraOnLeft = event['cameraOnLeft'] == true;
     final strip = event['coverStrip'];
     final obstructions = event['coverObstructions'];
     if (closed &&
@@ -36,6 +37,9 @@ class IosDisplayRegions {
     ];
   }
   Size size = Size.zero;
+  bool _cameraOnLeft = false;
+  bool cameraOnLeftFor(Size viewport) =>
+      _cameraOnLeft && viewport.width > viewport.height && matches(viewport);
   bool closed = false;
   Rect? coverStrip;
   List<Rect> coverObstructions = const [];

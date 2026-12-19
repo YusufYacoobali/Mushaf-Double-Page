@@ -144,6 +144,7 @@ class ContinuousPcmBackend implements AudioPlaybackBackend {
   int _generation = 0, _command = 0, _index = 0, _frames = 0, _buffered = 0;
   bool _playing = false, _disposed = false, _failed = false;
   bool _queueFinished = false;
+  bool _sessionPrimed = false;
   Future<void>? _disposal;
   ProcessingState _state = ProcessingState.idle;
   int underruns = 0;
@@ -166,8 +167,8 @@ class ContinuousPcmBackend implements AudioPlaybackBackend {
     microseconds: frames * Duration.microsecondsPerSecond ~/ sampleRate,
   );
 
-  /// Safe only when restarting this native decoder on the same prepared file.
-  /// Round the microseconds UP so prepare's floor conversion is frame-exact.
+  /// Only trust the rendered cursor on this occurrence of the same file.
+  /// Round up so the native decoder's floor conversion is frame-exact.
   Duration? recoveryPosition(String occurrence, AudioSource? source) {
     final row = _row;
     if (row == null ||
@@ -280,9 +281,20 @@ class ContinuousPcmBackend implements AudioPlaybackBackend {
     if (underruns > previousUnderruns) {
       debugPrint('Quran PCM underrun: $diagnostics');
     }
-    final row = _rows
-        .where((r) => _frames >= r.start && (r.end == null || _frames < r.end!))
-        .firstOrNull;
+    // At EOF the playhead is one frame past the final sample. If Flutter
+    // missed the last transition, keeping its old index requeues heard audio.
+    final atEnd =
+        raw['state'] == 'completed' &&
+        _rows.isNotEmpty &&
+        _rows.last.end == _frames;
+    final row = atEnd
+        ? _rows.last
+        : _rows
+              .where(
+                (r) =>
+                    _frames >= r.start && (r.end == null || _frames < r.end!),
+              )
+              .firstOrNull;
     final index = row == null
         ? -1
         : _sources.indexWhere((s) => _id(s) == row.id);
@@ -358,9 +370,10 @@ class ContinuousPcmBackend implements AudioPlaybackBackend {
   }
 
   @override
-  Future<void> finishQueue() {
+  Future<void> finishQueue() async {
+    if (_queueFinished) return;
     _queueFinished = true;
-    return _invoke('finish');
+    await _invoke('finish');
   }
 
   @override
@@ -368,11 +381,22 @@ class ContinuousPcmBackend implements AudioPlaybackBackend {
     if (mode != LoopMode.off) throw UnsupportedError('Controller owns repeats');
   }
 
+  /// Establish the iOS output route before AVAudioEngine connects its nodes
+  /// and queues buffers. An activation afterwards can invalidate that graph.
+  Future<void> primeSession() async {
+    final command = _command;
+    if (!await _activateSession(true)) throw StateError('Audio focus denied');
+    if (!_disposed && _disposal == null && command == _command) {
+      _sessionPrimed = true;
+    }
+  }
+
   @override
   Future<void> play() async {
     final command = ++_command;
-    if (!await _activateSession(true)) throw StateError('Audio focus denied');
+    if (!_sessionPrimed) await primeSession();
     if (_disposed || _disposal != null || command != _command) return;
+    _sessionPrimed = false;
     _playing = true;
     await _invoke('play');
     _emitState();
@@ -381,6 +405,7 @@ class ContinuousPcmBackend implements AudioPlaybackBackend {
   @override
   Future<void> pause() async {
     _command++;
+    _sessionPrimed = false;
     _playing = false;
     _emitState();
     await _invoke('pause');
@@ -389,6 +414,7 @@ class ContinuousPcmBackend implements AudioPlaybackBackend {
   @override
   Future<void> stop() async {
     _command++;
+    _sessionPrimed = false;
     _generation = ++_nextGeneration;
     _playing = false;
     _state = ProcessingState.idle;

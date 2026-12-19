@@ -9,16 +9,17 @@ import '../utils/app_palette.dart';
 import '../utils/app_motion.dart';
 import '../utils/reader_layout.dart';
 
-/// Keep the v4 phone dock in screen coordinates so ReaderDock applies iPhone
-/// insets once. Partitioned/adaptive layouts still own a hinge-safe region.
+/// Phone docks use screen coordinates. Partitioned layouts own a hinge-safe region.
 class ReaderDockOverlay extends StatelessWidget {
   const ReaderDockOverlay({
     super.key,
     required this.layout,
     required this.child,
+    this.cameraOnLeft = false,
   });
   final ReaderLayout layout;
   final Widget child;
+  final bool cameraOnLeft;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +29,7 @@ class ReaderDockOverlay extends StatelessWidget {
         Theme.of(context).platform == TargetPlatform.iOS &&
         size.width > size.height &&
         size.shortestSide < 600 &&
+        !layout.centerSideDock &&
         layout.spreadLayout == ReaderSpreadLayout.centeredLandscape &&
         layout.usableContentBounds == (Offset.zero & size) &&
         !media.displayFeatures.any(
@@ -35,15 +37,24 @@ class ReaderDockOverlay extends StatelessWidget {
               feature.type == DisplayFeatureType.fold ||
               feature.type == DisplayFeatureType.hinge,
         );
-    // v4 positioned the iPhone side dock against the screen. ReaderDock itself
-    // owns the notch/home-indicator offsets; wrapping it in a safe region would
-    // shift the collapsed edge tab and apply different expanded coordinates.
+    // Only discount a mirrored inset when UIKit confirms a clear right edge.
+    // Keep right-side cutouts and unknown orientations protected.
+    final mirroredInset =
+        iPhoneLandscape &&
+        cameraOnLeft &&
+        media.padding.left == media.padding.right &&
+        !media.displayFeatures.any(
+          (f) =>
+              f.type == DisplayFeatureType.cutout &&
+              f.bounds.right > size.width / 2,
+        );
     final scoped = _ReaderDockRegion(
       centerSideDock: layout.centerSideDock,
+      iPhoneLandscape: iPhoneLandscape,
+      mirroredInset: mirroredInset,
       child: child,
     );
-    if (layout.fullWidthPortrait ||
-        (iPhoneLandscape && !layout.centerSideDock)) {
+    if (layout.fullWidthPortrait || iPhoneLandscape) {
       return scoped;
     }
     // The portrait reading band already owns the horizontal insets. Leave
@@ -67,11 +78,18 @@ class ReaderDockOverlay extends StatelessWidget {
 }
 
 class _ReaderDockRegion extends InheritedWidget {
-  const _ReaderDockRegion({required this.centerSideDock, required super.child});
-  final bool centerSideDock;
+  const _ReaderDockRegion({
+    required this.centerSideDock,
+    required this.iPhoneLandscape,
+    required this.mirroredInset,
+    required super.child,
+  });
+  final bool centerSideDock, iPhoneLandscape, mirroredInset;
   @override
   bool updateShouldNotify(_ReaderDockRegion oldWidget) =>
-      oldWidget.centerSideDock != centerSideDock;
+      oldWidget.centerSideDock != centerSideDock ||
+      oldWidget.iPhoneLandscape != iPhoneLandscape ||
+      oldWidget.mirroredInset != mirroredInset;
 }
 
 class ReaderDock extends StatelessWidget {
@@ -131,12 +149,9 @@ class ReaderDock extends StatelessWidget {
       );
     }
     final safe = MediaQuery.paddingOf(context);
-    final centerSide =
-        !portrait &&
-        (context
-                .dependOnInheritedWidgetOfExactType<_ReaderDockRegion>()
-                ?.centerSideDock ??
-            false);
+    final region = context
+        .dependOnInheritedWidgetOfExactType<_ReaderDockRegion>();
+    final centerSide = !portrait && (region?.centerSideDock ?? false);
     // iOS keeps the pull tab near the physical edge. Android's system navigation
     // bar can occupy the bottom or right edge, so the collapsed tab must clear it
     // as well as the expanded controls. Avoid adding the inset and margin twice.
@@ -144,7 +159,9 @@ class ReaderDock extends StatelessWidget {
     final collapsedBottom = isIOS ? 16.0 : math.max(8.0, safe.bottom);
     final collapsedRight = isIOS ? 4.0 : math.max(4.0, safe.right);
     final expandedBottom = math.max(collapsedBottom, safe.bottom);
-    final expandedRight = math.max(6.0, safe.right);
+    final expandedRight = region?.mirroredInset == true
+        ? 6.0
+        : math.max(6.0, safe.right);
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: expanded ? 1 : 0),
       duration: AppMotion.duration(context, expanded),
@@ -165,7 +182,13 @@ class ReaderDock extends StatelessWidget {
           builder: (context, extra, _) {
             final contents = KeyedSubtree(
               key: geometryKey,
-              child: _contents(context, reveal, extra, centerSide),
+              child: _contents(
+                context,
+                reveal,
+                extra,
+                centerSide,
+                pinNavigation: region?.iPhoneLandscape ?? false,
+              ),
             );
             return centerSide
                 ? Align(
@@ -184,8 +207,9 @@ class ReaderDock extends StatelessWidget {
     BuildContext context,
     double reveal,
     double extra,
-    bool centerSide,
-  ) {
+    bool centerSide, {
+    bool pinNavigation = false,
+  }) {
     // Selection and playback update the same surface in place. Only entering or
     // leaving the contextual state animates the secondary bar's visibility.
     final contextPanel = MotionSwitcher(
@@ -340,6 +364,15 @@ class ReaderDock extends StatelessWidget {
         ),
       );
     }
+    // On iPhone the ayah controls open inward, leaving the navigation
+    // buttons at the same screen coordinates throughout the animation.
+    final secondary = Positioned(
+      left: pinNavigation ? 20 : 78,
+      width: 52,
+      top: 0,
+      bottom: 0,
+      child: fading(Center(child: SingleChildScrollView(child: contextPanel))),
+    );
     return SizedBox(
       width: 22 + (50 + extra) * reveal,
       child: Stack(
@@ -347,21 +380,14 @@ class ReaderDock extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           if (reveal > 0) ...[
+            if (pinNavigation) secondary,
             Positioned(
-              left: 20 + 10 * (1 - reveal),
+              left: 20 + (pinNavigation ? extra : 0) + 10 * (1 - reveal),
               top: 0,
               bottom: 0,
               child: fading(panel),
             ),
-            Positioned(
-              left: 78,
-              width: 52,
-              top: 0,
-              bottom: 0,
-              child: fading(
-                Center(child: SingleChildScrollView(child: contextPanel)),
-              ),
-            ),
+            if (!pinNavigation) secondary,
           ],
           tab,
         ],

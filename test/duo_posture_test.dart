@@ -89,7 +89,7 @@ void main() {
   });
   for (final page in [1, 4, 237, 624, 851]) {
     test(
-      'book preserves focused $page, pairs forward, and advances by two',
+      'book preserves focus and printed side of $page, and turns a spread',
       () {
         final paging = ReaderPaging(initialPage: page, lastPage: 851);
         paging.configure(ReaderPageMode.single);
@@ -98,18 +98,17 @@ void main() {
         final staleOperation = paging.operation;
         paging.settleDrag(commit: true);
         paging.configure(ReaderPageMode.dualScreenBook);
-        expect(paging.visiblePages, [page, if (page < 851) page + 1]);
+        final right = page - page % 2;
+        expect(paging.focusedPage, page);
+        expect(paging.visiblePages, [if (right > 0) right, right + 1]);
         expect(paging.pagesFor(page), paging.visiblePages);
         expect(paging.completeTurn(staleOperation), isFalse);
-        if (page + 2 <= 851) {
+        if (right + 2 <= 851) {
           paging.startDrag(1);
           final operation = paging.operation;
           paging.settleDrag(commit: true);
           expect(paging.completeTurn(operation), isTrue);
-          expect(paging.visiblePages, [
-            page + 2,
-            if (page + 3 <= 851) page + 3,
-          ]);
+          expect(paging.visiblePages, [right + 2, right + 3]);
         }
         final focused = paging.focusedPage;
         paging.configure(ReaderPageMode.single);
@@ -119,7 +118,7 @@ void main() {
     );
   }
   test(
-    'both book pairings include every page once, without out-of-range leaves',
+    'both focus sides include every page once, without out-of-range leaves',
     () {
       for (final initial in [4, 237]) {
         for (final last in [624, 851]) {
@@ -127,10 +126,9 @@ void main() {
           paging.configure(ReaderPageMode.dualScreenBook);
           final pages = <int>[];
           for (var i = 0; i < paging.pageCount; i++) {
-            final first = paging.firstPageAt(i);
             pages.addAll([
-              for (var p = first; p < first + 2; p++)
-                if (p >= 1 && p <= last) p,
+              ?paging.pageAt(i, left: false),
+              ?paging.pageAt(i, left: true),
             ]);
           }
           expect(pages, List.generate(last, (i) => i + 1));

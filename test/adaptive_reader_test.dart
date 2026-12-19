@@ -56,6 +56,10 @@ void main() {
       for (final zoom in [.6, 1.0]) {
         await tester.pumpWidget(
           MaterialApp(
+            builder: (_, child) => Directionality(
+              textDirection: zoom == 1 ? TextDirection.rtl : TextDirection.ltr,
+              child: child!,
+            ),
             home: AdaptiveQuranPages(
               mushaf: edition.id,
               paging: paging,
@@ -551,7 +555,7 @@ void main() {
     );
   }
   testWidgets(
-    'book hinge shows current then next page, with safe taps and controls',
+    'book hinge keeps a left-page focus on the left with safe taps and controls',
     (tester) async {
       tester.view.physicalSize = const Size(950, 669);
       tester.view.devicePixelRatio = 1;
@@ -627,16 +631,17 @@ void main() {
         findsNothing,
       );
       expect(layout.pageMode, ReaderPageMode.dualScreenBook);
-      expect(paging.visiblePages, [237, 238]);
+      expect(paging.focusedPage, 237);
+      expect(paging.visiblePages, [236, 237]);
       expect(
-        tester.getRect(find.byKey(const ValueKey('quran-page-237'))).left,
+        tester.getRect(find.byKey(const ValueKey('quran-page-236'))).left,
         greaterThanOrEqualTo(hinge.right),
       );
       expect(
-        tester.getRect(find.byKey(const ValueKey('quran-page-238'))).right,
+        tester.getRect(find.byKey(const ValueKey('quran-page-237'))).right,
         lessThanOrEqualTo(hinge.left),
       );
-      for (final page in [237, 238]) {
+      for (final page in [236, 237]) {
         final rect = tester.getRect(find.byKey(ValueKey('quran-page-$page')));
         expect(rect.overlaps(hinge), isFalse);
         expect(

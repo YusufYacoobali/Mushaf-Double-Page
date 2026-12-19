@@ -40,7 +40,6 @@ class ReaderPaging extends ChangeNotifier {
   ReaderPageMode _mode = ReaderPageMode.single;
   ReaderPageMode get mode => _mode;
 
-  int _bookStart = 1;
   int _generation = 0, _operation = 0;
   int? _commandOperation;
   int get generation => _generation;
@@ -75,8 +74,8 @@ class ReaderPaging extends ChangeNotifier {
   int get index => indexFor(focusedPage);
   // The original scans begin with a single left cover. The other scans
   // open on Al-Fatihah on the right, even when its file number is odd.
-  int get _spreadStart =>
-      book ? _bookStart : firstPage - (openingBlank ? 1 : 0);
+  // A hinge changes the available area, never the binding of the book.
+  int get _spreadStart => firstPage - (openingBlank ? 1 : 0);
   int get pageCount => singlePage
       ? lastPage - firstPage + 1
       : (lastPage - _spreadStart) ~/ 2 + 1;
@@ -85,8 +84,6 @@ class ReaderPaging extends ChangeNotifier {
   int rightPageAt(int index) => _spreadStart + index * 2;
   int firstPageAt(int index) => singlePage
       ? firstPage + index
-      : book
-      ? rightPageAt(index)
       : rightPageAt(index).clamp(firstPage, lastPage);
 
   /// Physical position on the open spread. A blank boundary leaf has no file.
@@ -115,9 +112,6 @@ class ReaderPaging extends ChangeNotifier {
       firstPage,
       lastPage,
     );
-    if (next == ReaderPageMode.dualScreenBook) {
-      _bookStart = firstPage - (focusedPage - firstPage) % 2;
-    }
     _mode = next;
     if (focusPage != null) _commandOperation = null;
     _invalidate(reached: focusPage == null);

@@ -1,5 +1,8 @@
 # iOS playback during Tasbeeh interaction
 
+This covers the continuous queue. Single, unrepeated ayahs with no separate
+introduction now use the local file player for the entire selection.
+
 The reported symptom was repeated glitches that recovered while a queue of three
 short surahs played during Tasbeeh interaction. The supplied console output shows
 UIKit keyboard/layout warnings and a gesture timeout, without a PCM error or
@@ -44,9 +47,9 @@ when its observed underrun count increases, plus the cursor on backend handoff.
 Transient shortages retain the output, frame clock and occurrence order. They do
 not restart an ayah or skip to the next recording. Error snapshots adopt the
 latest rendered cursor before fallback, including boundaries the UI missed while
-busy. The existing unrecoverable-failure policy still restarts that current ayah
-from its beginning after disposing the native engine; this is not sample-exact
-continuation between different decoders.
+busy. After one native retry, the backup player receives the most recent
+confirmed playback time for that occurrence. Only the same-decoder retry
+resumes at an exact sample. See [continuous playback](continuous-everyayah-engine.md).
 
 ## Verification and device follow-up
 

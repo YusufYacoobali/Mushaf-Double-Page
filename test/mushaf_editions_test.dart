@@ -114,12 +114,30 @@ void main() {
       }
     });
 
-    test('$id displays every readable file exactly once in each mode', () {
+    test('$id preserves every printed side from either focused leaf', () {
+      // Source PDF file pages, including front matter. The opening ornament
+      // and outer margin put Al-Fatihah on the right even in prints numbered 2.
+      const fatihaFiles = {
+        'indopak_tajweed': 4,
+        'madani': 4,
+        'indopak_classic_11': 10,
+        'indopak_classic_13': 1,
+        'indopak_classic_15': 2,
+        'indopak_classic_16': 3,
+        'indopak_tajweed_15': 2,
+        'indopak_tajweed_16': 6,
+        'madani_1441h_15': 4,
+        'madani_tajweed_15': 10,
+        'madani_shamarly_15': 4,
+      };
+      final fatiha = fatihaFiles[id]!;
+      expect(PageAyahIndex.pageOfAyah(1, 1, mushaf: id), fatiha);
       final paging = ReaderPaging.forEdition(edition, edition.firstPage);
       addTearDown(paging.dispose);
       for (final mode in ReaderPageMode.values) {
         for (final offset in [0, 1]) {
-          paging.configure(mode, focusPage: edition.firstPage + offset);
+          paging.configure(mode, focusPage: fatiha + offset);
+          expect(paging.focusedPage, fatiha + offset);
           final pages = [
             for (var i = 0; i < paging.pageCount; i++) ...[
               ?paging.pageAt(i, left: false),
@@ -133,11 +151,13 @@ void main() {
             paging.pagesFor(edition.lastAyahPage),
             contains(edition.lastAyahPage),
           );
-          if (mode == ReaderPageMode.spread) {
-            expect(paging.pagesFor(edition.firstAyahPage), [
-              edition.firstAyahPage,
-              edition.firstAyahPage + 1,
-            ]);
+          if (!paging.singlePage) {
+            expect(paging.visiblePages, [fatiha, fatiha + 1]);
+            for (final page in pages) {
+              final left = (page - fatiha).isOdd;
+              final actual = paging.pageAt(paging.indexFor(page), left: left);
+              if (actual != page) fail('$id $mode wrong side for file $page');
+            }
           }
         }
       }

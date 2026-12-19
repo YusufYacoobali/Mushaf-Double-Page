@@ -32,6 +32,12 @@ def scan_ratio(edition, page):
     return {"madani": 2096 / 3008, "indopak_tajweed": 721 / 1058}[edition]
 
 
+def right_file_page(edition, focus):
+    # File containing Al-Fatihah in each of the native capture fixtures.
+    opening = {"indopak_tajweed": 4, "madani": 4, "madani_shamarly_15": 4}[edition]
+    return focus - (focus - opening) % 2
+
+
 def rect(left, top, width, height):
     return dict(left=left, top=top, width=width, height=height)
 
@@ -62,7 +68,8 @@ def assert_capture_state(data, expected_zoom=None, expected_mode=None, after=Non
     if expected_page is not None:
         expected_pages = {str(expected_page)}
         if mode != "single":
-            expected_pages.add(str(expected_page + 1))
+            right = right_file_page(data["edition"], expected_page)
+            expected_pages = {str(right), str(right + 1)}
         assert data["focusedPage"] == expected_page and set(data["pages"]) == expected_pages, (
             "wrong requested Quran pages"
         )
@@ -177,6 +184,7 @@ def check_geometry(data, posture, phase="initial", state=None):
         assert data["scroll"] is None
     else:
         assert int(pages[0][0]) == int(pages[1][0]) + 1, "wrong RTL page order"
+        assert int(pages[1][0]) == right_file_page(data["edition"], data["focusedPage"]), "wrong printed spread"
         left_ratio, right_ratio = [scan_ratio(data["edition"], page) for page, _ in pages]
         if mode == "spread":
             assert len(panels) == 1
@@ -224,7 +232,7 @@ def check_geometry(data, posture, phase="initial", state=None):
             assert len(panels) == 2, "book needs two physical panels"
             left, right = panels
             assert left["top"] == right["top"] and left["height"] == right["height"]
-            assert bounds(left)[2] <= right["left"] and int(pages[1][0]) == data["focusedPage"]
+            assert bounds(left)[2] <= right["left"]
             regions = panels
             # Preserve the real hinge and control-safe panels, but do not reserve
             # the home-swipe strip beneath an otherwise unobstructed iOS book.
@@ -359,7 +367,7 @@ def verify(
             # The frame fits the wider scan, but each leaf is aligned to
             # the hinge. Sample the actual paper edge of the narrower leaf.
             paper_width = (b - t) * scan_ratio(data["edition"], page)
-            if int(page) == data["focusedPage"]:
+            if int(page) == right_file_page(data["edition"], data["focusedPage"]):
                 r = l + paper_width
             else:
                 l = r - paper_width

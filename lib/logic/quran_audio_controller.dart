@@ -32,7 +32,9 @@ class _QueueEntry {
   AudioFailure? failure;
   String? path;
   bool urgentPreparation = false;
-  bool retriedRenderedPosition = false;
+  // Preparing a replacement decoder clears its clock. Retain the last
+  // confirmed point on this occurrence in case preparation itself fails.
+  Duration? pcmRetryPosition;
   bool invertRightChannel = false;
   int attempts = 0, decoderRestarts = 0, alternative = 0;
   QuranPlaybackCursor get cursor => occurrence.cursor;
@@ -504,6 +506,22 @@ class QuranAudioController extends ChangeNotifier {
       if (backend.processingState == ProcessingState.ready && backend.playing) {
         return;
       }
+      // At a real file boundary the output has nothing left to render.
+      // Let the repository's timeout or the pending append settle it. A
+      // decoder restart here would replay the ayah that just ended.
+      if (clockError == null &&
+          backend is ContinuousPcmBackend &&
+          backend.processingState == ProcessingState.buffering &&
+          backend.duration != null &&
+          backend.position == backend.duration &&
+          _queue.lastOrNull == _current &&
+          _pending.isNotEmpty &&
+          _pending.first.preparation != null &&
+          _pending.first.path == null &&
+          _pending.first.failure == null) {
+        _watchStall();
+        return;
+      }
       if (_current != entry ||
           backend.position > position ||
           backend.bufferedPosition > buffered) {
@@ -562,7 +580,21 @@ class QuranAudioController extends ChangeNotifier {
       _bindBackend(_legacyBackend);
     }
     continuousFallbackReason = null;
-    if (_pcmProof?.supports(plan) ?? false) {
+    final cursor = QuranPlaybackCursor(
+      plan,
+      introductionForSurah: _includeIntroduction,
+    );
+    cursor.introduction = cursor.needsIntroduction;
+    final useProof = _pcmProof?.supports(plan) ?? false;
+    // A single iOS recording needs no joins. Give AVPlayer the complete
+    // local file from the outset, without starting or switching PCM engines.
+    final singleFile =
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        plan.uniqueAyahCount == 1 &&
+        plan.repeatCount == 1 &&
+        !cursor.introduction;
+    if (useProof || singleFile) {
       if (usingContinuousPcm) {
         final old = _backend;
         _bindBackend(_legacyBackend);
@@ -572,15 +604,10 @@ class QuranAudioController extends ChangeNotifier {
       _bindBackend(_continuousFactory());
     }
     if (!_valid(generation, revision)) return;
-    if (_pcmProof?.supports(plan) ?? false) {
+    if (useProof) {
       await _preparePcmProof(generation, revision);
       return;
     }
-    final cursor = QuranPlaybackCursor(
-      plan,
-      introductionForSurah: _includeIntroduction,
-    );
-    cursor.introduction = cursor.needsIntroduction;
     await _install(_entry(cursor), generation, revision);
     if (_valid(generation, revision)) {
       _kickFill();
@@ -701,6 +728,7 @@ class QuranAudioController extends ChangeNotifier {
     entry.preparation = null;
     entry.path = null;
     entry.source = null;
+    entry.pcmRetryPosition = null;
     entry.failure = null;
     entry.attempts = 0;
     return true;
@@ -713,6 +741,7 @@ class QuranAudioController extends ChangeNotifier {
     entry.preparation = null;
     entry.path = null;
     entry.source = null;
+    entry.pcmRetryPosition = null;
   }
 
   Future<bool> _readyEntry(
@@ -778,7 +807,18 @@ class QuranAudioController extends ChangeNotifier {
     }
     _publish();
     while (_valid(generation, revision)) {
-      if (!await _readyEntry(entry, generation, revision)) {
+      final ready = _readyEntry(entry, generation, revision);
+      // Give the first file the first download slot. The other worker can
+      // prepare its neighbour without delaying playback of the first.
+      if (usingContinuousPcm &&
+          _current == null &&
+          _pending.isEmpty &&
+          _valid(generation, revision) &&
+          entry.failure == null) {
+        final next = _next(entry);
+        if (next != null) _prefetch(next);
+      }
+      if (!await ready) {
         if (!_valid(generation, revision) || !entry.item.isIntroduction) break;
         entry = _omitIntroduction(entry);
         position = Duration.zero;
@@ -795,12 +835,28 @@ class QuranAudioController extends ChangeNotifier {
           if (!_valid(generation, revision)) return;
           await _backend.pause().timeout(loadTimeout);
           if (!_valid(generation, revision)) return;
-          _queue.clear();
-          _queue.add(entry);
+          final backend = _backend;
+          if (_intent &&
+              backend is ContinuousPcmBackend &&
+              defaultTargetPlatform == TargetPlatform.iOS) {
+            await backend.primeSession().timeout(loadTimeout);
+            if (!_valid(generation, revision)) return;
+          }
+          _queue
+            ..clear()
+            ..add(entry);
+          // Submit a ready neighbour in the very first PCM command. A
+          // slower download stays in the ordered, bounded fill window.
+          if (backend is ContinuousPcmBackend &&
+              _pending.isNotEmpty &&
+              _pending.first.path != null &&
+              _pending.first.failure == null) {
+            _queue.add(_pending.removeAt(0));
+          }
           _queueReloads++;
           await _backend
               .setAudioSources(
-                [_source(entry, entry.path!)],
+                [for (final queued in _queue) _source(queued, queued.path!)],
                 initialIndex: 0,
                 initialPosition: position,
               )
@@ -964,22 +1020,25 @@ class QuranAudioController extends ChangeNotifier {
     while (available + _pending.length < forwardWindow + 1) {
       final next = _next(tail);
       if (next == null) break;
-      _pending.add(next);
+      _prefetch(next);
       tail = next;
-      // Start I/O concurrently, but append strictly in logical occurrence order.
-      next.attempts++;
-      unawaited(
-        _prepare(next, urgent: true).then<void>(
-          (path) {
-            next.path = path;
-          },
-          onError: (Object error) {
-            next.preparation = null;
-            next.failure = _problem(error);
-          },
-        ),
-      );
     }
+  }
+
+  void _prefetch(_QueueEntry next) {
+    _pending.add(next);
+    next.attempts++;
+    unawaited(
+      _prepare(next, urgent: true).then<void>(
+        (path) {
+          next.path = path;
+        },
+        onError: (Object error) {
+          next.preparation = null;
+          next.failure = _problem(error);
+        },
+      ),
+    );
   }
 
   Future<void> _fill(int generation, int revision) async {
@@ -1013,7 +1072,12 @@ class QuranAudioController extends ChangeNotifier {
           }
         }
         if (!_valid(generation, revision)) return;
-        if (next.failure != null && !_exhausted) return;
+        if (next.failure != null && !_exhausted) {
+          // PCM waits for an explicit end marker. Drain only the playable
+          // prefix, then let the normal boundary retry handle the failed ayah.
+          if (usingContinuousPcm) await _backend.finishQueue();
+          return;
+        }
         if (_exhausted) {
           _pending.removeAt(0);
           _waiting = next;
@@ -1094,7 +1158,7 @@ class QuranAudioController extends ChangeNotifier {
       return;
     }
     _phase = _intent ? QuranPlaybackPhase.buffering : QuranPlaybackPhase.paused;
-    if (_pending.isNotEmpty) {
+    if (_pending.isNotEmpty && _pending.first.failure == null) {
       unawaited(
         _prepare(
           _pending.first,
@@ -1233,9 +1297,16 @@ class QuranAudioController extends ChangeNotifier {
     // Only the rendered cursor is authoritative. A failure in a future decode
     // must never skip from the audible ayah to the failed future recording.
     final entry = _installing ? _waiting : _current ?? _waiting;
-    final position = _installing || entry == null || entry != _current
+    final rendered = _installing || entry == null || entry != _current
         ? null
         : pcm?.recoveryPosition(entry.occurrence.occurrenceId, entry.source);
+    // A replacement decoder can fail while discarding the already-heard
+    // prefix. Its partial progress must not move the checkpoint backwards.
+    final checkpoint = entry?.pcmRetryPosition;
+    final position =
+        checkpoint != null && (rendered == null || rendered < checkpoint)
+        ? checkpoint
+        : rendered;
     final generation = _session, revision = ++_revision;
     _token.cancel('Continuous backend handoff');
     _token = CancelToken();
@@ -1244,7 +1315,7 @@ class QuranAudioController extends ChangeNotifier {
     _starting = false;
     _playRequest++;
     _stall?.cancel();
-    final retryNative = position != null && !entry!.retriedRenderedPosition;
+    final retryNative = entry != null && rendered != null && checkpoint == null;
     if (!kReleaseMode) {
       debugPrint(
         'Quran PCM recovery reciter=${_plan!.reciter.id} recording=${entry?.item.recordingId} '
@@ -1254,18 +1325,18 @@ class QuranAudioController extends ChangeNotifier {
       );
     }
     if (retryNative) {
-      entry.retriedRenderedPosition = true;
+      entry.pcmRetryPosition = rendered;
       _pending.clear();
       // _install reuses this occurrence's prepared source and the same decoder.
       // prepare cancels its old output before installing the new generation.
-      await _install(entry, generation, revision, position: position);
+      await _install(entry, generation, revision, position: rendered);
       if (_valid(generation, revision)) _kickFill();
       return;
     }
     _continuousHandoff = true;
     _retiringBackend = failedBackend;
     continuousFallbackReason =
-        '$reason (legacy seek equivalence unverified; restart current occurrence)';
+        '$reason (resume at ${position ?? Duration.zero})';
     try {
       // Release output before the legacy player can activate the shared session.
       await failedBackend.dispose();
@@ -1280,7 +1351,14 @@ class QuranAudioController extends ChangeNotifier {
       entry.source = null;
       entry.failure = null;
       entry.attempts = 0;
-      await _install(entry, generation, revision);
+      // Request the heard time on the same local recording. Only the native
+      // retry above is sample-exact. Never use the decoded/buffered duration.
+      await _install(
+        entry,
+        generation,
+        revision,
+        position: position ?? Duration.zero,
+      );
       if (_valid(generation, revision)) {
         _kickFill();
         if (_legacyPreparer == null) unawaited(downloadSelection(_plan!));
@@ -1433,6 +1511,7 @@ class QuranAudioController extends ChangeNotifier {
       return;
     }
     if (!_active || _installing || _exhausted || _current == null) return;
+    _current!.pcmRetryPosition = null;
     try {
       await _backend.seek(position);
     } catch (error) {

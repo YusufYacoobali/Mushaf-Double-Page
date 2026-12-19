@@ -5,21 +5,65 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/components/reader_audio_controls.dart';
 import 'package:mushaf_two_page/components/reader_dock.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
+import 'package:mushaf_two_page/utils/ios_display_regions.dart';
 import 'package:mushaf_two_page/utils/navigator.dart';
 import 'package:mushaf_two_page/utils/reader_layout.dart';
 
-// Frozen positioning baseline from v4 9cab9d5: ReaderDock was a direct child of
-// the full-screen Stack. Its side tab is 22 x 72, right=4 when collapsed and
-// right=max(6, safe.right)+50+(context ? 58 : 0) when expanded. Both states use
-// the vertical band top=max(12, safe.top), bottom=max(12, safe.bottom).
 void main() {
+  testWidgets('mirrored iPhone insets only clear on the camera-free side', (
+    tester,
+  ) async {
+    const size = Size(852, 393);
+    configureView(
+      tester,
+      size,
+      const FakeViewPadding(left: 59, right: 59, bottom: 21),
+    );
+    final navigation = find.byKey(const ValueKey('reader-navigation-panel'));
+    final ayah = find.byKey(const ValueKey('reader-context-panel'));
+    Future<void> show({
+      required bool cameraLeft,
+      bool selected = false,
+      bool stale = false,
+    }) async {
+      final regions = IosDisplayRegions.fromEvent({
+        'width': stale ? size.height : size.width,
+        'height': stale ? size.width : size.height,
+        'cameraOnLeft': cameraLeft,
+        'divisions': [],
+      });
+      await tester.pumpWidget(
+        _DockScene(
+          contextual: selected,
+          cameraOnLeft: regions.cameraOnLeftFor(size),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show(cameraLeft: true);
+    await tester.tap(find.byTooltip('Open navigation'));
+    await tester.pumpAndSettle();
+    final original = tester.getRect(navigation);
+    expect(original.right, size.width - 6);
+    await show(cameraLeft: true, selected: true);
+    expect(tester.getRect(navigation), original);
+    expect(tester.getRect(ayah).right, original.left - 6);
+    expect(find.byTooltip('Pause').hitTestable(), findsOneWidget);
+    await show(cameraLeft: false, selected: true);
+    expect(tester.getRect(navigation).right, size.width - 59);
+    await show(cameraLeft: true, stale: true);
+    expect(tester.getRect(navigation).right, size.width - 59);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final device in [
     (const Size(812, 375), 44.0, 446.6),
     (const Size(852, 393), 59.0, 468.6),
     (const Size(932, 430), 59.0, 480.0),
   ]) {
     for (final notchRight in [false, true]) {
-      testWidgets('v4 iPhone dock ${device.$1} notchRight=$notchRight', (
+      testWidgets('iPhone dock ${device.$1} notchRight=$notchRight', (
         tester,
       ) async {
         final (size, notch, panelWidth) = device;
@@ -69,9 +113,9 @@ void main() {
               find.byKey(const ValueKey('reader-navigation-panel')),
             ),
             Rect.fromLTRB(
-              size.width - right - extra - 52,
+              size.width - right - 52,
               12,
-              size.width - right - extra,
+              size.width - right,
               size.height - 21,
             ),
           );
@@ -80,7 +124,7 @@ void main() {
               find.byKey(const ValueKey('reader-context-panel')),
             );
             expect(contextPanel.width, 52);
-            expect(contextPanel.right, size.width - right);
+            expect(contextPanel.right, size.width - right - extra);
             await tester.tap(find.byTooltip('Pause'));
             expect(pauses, 1);
           }
@@ -219,6 +263,7 @@ void configureView(WidgetTester tester, Size size, FakeViewPadding insets) {
 class _DockScene extends StatefulWidget {
   const _DockScene({
     super.key,
+    this.cameraOnLeft = false,
     this.contextual = false,
     this.mushaf = 'madani',
     this.platform = TargetPlatform.iOS,
@@ -227,6 +272,7 @@ class _DockScene extends StatefulWidget {
     this.onLayout,
   });
   final bool contextual;
+  final bool cameraOnLeft;
   final String mushaf;
   final TargetPlatform platform;
   final List<DisplayFeature> features;
@@ -262,6 +308,7 @@ class _DockSceneState extends State<_DockScene> {
               const Positioned.fill(child: SizedBox.expand()),
               ReaderDockOverlay(
                 layout: layout,
+                cameraOnLeft: widget.cameraOnLeft,
                 child: ReaderDock(
                   placement: layout.dockPlacement,
                   expanded: expanded,

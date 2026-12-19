@@ -55,7 +55,7 @@ void main() {
             await tester.pumpAndSettle();
             expect(player.starts, 1);
             final source = player.sequence.single as ProgressiveAudioSource;
-            expect(source.uri.toFilePath(), '/audio/$reciter/$surah-$ayah.mp3');
+            expect(source.uri, Uri.file('/audio/$reciter/$surah-$ayah.mp3'));
             expect(source.options?.invertRightChannel ?? false, invert);
             await tester.pumpWidget(const SizedBox.shrink());
             await controller.stop();

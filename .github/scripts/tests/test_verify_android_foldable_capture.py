@@ -108,6 +108,15 @@ def snapshot(posture="folded", z=1, profile="galaxy-z-fold8", phase="initial", e
 
 
 class AndroidCaptureTests(unittest.TestCase):
+    def test_left_focus_keeps_printed_pair(self):
+        data, state = snapshot("half-open-book")
+        data["focusedPage"] = 7
+        capture.assert_capture_state(data, expected_page=7)
+        capture.check_geometry(data, "half-open-book", state=state)
+        data["pages"] = {"8": data["pages"]["7"], "7": data["pages"]["6"]}
+        with self.assertRaisesRegex(AssertionError, "wrong printed spread"):
+            capture.check_geometry(data, "half-open-book", state=state)
+
     def test_shamarly_spread_uses_full_width_even_with_a_margin_mark(self):
         data, state = snapshot("unfolded-landscape")
         data.update(edition="madani_shamarly_15", focusedPage=8)

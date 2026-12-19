@@ -2,11 +2,15 @@
 
 ## Activation and delivery scope
 
-Continuous PCM is the **default on iOS and Android**, including release builds.
-There is no production feature flag. This follows the explicit delivery request.
-Other platforms use the existing EveryAyah `just_audio` backend. Native setup,
-decode, output, route-invalidating and stall failures hand off to that backend.
-EveryAyah remains the only recording provider; the audio UI is unchanged.
+On iOS a single, unrepeated ayah without a separate introduction goes directly
+to the vendored `just_audio` player. The repository finishes and validates the
+local MP3 and checks any required stereo correction before playback starts.
+That selection never starts the PCM engine or waits for an engine failure.
+
+Android and iOS selections with multiple recordings, including repeats and
+separate introductions, use continuous PCM. Native setup, decode, output,
+route or stall failures can hand off to the file player. Android also keeps
+its PCM path for single ayahs. EveryAyah remains the recording provider.
 
 The implementation covers the native engines, progressive producer, existing
 cursor modes and fallback. **Physical iPhone/Android output, energy, thermal and
@@ -31,12 +35,11 @@ position/state/error streams and disposal. `JustAudioBackend` wraps the existing
 vendored player. `ContinuousPcmBackend` transfers paths, occurrence IDs and
 commands through a MethodChannel; PCM never crosses Flutter's UI isolate.
 
-The existing repository obtains the first original MP3, then the controller starts
-the backend and immediately prepares its next three logical occurrences. It does
-not await the selected range, full surah, queue or automatic offline-save task.
-The repository's shared two-request scheduler still reserves capacity for urgent
-playback. Its cache, audit hashes, physical-recording deduplication, background
-saving, retry and cancellation rules remain in force.
+The controller requests the first recording and starts preparing its immediate
+neighbour in parallel. If both are ready when native preparation begins, they
+enter the same PCM queue together. Otherwise playback starts with the first
+recording alone. The rolling window looks ahead three occurrences. The shared
+two-request scheduler still reserves capacity for urgent playback.
 
 Native workers decode and append incrementally. All native playback items are
 PCM chunks within one output, rather than separate MP3 playback items. Ordinary
@@ -128,25 +131,31 @@ Finite EOF is retained across a seek. Seeking within already-scheduled PCM is a
 possible later optimization; current navigation favors a deterministic restart
 from the requested recording and frame.
 
-AudioSession activation uses the existing speech configuration. No native plugin
-creates an independent focus owner or foreground service. Existing notification,
-lock-screen, Bluetooth, noisy-route and interruption commands still reach the same
-controller. Interruption end does not grant permission to resume. Route changes
-that invalidate Apple's scheduled output enter the recovery path below.
+On iOS, playback activates the shared speech session before preparing the engine
+so it connects to the active route. Pause and Stop invalidate a pending start.
+The native plugins share the existing audio focus and foreground service.
+Notification, lock-screen, Bluetooth, noisy-route and interruption commands
+still reach the same controller. Interruption end does not grant permission to
+resume. Route changes that invalidate Apple's scheduled output enter recovery.
 
 ## Recovery
 
 The rendered occurrence, its repeat counters and the user’s play or pause intent
 govern recovery. A stalled UI clock prompts a fresh sample of the native output
-worker. An advancing clock or queue gets another watchdog interval.
+worker. An advancing clock or queue gets another watchdog interval. If the last
+queued ayah has played completely and the next download is still in flight,
+the repository owns the timeout. A failed download closes the playable prefix
+so native completion triggers the normal retry at the missing ayah.
 
 For an unfinished occurrence with a verified source and rendered frame, the
 controller recreates the same decoder once and discards exactly the frames
 already presented. A second failure, an install failure or an unavailable
 checkpoint releases native output before handing the current occurrence to the
-legacy player. That player starts from the beginning because frame equivalence
-across these decoders has not been established. Cancellation generations reject
-late events and focus requests.
+legacy player. For the same recording, the controller passes the last confirmed
+playback time to that player, even if the replacement decoder failed while
+discarding the prefix. Cross-decoder seeking is time-based and can differ by
+samples. A new recording or an unavailable checkpoint starts at zero.
+Cancellation generations reject late events and focus requests.
 
 Development logs identify the recording, occurrence, counters, generation,
 rendered position, queue depth, native error and recovery decision.

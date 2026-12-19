@@ -32,18 +32,21 @@ class NativeClock {
   final rows = <Map<String, Object>>[];
   final sources = <Map<String, Object>>[];
   final focus = <bool>[];
+  final order = <String>[];
   late final backend = ContinuousPcmBackend(
     channel: const MethodChannel('test/quran/pcm'),
     events: events.stream,
     activateSession: (value) async {
+      order.add(value ? 'activate' : 'deactivate');
       focus.add(value);
+      if (value) await activationGate?.future;
       return true;
     },
   );
   int generation = 0, frame = 0, total = 0;
   int framesPerRecording = 44100;
   bool finished = false;
-  Completer<void>? prepareGate, stopGate;
+  Completer<void>? prepareGate, stopGate, activationGate;
   String? failMethod;
   Map<String, Object>? workerSnapshot;
   NativeClock() {
@@ -52,6 +55,7 @@ class NativeClock {
           call,
         ) async {
           calls.add(call);
+          order.add(call.method);
           final args = Map<String, dynamic>.from(call.arguments as Map);
           if (call.method == failMethod) {
             throw PlatformException(code: 'decoder');
@@ -149,6 +153,227 @@ void main() {
     await flush();
     await native.close();
   });
+
+  test(
+    'iPhone plays a highlighted ayah once from one complete local file',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      for (final reciter in quranReciters) {
+        final starts = legacy.starts;
+        final gate = repository.gates['2:255'] = Completer<void>();
+        final path = '/audio/${reciter.id}/2-255.mp3';
+        repository.invertedFiles.add(path);
+        final pending = controller.playPlan(
+          plan(surah: 2, from: 255, to: 255, reciter: reciter),
+        );
+        await flush();
+        expect(legacy.starts, starts);
+        expect(native.count('play'), 0);
+        gate.complete();
+        await pending;
+        await flush();
+        expect(native.count('prepare'), 0, reason: reciter.id);
+        expect(legacy.starts, starts + 1);
+        final source = legacy.queue.single as ProgressiveAudioSource;
+        expect(source.uri, Uri.file(path));
+        expect(
+          source.options?.invertRightChannel ?? false,
+          reciter.id == 'abdullah_juhany',
+        );
+        final pauses = legacy.pauses, stops = legacy.stops;
+        for (final second in [1, 3, 4, 9, 10]) {
+          legacy.at = Duration(seconds: second);
+          legacy.positions.add(legacy.at);
+          await flush();
+          expect(controller.playbackPosition, Duration(seconds: second));
+          expect(legacy.active, isTrue);
+          expect(legacy.stops, stops);
+          expect(legacy.pauses, pauses);
+        }
+        legacy.advance();
+        await flush();
+        expect(controller.phase, QuranPlaybackPhase.completed);
+        expect(legacy.starts, starts + 1);
+        expect(legacy.sourceLoads, starts + 1);
+        expect(legacy.seeks, 0);
+      }
+    },
+  );
+
+  test(
+    'iPhone switches between a single file and joined ayahs only on new selections',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await controller.playPlan(plan(to: 2));
+      await flush();
+      expect(legacy.active, isTrue);
+      expect(native.count('play'), 0);
+
+      await controller.playPlan(plan(to: 3));
+      await flush();
+      expect(legacy.active, isFalse);
+      expect(native.order, containsAllInOrder(['activate', 'prepare', 'play']));
+      expect(native.sources, hasLength(2));
+      final previous = native.generation;
+
+      await controller.playPlan(plan(from: 4, to: 4));
+      await flush();
+      native.clock(3 * 44100, eventGeneration: previous, error: 'old engine');
+      await flush();
+      expect(legacy.active, isTrue);
+      expect(legacy.starts, 2);
+      expect(legacy.queue, hasLength(1));
+      expect(controller.continuousFallbackReason, isNull);
+      expect(native.count('play'), 1);
+    },
+  );
+
+  test(
+    'pausing during iOS activation keeps the new player silent until resume',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final gate = native.activationGate = Completer<void>();
+      final start = controller.playPlan(plan(to: 3));
+      await flush();
+      await controller.pause();
+      gate.complete();
+      await start;
+      await flush();
+      expect(controller.paused, isTrue);
+      expect(native.count('play'), 0);
+      await controller.play();
+      await flush();
+      expect(native.count('play'), 1);
+      expect(native.order.where((v) => v == 'activate'), hasLength(2));
+    },
+  );
+
+  test(
+    'a failed native retry three seconds into one ayah keeps the heard position',
+    () async {
+      native.framesPerRecording = 44100 * 10;
+      await controller.playPlan(plan(surah: 2, from: 255, to: 255));
+      await flush();
+      final occurrence = controller.currentOccurrence;
+      native.failMethod = 'prepare';
+      native.clock(3 * 44100, error: 'route invalidated');
+      await flush();
+      expect(controller.currentOccurrence, occurrence);
+      expect(legacy.loadedPositions, [const Duration(seconds: 3)]);
+      expect(legacy.starts, 1);
+      legacy.advance();
+      await flush();
+      expect(controller.phase, QuranPlaybackPhase.completed);
+    },
+  );
+
+  test(
+    'a retry that fails while discarding the prefix cannot rewind playback',
+    () async {
+      native.framesPerRecording = 44100 * 10;
+      await controller.playPlan(plan(to: 2));
+      await flush();
+      native.clock(3 * 44100, error: 'route invalidated');
+      await flush();
+      expect(native.frame, 3 * 44100);
+      native.clock(4096, state: 'loading', error: 'decode failed before seek');
+      await flush();
+      expect(legacy.loadedPositions.single, const Duration(seconds: 3));
+    },
+  );
+
+  test(
+    'waiting for a slow next recording never reloads an already heard ayah',
+    () async {
+      controller.dispose();
+      legacy = FakePlayer();
+      controller = QuranAudioController.forTesting(
+        player: legacy,
+        repository: repository,
+        continuousBackend: native.backend,
+        stallTimeout: const Duration(milliseconds: 40),
+      );
+      final gate = repository.gates['112:3'] = Completer<void>();
+      await controller.playPlan(plan(to: 3));
+      await flush();
+      native.clock(1);
+      native.clock(native.total, state: 'buffering');
+      await Future<void>.delayed(const Duration(milliseconds: 110));
+      gate.complete();
+      await flush();
+      expect(native.count('snapshot'), greaterThan(0));
+      expect(legacy.sourceLoads, 0);
+      expect(native.count('prepare'), 1);
+      native.clock(44101);
+      expect(controller.currentAyah, 3);
+      expect(native.count('play'), 1);
+    },
+  );
+
+  test(
+    'the next ayah can be ready in the initial queue while the first downloads',
+    () async {
+      final gate = repository.gates['112:2'] = Completer<void>();
+      final start = controller.playPlan(plan(to: 3));
+      await flush();
+      final requested = List.of(repository.urgentRequests);
+      gate.complete();
+      await start;
+      await flush();
+      expect(requested, ['alafasy/112:2', 'alafasy/112:3']);
+      final prepare = native.calls.singleWhere((c) => c.method == 'prepare');
+      expect(prepare.arguments['sources'], hasLength(2));
+      expect(native.count('enqueue'), 0);
+      native.clock(44100);
+      expect(controller.currentAyah, 3);
+      expect(native.count('play'), 1);
+      expect(native.count('prepare'), 1);
+    },
+  );
+
+  test(
+    'a failed download cannot strand the PCM player at the previous ayah',
+    () async {
+      repository.remainingFailures['112:3'] = 1;
+      await controller.playPlan(plan());
+      await flush();
+      native.clock(100);
+      expect(controller.currentAyah, 2);
+      expect(
+        native.finished,
+        isTrue,
+        reason: 'Without finish, native waits forever for more PCM',
+      );
+      native.clock(native.total, state: 'completed');
+      await flush();
+      native.clock(1);
+      expect(controller.currentAyah, 3);
+      expect(native.sources.map((s) => s['path']), [
+        endsWith('112-3.mp3'),
+        endsWith('112-4.mp3'),
+      ]);
+      expect(controller.usingContinuousPcm, isTrue);
+    },
+  );
+
+  test(
+    'a delayed completion after the last ayah cannot replay the queue tail',
+    () async {
+      await controller.playPlan(plan());
+      await flush();
+      native.clock(1200);
+      expect(controller.currentAyah, 2);
+      // The app did not receive the intervening position events.
+      native.clock(native.total, state: 'completed');
+      await flush();
+      expect(controller.phase, QuranPlaybackPhase.completed);
+      expect(native.count('play'), 1);
+      expect(native.count('prepare'), 1);
+    },
+  );
 
   test(
     'starts after the first recording while the next download is blocked',
@@ -569,7 +794,10 @@ void main() {
       expect(native.count('prepare'), 2);
       expect(controller.usingContinuousPcm, isFalse);
       expect(legacy.sourceLoads, 1);
-      expect(controller.playbackPosition, Duration.zero);
+      // The second failure has newer progress than the first at frame 6500.
+      const heard = Duration(microseconds: 181406); // 8000 frames at 44.1 kHz
+      expect(legacy.loadedPositions.single, heard);
+      expect(controller.playbackPosition, heard);
     },
   );
 

@@ -101,6 +101,15 @@ def snapshot(posture="duo-folded", z=1, bottom=False, page=4, centered_book=Fals
 
 
 class CaptureTests(unittest.TestCase):
+    def test_left_focus_keeps_printed_pair(self):
+        frame = snapshot("duo-half-open-book")
+        frame["focusedPage"] = 5
+        capture.assert_capture_state(frame, expected_page=5)
+        capture.check_geometry(frame, "duo-half-open-book")
+        frame["pages"] = {"6": frame["pages"]["5"], "5": frame["pages"]["4"]}
+        with self.assertRaisesRegex(AssertionError, "wrong printed spread"):
+            capture.check_geometry(frame, "duo-half-open-book")
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

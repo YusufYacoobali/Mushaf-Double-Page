@@ -652,6 +652,9 @@ class _MyPDFViewerState extends State<MyPDFViewer>
                   ),
                   ReaderDockOverlay(
                     layout: layout,
+                    cameraOnLeft: _iosDisplayRegions.cameraOnLeftFor(
+                      constraints.biggest,
+                    ),
                     child: ReaderDock(
                       key: _readerDockKey,
                       geometryKey: _readerDockGeometryKey,

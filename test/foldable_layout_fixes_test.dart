@@ -459,9 +459,14 @@ void main() {
         await tester.pumpAndSettle();
         await expectFollowing();
       }
-      // Returning to a book anchors page 5 on the right, with page 6 on the left.
+      // Returning to the book keeps page 5 selected on its printed side.
+      expect(paging.visiblePages, [4, 5]);
       expect(
-        tester.getRect(find.byKey(const ValueKey('quran-page-5'))).left,
+        tester.getRect(find.byKey(const ValueKey('quran-page-5'))).right,
+        lessThanOrEqualTo(hinge.bounds.left),
+      );
+      expect(
+        tester.getRect(find.byKey(const ValueKey('quran-page-4'))).left,
         greaterThanOrEqualTo(hinge.bounds.right),
       );
       await tester.pumpWidget(const SizedBox());

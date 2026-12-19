@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps, ImageStat
 
-from verify_fitted_capture import bounds, rect, same_rect, scan_ratio
+from verify_fitted_capture import bounds, rect, right_file_page, same_rect, scan_ratio
 
 
 POSTURES = {
@@ -48,13 +48,14 @@ def assert_capture_state(data, expected_zoom=None, posture=None, after=None, exp
     stamp = timestamp(data["timestamp"])
     if after is not None:
         assert stamp >= after, "stale rendered geometry timestamp"
+    assert data.get("edition") in {"indopak_tajweed", "madani", "madani_shamarly_15"}, "unknown Mushaf aspect ratio"
     wanted = {str(expected_page)}
     if data["mode"] != "single":
-        wanted.add(str(expected_page + 1))
+        right = right_file_page(data["edition"], expected_page)
+        wanted = {str(right), str(right + 1)}
     assert data["focusedPage"] == expected_page and set(data["pages"]) == wanted, (
         "wrong requested Quran pages"
     )
-    assert data.get("edition") in {"indopak_tajweed", "madani", "madani_shamarly_15"}, "unknown Mushaf aspect ratio"
     assert data.get("safeRegions"), "missing Android safe display regions"
     assert not data["native"]["isIPad"], "iPad frame supplied to Android verifier"
     assert not data["native"]["divisions"], "iOS division geometry cannot prove Android folding"
@@ -221,6 +222,7 @@ def check_geometry(data, posture, phase="initial", state=None):
                   reading["left"] + reading["width"] / 2, "collapsed tab is off centre")
     else:
         assert len(pages) == 2 and int(pages[0][0]) == int(pages[1][0]) + 1, "wrong RTL page order"
+        assert int(pages[1][0]) == right_file_page(data["edition"], data["focusedPage"]), "wrong printed spread"
         left_ratio, right_ratio = [scan_ratio(data["edition"], page) for page, _ in pages]
         if mode == "spread":
             assert len(panels) == 1, "flat Android spread must be continuous"
@@ -249,7 +251,6 @@ def check_geometry(data, posture, phase="initial", state=None):
             close(left["top"], right["top"], "book panels have different top edges")
             close(left["height"], right["height"], "book panels have different heights")
             assert bounds(left)[2] <= right["left"] + TOLERANCE, "book panels cross the hinge"
-            assert int(pages[1][0]) == data["focusedPage"], "focused book page is not on the right"
             regions = panels
             reading = dict(left, width=bounds(right)[2] - left["left"])
             aspect = max(left_ratio, right_ratio)
@@ -314,7 +315,7 @@ def check_pixels(image, data, reading, phase):
             # Only the hinge constrains the book's frames to equal widths.
             # Check each scan's real outer edge, including the narrower leaf.
             width = (b - t) * scan_ratio(data["edition"], page)
-            if int(page) == data["focusedPage"]:
+            if int(page) == right_file_page(data["edition"], data["focusedPage"]):
                 r = l + width
             else:
                 l = r - width

@@ -22,10 +22,10 @@ void main() {
     expect(leaves(spread, spread.index + 1), [6, 7]);
     expect(leaves(spread, spread.pageCount - 1), [20, null]);
     final oddBook = reader(5, ReaderPageMode.dualScreenBook, last: 9);
-    expect(leaves(oddBook, 0), [1, 2]);
-    expect(leaves(oddBook, oddBook.index), [5, 6]);
-    expect(leaves(oddBook, oddBook.index + 1), [7, 8]);
-    expect(leaves(oddBook, oddBook.pageCount - 1), [9, null]);
+    expect(leaves(oddBook, 0), [null, 1]);
+    expect(leaves(oddBook, oddBook.index), [4, 5]);
+    expect(leaves(oddBook, oddBook.index + 1), [6, 7]);
+    expect(leaves(oddBook, oddBook.pageCount - 1), [8, 9]);
     final evenBook = reader(4, ReaderPageMode.dualScreenBook, last: 9);
     expect(leaves(evenBook, 0), [null, 1]);
     expect(leaves(evenBook, evenBook.index), [4, 5]);

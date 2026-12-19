@@ -334,6 +334,7 @@ class QuranPageView {
               transformIdentity: (width, spreadRatio, constraints.biggest),
               builder: (viewport) => Center(
                 child: Row(
+                  textDirection: TextDirection.ltr,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SizedBox(
@@ -380,6 +381,7 @@ class QuranPageView {
             ),
             builder: (viewport) {
               final row = Row(
+                textDirection: TextDirection.ltr,
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
