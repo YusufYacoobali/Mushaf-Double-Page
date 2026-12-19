@@ -11,6 +11,7 @@ import '../models/mushaf_edition.dart';
 import '../models/quran_audio.dart' show quranAyahCounts;
 import '../utils/cache.dart';
 import '../utils/page_ayah_index.dart';
+import '../utils/reader_glass.dart';
 import 'mushaf_installer.dart';
 
 export 'mushaf_installer.dart'
@@ -28,6 +29,30 @@ class StorageManager {
   static const _ayahHighlightingKey = 'ayah_highlighting_enabled';
   static const _pageScalePortraitKey = 'quran_single_page_scale';
   static const _pageScaleLandscapeKey = 'quran_landscape_page_scale';
+  static const _welcomeKey = 'reader_welcome_complete';
+  static const defaultPageScale = .70;
+
+  /// Previous versions applied these values without writing a preference.
+  /// Freeze them once during an upgrade, before changing the fresh defaults.
+  static Future<bool> needsWelcome({required bool returning}) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.get(_welcomeKey) == true) return false;
+    if (!returning) return true;
+    if (!prefs.containsKey(_pageScalePortraitKey)) {
+      await prefs.setDouble(_pageScalePortraitKey, .80);
+    }
+    if (!prefs.containsKey(_pageScaleLandscapeKey)) {
+      await prefs.setDouble(_pageScaleLandscapeKey, .90);
+    }
+    await ReaderGlass.preservePreviousDefaults(prefs);
+    await prefs.setBool(_welcomeKey, true);
+    return false;
+  }
+
+  static Future<void> completeWelcome() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_welcomeKey, true);
+  }
 
   static String _pageKey(String id) => '${_kCurrentPageKey}_$id';
 
@@ -473,7 +498,7 @@ class StorageManager {
     final value = prefs.get(_pageScalePortraitKey);
     return value is num && value.isFinite
         ? value.toDouble().clamp(0.7, 1.0)
-        : 0.8;
+        : defaultPageScale;
   }
 
   static Future<void> savePageScaleLandscape(double value) async {
@@ -486,7 +511,7 @@ class StorageManager {
     final value = prefs.get(_pageScaleLandscapeKey);
     return value is num && value.isFinite
         ? value.toDouble().clamp(0.6, 1.0)
-        : 0.9;
+        : defaultPageScale;
   }
 
   /// Called only after a first installation has completed. Existing readers

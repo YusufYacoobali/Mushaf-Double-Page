@@ -6,6 +6,7 @@ import '../models/mushaf_edition.dart';
 import '../reader/reader_screen.dart';
 import '../utils/app_motion.dart';
 import 'mushaf_picker.dart';
+import 'welcome.dart';
 
 /// Only an explicit choice can start a download on a user's device.
 class LoadingScreen extends StatefulWidget {
@@ -17,6 +18,7 @@ class LoadingScreen extends StatefulWidget {
 
 class _LoadingScreenState extends State<LoadingScreen> {
   bool _checking = true;
+  bool _welcome = false;
   MushafEdition? _unavailable;
 
   @override
@@ -30,6 +32,13 @@ class _LoadingScreenState extends State<LoadingScreen> {
     try {
       final edition = MushafEdition.of(await StorageManager.getMushaf());
       if (await StorageManager.hasReadingHistory()) active = edition;
+      final state = await StorageManager.localState(edition);
+      if (state != LocalMushaf.missing) active = edition;
+      try {
+        _welcome = await StorageManager.needsWelcome(returning: active != null);
+      } catch (error) {
+        debugPrint('Could not update first launch preferences: $error');
+      }
       if (edition.legacy) {
         try {
           if (await StorageManager.upgradeClassicIfReady()) {
@@ -40,7 +49,6 @@ class _LoadingScreenState extends State<LoadingScreen> {
           debugPrint('Keeping the existing Madani copy: $error');
         }
       }
-      final state = await StorageManager.localState(edition);
       if (state == LocalMushaf.ready) {
         if (edition.legacy &&
             !await StorageManager.madaniUpgradeDeferred &&
@@ -65,7 +73,6 @@ class _LoadingScreenState extends State<LoadingScreen> {
         _read();
         return;
       }
-      if (state == LocalMushaf.damaged) active = edition;
     } catch (error) {
       debugPrint('Could not open the saved Mushaf: $error');
     }
@@ -74,6 +81,16 @@ class _LoadingScreenState extends State<LoadingScreen> {
       _checking = false;
       _unavailable = active;
     });
+  }
+
+  Future<void> _continue() async {
+    if (!_welcome) return;
+    setState(() => _welcome = false);
+    try {
+      await StorageManager.completeWelcome();
+    } catch (error) {
+      debugPrint('Could not remember welcome: $error');
+    }
   }
 
   void _read() {
@@ -93,11 +110,17 @@ class _LoadingScreenState extends State<LoadingScreen> {
   @override
   Widget build(BuildContext context) {
     if (_checking) return const ReaderOpening();
-    return MushafPicker(
-      selected: null,
-      readerMushaf: _unavailable?.id,
-      onOpened: _read,
-      repairEdition: _unavailable,
+    return AnimatedSwitcher(
+      duration: AppMotion.duration(context),
+      switchInCurve: AppMotion.curve,
+      child: _welcome && _unavailable == null
+          ? WelcomePage(onContinue: _continue)
+          : MushafPicker(
+              selected: null,
+              readerMushaf: _unavailable?.id,
+              onOpened: _read,
+              repairEdition: _unavailable,
+            ),
     );
   }
 }

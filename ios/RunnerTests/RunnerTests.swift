@@ -4,6 +4,18 @@ import XCTest
 @testable import quran_pcm_audio
 
 final class RunnerTests: XCTestCase {
+    func testDossaryBismillahKeepsTheFinalPartialBufferAndReturnsNormally() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "yasser_dussary", withExtension: "mp3"))
+        // EveryAyah 001001.mp3 declares 128 MPEG frames and 576 + 1407
+        // priming/padding samples. An extra EOF read must not abort the queue.
+        let expected = 128 * 1152 - 576 - 1407
+        var frames = 0
+        try PcmDecoder.decode(path: url.path, cancelled: { frames > expected }) { buffer in
+            frames += Int(buffer.frameLength)
+        }
+        XCTAssertEqual(frames, expected)
+    }
+
     func testStereoPlaybackPreservesTheOriginalFrames() throws {
         for (name, affected) in [("abdullah_juhany-112002", true), ("abdullah_juhany", false)] {
             let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "mp3"))

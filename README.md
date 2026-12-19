@@ -6,8 +6,10 @@ The app is live and actively maintained.
 
 ## Features
 
-- First launch lets readers preview and choose a Mushaf before downloading.
-  A new reader starts at Al-Fatihah. Returning readers resume their saved page.
+- On first launch, a welcome screen shows how the Mushaf opens in landscape.
+  Readers can preview and choose an edition before downloading. New readers
+  start at Al-Fatihah with 70% zoom in both orientations. Returning readers
+  resume their saved page and keep their zoom and opacity settings.
   If the active edition is damaged, the app first checks for a complete staged
   installation or backup. Readers can also switch to a downloaded copy offline
   or choose to repair the damaged edition. A page that fails to decode offers
@@ -25,8 +27,8 @@ The app is live and actively maintained.
   at its original position. An inactive Classic download can be removed from the
   bottom of **Pick Mushaf**. Classic is no longer offered for download.
 - **Settings → Appearance → Reader glass opacity** previews the controls on
-  the current Mushaf. Adjust the tint from 45% to 100% or reset to 60%.
-  Increase Contrast starts at 100% and remembers its own setting.
+  the current Mushaf. Adjust the tint from 45% to 100% or reset to 65%.
+  Increase Contrast has its own setting and also starts at 65% on new installs.
 - Single pages in ordinary phone/tablet portrait, facing pages where the layout
   supports them, and display-region handling for foldable devices.
   Facing scans share a height even when marginal symbols make one page wider.

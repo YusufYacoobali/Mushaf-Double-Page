@@ -379,8 +379,7 @@ class _SettingsState extends State<Settings> {
                   IconButton(
                     tooltip: 'Reset reader glass opacity',
                     icon: const Icon(Icons.restart_alt_rounded),
-                    onPressed: () =>
-                        setOpacity(contrast ? 1 : ReaderGlass.defaultOpacity),
+                    onPressed: () => setOpacity(ReaderGlass.defaultOpacity),
                   ),
                 ],
               ),

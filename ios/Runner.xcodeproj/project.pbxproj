@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		94EA10000000000000000003 /* yasser_dussary.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 94EA20000000000000000003 /* yasser_dussary.mp3 */; };
 		94EA10000000000000000002 /* abdullah_juhany.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 94EA20000000000000000002 /* abdullah_juhany.mp3 */; };
 		94EA10000000000000000001 /* abdullah_juhany-112002.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 94EA20000000000000000001 /* abdullah_juhany-112002.mp3 */; };
 		0633B296806A1CFBA0BFB542 /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E067EC79EBD3C3E0D9516079 /* Pods_RunnerTests.framework */; };
@@ -46,6 +47,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		94EA20000000000000000003 /* yasser_dussary.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "yasser_dussary.mp3"; path = "../../test/fixtures/bismillah/yasser_dussary.mp3"; sourceTree = "<group>"; };
 		94EA20000000000000000002 /* abdullah_juhany.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "abdullah_juhany.mp3"; path = "../../test/fixtures/bismillah/abdullah_juhany.mp3"; sourceTree = "<group>"; };
 		94EA20000000000000000001 /* abdullah_juhany-112002.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = "abdullah_juhany-112002.mp3"; path = "../../test/fixtures/gapless/abdullah_juhany-112002.mp3"; sourceTree = "<group>"; };
 		0F6E5E816F69BD9112F140DE /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -111,6 +113,7 @@
 		331C8082294A63A400263BE5 /* RunnerTests */ = {
 			isa = PBXGroup;
 			children = (
+				94EA20000000000000000003 /* yasser_dussary.mp3 */,
 				94EA20000000000000000002 /* abdullah_juhany.mp3 */,
 				94EA20000000000000000001 /* abdullah_juhany-112002.mp3 */,
 				331C807B294A618700263BE5 /* RunnerTests.swift */,
@@ -264,6 +267,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				94EA10000000000000000003 /* yasser_dussary.mp3 in Resources */,
 				94EA10000000000000000002 /* abdullah_juhany.mp3 in Resources */,
 				94EA10000000000000000001 /* abdullah_juhany-112002.mp3 in Resources */,
 			);
