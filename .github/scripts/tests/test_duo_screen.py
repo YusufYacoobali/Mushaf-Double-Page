@@ -51,6 +51,29 @@ class ScreenTests(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, 'wrong Duo simulator'):
                 duo_screen.capture(png, dict(state, udid='other'))
 
+    def test_cold_driver_uses_measured_cover_and_rejects_stale_or_wrong_panel(self):
+        state = dict(udid='sim', activeScreen='cover', sizePoints=[466, 678], displayId=7)
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, DUOCTL_UDID='sim', DUO_XC_DIR=''), \
+                patch.object(duo_screen.subprocess, 'run') as runner:
+            png = Path(tmp) / 'cover.png'
+            png.write_bytes(b'stale')
+            with self.assertRaises(FileNotFoundError):
+                duo_screen.capture(png, state)
+            self.assertFalse(png.exists())
+
+            def shot(command, **kwargs):
+                self.assertEqual(command[:-1], ['xcrun', 'simctl', 'io', 'sim', 'screenshot', '--display=7'])
+                Image.new('RGB', size).save(command[-1])
+
+            runner.side_effect = shot
+            size = (669, 951)
+            with self.assertRaisesRegex(AssertionError, 'wrong Duo panel'):
+                duo_screen.capture(png, state)
+            size = (1398, 2034)
+            duo_screen.capture(png, state)
+            with Image.open(png) as screen:
+                self.assertEqual(screen.size, size)
+
     def test_unfolded_bypasses_cover_and_targets_selected_display(self):
         def shot(command, **kwargs):
             self.assertEqual(command[:-1], ['xcrun', 'simctl', 'io', 'sim', 'screenshot', '--display=3'])

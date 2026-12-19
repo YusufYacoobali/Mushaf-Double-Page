@@ -18,7 +18,7 @@ from duo_native_input import atomic, wait_for
 def ready(udid):
     root = Path.home() / 'Library/Developer/CoreSimulator/Devices' / udid / 'data/Containers/Data/Application'
     return wait_for(lambda: next(root.glob('*/Documents/duo-input-ready'), None),
-                    'Duo XCTest screen driver', 180).parent
+                    'Duo XCTest screen driver', 300).parent
 
 
 def request(folder, action, **kwargs):
@@ -35,13 +35,16 @@ def capture(path, state):
     # XCUIScreen.main stays on the cover even after CoreMotion and the
     # foreground reader have switched to the inner screen on iOS 27.1.
     with tempfile.TemporaryDirectory() as tmp:
-        if state['activeScreen'] == 'inner':
+        # Cold hosted runners can time out installing the XCTest driver.
+        # simctl can address either measured panel without activating a test
+        # runner. Use a new file for every attempt, including permission checks.
+        assert state['activeScreen'] in ('cover', 'inner'), 'unknown Duo panel'
+        if state['activeScreen'] == 'inner' or not os.getenv('DUO_XC_DIR'):
             source = Path(tmp) / 'panel.png'
             route = 'simctl io screenshot'
             subprocess.run(['xcrun', 'simctl', 'io', state['udid'], 'screenshot',
                             f'--display={state["displayId"]}', str(source)], check=True, timeout=110)
         else:
-            assert state['activeScreen'] == 'cover'
             folder = Path(os.environ['DUO_XC_DIR'])
             token = request(folder, 'screen')
             source = folder / (token + '.png')
@@ -139,7 +142,11 @@ def display(udid, action, *args):
 
 if __name__ == '__main__':
     if sys.argv[1] == 'ready':
-        print(ready(os.environ['DUOCTL_UDID']))
+        try:
+            print(ready(os.environ['DUOCTL_UDID']))
+        except RuntimeError as error:
+            print(error, file=sys.stderr)
+            sys.exit(124)
     elif sys.argv[1] == 'finish':
         request(Path(os.environ['DUO_XC_DIR']), 'finish')
     else:

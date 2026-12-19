@@ -120,8 +120,21 @@ if [[ "$CASE" == layout && "$PROFILE" == smoke ]]; then
     -parallel-testing-enabled NO -only-testing:ReaderVisualTests/DuoInputTests/testInput \
     CODE_SIGNING_ALLOWED=NO >screenshots/operations/xc-screen.log 2>&1 &
   XC_PID=$!
-  DUO_XC_DIR=$(python3 .github/scripts/duo_screen.py ready)
-  export DUO_XC_DIR DUO_STATE=screenshots/duo-reader-start-state.json
+  export DUO_STATE="$STATE"
+  if DUO_XC_DIR=$(python3 .github/scripts/duo_screen.py ready); then
+    export DUO_XC_DIR
+  else
+    status=$?
+    tail -30 screenshots/operations/xc-screen.log
+    [[ "$status" == 124 ]] || exit "$status"
+    # Only the pre-capture handshake can fall back. A failed capture,
+    # page assertion or screen mismatch must still fail the job.
+    echo "::warning::XCTest startup timed out. Capturing the live cover with simctl."
+    kill "$XC_PID" 2>/dev/null || true
+    wait "$XC_PID" || true
+    unset XC_PID DUO_XC_DIR
+    display_state display-ready state
+  fi
 fi
 export DUO_PERMISSION_DISPLAY
 DUO_PERMISSION_DISPLAY="$(jq -er '.displayId' "$STATE")"
@@ -133,7 +146,7 @@ for mode in $MODES; do
  if [[ "$mode" != folded && -n "${XC_PID:-}" ]]; then
    python3 .github/scripts/duo_screen.py finish
    wait "$XC_PID"
-   unset XC_PID
+   unset XC_PID DUO_XC_DIR
  fi
  export READER_CASE="$mode"
  CAPTURE_AFTER=$LAUNCHED_AFTER

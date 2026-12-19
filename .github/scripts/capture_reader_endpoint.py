@@ -63,7 +63,7 @@ def capture(source, png, posture, percent, after, phase, before, state, udid, ex
             if ipad:
                 png.unlink(missing_ok=True)
             try:
-                if not ipad and os.getenv('DUO_XC_DIR'):
+                if not ipad and os.getenv('DUO_STATE'):
                     from duo_screen import capture as screen
                     assert state['sizePoints'] == [frame['viewport'][k] for k in ('width', 'height')], 'wrong live panel'
                     screen(png, state)

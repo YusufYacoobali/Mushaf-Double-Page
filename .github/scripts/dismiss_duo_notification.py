@@ -36,7 +36,7 @@ def screen_geometry(udid):
     return width,height
 
 def screenshot(path):
-    if os.getenv('DUO_XC_DIR'):
+    if os.getenv('DUO_STATE'):
         from duo_screen import capture
         capture(path, json.loads(Path(os.environ['DUO_STATE']).read_text()))
         return inspect_frame(path, dock='bottom')
