@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,8 +11,16 @@ import 'preference_write.dart';
 abstract final class AudioLibrary {
   static const _key = 'recitation_library_v1';
 
+  // SharedPreferences updates the in-memory cache before the disk confirms
+  // the write. A reopened library must not read a pending removal or addition.
+  static Future<void>? _pending;
+
   static Future<List<AudioPlaybackPlan>> load() async {
-    final raw = (await SharedPreferences.getInstance()).get(_key);
+    final prefs = await SharedPreferences.getInstance();
+    while (_pending != null) {
+      await _pending!;
+    }
+    final raw = prefs.get(_key);
     // Platform channels can decode a string list as List<Object?>. Salvage
     // valid entries even when another value in the list is unreadable.
     if (raw is! List) return [];
@@ -82,22 +91,34 @@ abstract final class AudioLibrary {
   }
 
   static Future<bool> save(List<AudioPlaybackPlan> plans) async {
-    final prefs = await SharedPreferences.getInstance();
-    final rows = [
-      for (final plan in plans)
-        jsonEncode({
-          'reciter': plan.reciter.id,
-          'surah': plan.surah,
-          'from': plan.fromAyah,
-          'to': plan.toAyah,
-          'mode': plan.sourceMode.name,
-          'repeat': plan.repeatMode.name,
-          'count': plan.repeatCount,
-          'queue': plan.sourceMode == AudioSourceMode.playlist
-              ? plan.effectiveSurahs
-              : const <int>[],
-        }),
-    ];
-    return writePreference(prefs, () => prefs.setStringList(_key, rows));
+    final previous = _pending;
+    final done = Completer<void>();
+    _pending = done.future;
+    try {
+      if (previous != null) await previous;
+      final prefs = await SharedPreferences.getInstance();
+      final rows = [
+        for (final plan in plans)
+          jsonEncode({
+            'reciter': plan.reciter.id,
+            'surah': plan.surah,
+            'from': plan.fromAyah,
+            'to': plan.toAyah,
+            'mode': plan.sourceMode.name,
+            'repeat': plan.repeatMode.name,
+            'count': plan.repeatCount,
+            'queue': plan.sourceMode == AudioSourceMode.playlist
+                ? plan.effectiveSurahs
+                : const <int>[],
+          }),
+      ];
+      return await writePreference(
+        prefs,
+        () => prefs.setStringList(_key, rows),
+      );
+    } finally {
+      if (identical(_pending, done.future)) _pending = null;
+      done.complete();
+    }
   }
 }

@@ -34,7 +34,9 @@ class BridgeScan extends StatelessWidget {
     final name = surahNameFromNumber(reference.surah, edition.id);
     final ref = '${reference.surah}:${reference.ayah}';
     final phrase = !reveal
-        ? 'Ends at'
+        ? turn.continues
+              ? 'Split ayah ·'
+              : 'Ends at'
         : turn.continues
         ? 'Continues'
         : 'Starts at';
@@ -48,7 +50,11 @@ class BridgeScan extends StatelessWidget {
     // A tall ornamental opening can otherwise put the end of the cue
     // below the reveal button in landscape. Preserve the whole text block,
     // leaving room for both toolbars and the scan heading.
-    final fitOpening = compact && window.top > 0 && window.bottom < 1;
+    final fitOpening =
+        compact &&
+        page <= edition.firstAyahPage + 1 &&
+        window.top > 0 &&
+        window.bottom < 1;
     final openingHeight = (height - 225).clamp(135.0, 225.0);
     final ratio =
         AyahRectIndex.pageAspectRatio(edition.id, page) ?? edition.aspectRatio;

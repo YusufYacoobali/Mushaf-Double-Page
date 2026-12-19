@@ -8,6 +8,7 @@ import '../parallels/parallel_index.dart';
 import '../parallels/verse_parallels.dart';
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
+import '../utils/go_to.dart';
 import '../utils/juz_quarters.dart';
 import '../utils/page_ayah_index.dart';
 import '../utils/preference_write.dart';
@@ -17,6 +18,7 @@ import '../utils/translation_manager.dart';
 import '../utils/translation_preferences.dart';
 import 'adaptive_surface.dart';
 import 'glass.dart';
+import 'navigation_list_view.dart';
 import 'translation/surah_summary_sheet.dart';
 import 'translation/translation_ayah_row.dart';
 import 'translation/translation_content.dart';
@@ -511,13 +513,14 @@ class _TranslationModalState extends State<TranslationModal> {
     );
   }
 
-  void _showSurahPicker() {
+  Future<void> _showSurahPicker() async {
     final all = getSurahRanges(_mushaf).where((s) => s.surah >= 1).toList();
     final currentSurahs = _pageMode
         ? _viewSegments().map((s) => s[0]).toSet()
         : {_activeSurah.surah};
     final palette = AppPalette.of(context);
-    showModalBottomSheet(
+    final selected = _headerSurah.surah;
+    final jump = await showModalBottomSheet<bool>(
       sheetAnimationStyle: AppMotion.style(context),
       context: context,
       isScrollControlled: true,
@@ -525,6 +528,9 @@ class _TranslationModalState extends State<TranslationModal> {
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
         final size = MediaQuery.sizeOf(sheetContext);
+        final compact =
+            size.width < 355 ||
+            MediaQuery.textScalerOf(sheetContext).scale(14) > 17;
         return GlassSheet(
           height: size.height * (size.height < 490 ? .94 : .78),
           child: SafeArea(
@@ -558,6 +564,25 @@ class _TranslationModalState extends State<TranslationModal> {
                           ),
                         ),
                       ),
+                      if (PageAyahIndex.supportsMushaf(_mushaf))
+                        Tooltip(
+                          message: 'Go to ayah or page',
+                          child: compact
+                              ? IconButton(
+                                  icon: const Icon(Icons.near_me_outlined),
+                                  onPressed: () =>
+                                      Navigator.pop(sheetContext, true),
+                                )
+                              : FilledButton.icon(
+                                  icon: const Icon(
+                                    Icons.near_me_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Go to'),
+                                  onPressed: () =>
+                                      Navigator.pop(sheetContext, true),
+                                ),
+                        ),
                       IconButton(
                         tooltip: 'Close surah list',
                         onPressed: () => Navigator.pop(sheetContext),
@@ -568,85 +593,120 @@ class _TranslationModalState extends State<TranslationModal> {
                 ),
                 Divider(height: 1, color: palette.border),
                 Expanded(
-                  child: Scrollbar(
-                    child: ListView.builder(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      itemCount: all.length,
-                      itemBuilder: (_, i) {
-                        final s = all[i];
-                        final active = currentSurahs.contains(s.surah);
-                        return ListTile(
-                          onTap: () {
-                            Navigator.pop(context);
-                            if (widget.textOnly) {
-                              _read(StudyTarget(s.surah, 1));
-                              return;
-                            }
-                            _focusSurah = _focusAyah = null;
-                            // The top selector is a strict single-surah selector.
-                            // Page mode may initially contain several surahs when
-                            // they are genuinely printed in the current view, but
-                            // choosing here must not inherit neighbouring surahs
-                            // from the selected surah's first printed page.
-                            setState(() {
-                              _through = null;
-                              _pageMode = false;
-                              _activeSurah = s;
-                              _currentPage = 0;
-                              _collapsedSurahs.clear();
-                            });
-                            _load();
-                          },
-                          leading: Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: active ? palette.accent : palette.surface,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: active ? palette.accent : palette.border,
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      // Fit whole rows on common phone sizes. Leave the natural
+                      // height to ListTile when scaled labels may wrap.
+                      final usable =
+                          box.maxHeight -
+                          NavigationListView.listPadding.vertical;
+                      final rows = (usable / 72).round().clamp(1, all.length);
+                      final extent = (usable / rows).clamp(66.0, 88.0);
+                      return NavigationListView(
+                        storageKey: 'study-surahs',
+                        initialIndex: all.indexWhere(
+                          (s) => s.surah == selected,
+                        ),
+                        itemExtentBuilder: compact ? null : (_, _, _) => extent,
+                        itemCount: all.length,
+                        itemBuilder: (_, i) {
+                          final s = all[i];
+                          final active = currentSurahs.contains(s.surah);
+                          return Material(
+                            color: active
+                                ? palette.accentSoft
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(18),
+                            clipBehavior: Clip.antiAlias,
+                            child: ListTile(
+                              selected: active,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
                               ),
-                            ),
-                            child: Center(
-                              child: Text(
-                                '${s.surah}',
-                                style: TextStyle(
+                              onTap: () {
+                                Navigator.pop(sheetContext);
+                                if (widget.textOnly) {
+                                  _read(StudyTarget(s.surah, 1));
+                                  return;
+                                }
+                                _focusSurah = _focusAyah = null;
+                                // The top selector is a strict single-surah selector.
+                                // Page mode may initially contain several surahs when
+                                // they are genuinely printed in the current view, but
+                                // choosing here must not inherit neighbouring surahs
+                                // from the selected surah's first printed page.
+                                setState(() {
+                                  _through = null;
+                                  _pageMode = false;
+                                  _activeSurah = s;
+                                  _currentPage = 0;
+                                  _collapsedSurahs.clear();
+                                });
+                                _load();
+                              },
+                              leading: Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
                                   color: active
-                                      ? palette.onAccent
-                                      : palette.muted,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                                      ? palette.accent
+                                      : palette.surface,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: active
+                                        ? palette.accent
+                                        : palette.border,
+                                  ),
+                                ),
+                                child: Center(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      '${s.surah}',
+                                      style: TextStyle(
+                                        color: active
+                                            ? palette.onAccent
+                                            : palette.muted,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
+                              title: Text(
+                                s.name,
+                                style: TextStyle(
+                                  color: palette.text,
+                                  fontSize: 15,
+                                  fontWeight: active
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                              subtitle: Text(
+                                s.english,
+                                maxLines: compact ? null : 1,
+                                overflow: compact
+                                    ? null
+                                    : TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: palette.muted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              trailing: active
+                                  ? Icon(
+                                      Icons.check_rounded,
+                                      color: palette.accent,
+                                      size: 18,
+                                    )
+                                  : null,
                             ),
-                          ),
-                          title: Text(
-                            s.name,
-                            style: TextStyle(
-                              color: palette.text,
-                              fontSize: 15,
-                              fontWeight: active
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
-                          ),
-                          subtitle: Text(
-                            s.english,
-                            style: TextStyle(
-                              color: palette.muted,
-                              fontSize: 12,
-                            ),
-                          ),
-                          trailing: active
-                              ? Icon(
-                                  Icons.check_rounded,
-                                  color: palette.accent,
-                                  size: 18,
-                                )
-                              : null,
-                        );
-                      },
-                    ),
+                          );
+                        },
+                      );
+                    },
                   ),
                 ),
               ],
@@ -655,6 +715,27 @@ class _TranslationModalState extends State<TranslationModal> {
         );
       },
     );
+    if (jump != true || !mounted) return;
+    final visible = _visibleItems.whereType<TranslationAyah>().firstOrNull;
+    final ayah = _focusedItemIndex >= 0 ? _focusAyah : visible?.ayah;
+    final page = _pageMode
+        ? _logicalPage
+        : PageAyahIndex.pageOfAyah(selected, ayah ?? 1, mushaf: _mushaf) ??
+              _logicalPage;
+    final target = await GoToDialog(
+      mushaf: _mushaf,
+      page: page,
+      surah: selected,
+      currentAyah: ayah,
+    ).open(context);
+    if (!mounted || target == null) return;
+    _focusSurah = target.surah;
+    _focusAyah = target.ayah;
+    _logicalPage = target.page;
+    _pageMode = true;
+    _through = null;
+    _collapsedSurahs.clear();
+    await _load();
   }
 
   Widget _buildPageNav(AppPalette palette, {bool toolbar = false}) {
@@ -953,42 +1034,46 @@ class _TranslationModalState extends State<TranslationModal> {
         elevation: 0,
         scrolledUnderElevation: 0,
         iconTheme: IconThemeData(color: palette.muted),
-        title: GestureDetector(
-          onTap: _loading ? null : _showSurahPicker,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      heading.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: palette.text,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
+        title: Semantics(
+          button: true,
+          label: 'Choose surah',
+          child: GestureDetector(
+            onTap: _loading ? null : _showSurahPicker,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        heading.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: palette.text,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                    Text(
-                      heading.english,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: palette.muted, fontSize: 12),
-                    ),
-                  ],
+                      Text(
+                        heading.english,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: palette.muted, fontSize: 12),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 4),
-              Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: palette.muted,
-                size: 20,
-              ),
-            ],
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: palette.muted,
+                  size: 20,
+                ),
+              ],
+            ),
           ),
         ),
         actions: [

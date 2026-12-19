@@ -50,6 +50,7 @@ class SurahList extends StatelessWidget {
           title: surah.name,
           englishTitle: surah.english,
           printedPage: printed(surah),
+          showStart: true,
           selected: surah.surah == currentSurah,
           onTap: () {
             Navigator.pop(context);

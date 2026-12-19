@@ -23,6 +23,7 @@ class BookmarkEditor extends StatefulWidget {
     this.colour,
     this.current,
     this.creating = false,
+    this.moving = false,
   });
 
   final String? name;
@@ -30,6 +31,7 @@ class BookmarkEditor extends StatefulWidget {
   final Bookmark location;
   final Bookmark? current;
   final bool creating;
+  final bool moving;
 
   Future<BookmarkEdit?> open(BuildContext context) => showDialog<BookmarkEdit>(
     context: context,
@@ -44,7 +46,8 @@ class BookmarkEditor extends StatefulWidget {
 class _BookmarkEditorState extends State<BookmarkEditor> {
   late final _name = TextEditingController(text: widget.name);
   late PositionColour? _colour = widget.colour;
-  bool _move = false;
+  late bool _move = widget.moving;
+  bool _deleting = false;
   bool get _position => _colour != null;
 
   @override
@@ -63,32 +66,166 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
     ));
   }
 
-  Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      animationStyle: AppMotion.style(context),
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(_position ? 'Delete position?' : 'Delete bookmark?'),
-        content: Text(
-          'Remove “${widget.name ?? widget.location.location}” from Saved?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+  void _delete() {
+    FocusScope.of(context).unfocus();
+    setState(() => _deleting = true);
+  }
+
+  String _location(Bookmark mark) =>
+      '${mark.location}${mark.isAyah ? " · p. ${mark.printedPage}" : ""}';
+
+  // Confirm in the same panel. Cancelling retains any name or colour draft.
+  Widget _confirmation(AppPalette p) {
+    final error = Theme.of(context).colorScheme.error;
+    final title = _deleting
+        ? (_position ? 'Delete position?' : 'Delete bookmark?')
+        : 'Move position?';
+    final destination = widget.current;
+    void cancel() {
+      if (_deleting) {
+        setState(() => _deleting = false);
+      } else {
+        Navigator.pop(context);
+      }
+    }
+
+    Widget location(Bookmark mark, String title, IconData icon) => Row(
+      children: [
+        Icon(icon, size: 22, color: p.accent),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                  color: p.accent,
+                ),
+              ),
+              Text(
+                _location(mark),
+                style: TextStyle(
+                  color: p.surfaceText,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(
-              'Delete',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      ],
+    );
+
+    return PopScope(
+      canPop: !_deleting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _deleting) cancel();
+      },
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        constraints: const BoxConstraints(maxWidth: 410),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: GlassPanel(
+          floating: true,
+          radius: 28,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      color: p.text,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (widget.name != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      widget.name!,
+                      style: TextStyle(
+                        color: p.text,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: p.surfaceRaised,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    children: [
+                      location(
+                        widget.location,
+                        _deleting ? 'Saved at' : 'From',
+                        Icons.bookmark_outline_rounded,
+                      ),
+                      if (!_deleting && destination != null) ...[
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 10),
+                          child: Divider(),
+                        ),
+                        location(
+                          destination,
+                          'To this place',
+                          Icons.near_me_outlined,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: p.surfaceText,
+                          padding: EdgeInsets.zero,
+                        ),
+                        onPressed: cancel,
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _deleting
+                              ? error
+                              : const Color(0xff17483e),
+                          foregroundColor: _deleting
+                              ? Theme.of(context).colorScheme.onError
+                              : Colors.white,
+                        ),
+                        onPressed: () => _finish(delete: _deleting),
+                        child: Text(
+                          _deleting ? 'Delete' : 'Move and save',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
-    if (mounted && confirmed == true) _finish(delete: true);
   }
 
   Widget _details(AppPalette p) {
@@ -107,7 +244,7 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                '${mark.location}${mark.isAyah ? '  ·  p. ${mark.printedPage}' : ''}',
+                _move ? 'From · ${_location(mark)}' : _location(mark),
                 style: TextStyle(
                   fontSize: 13,
                   color: Color.lerp(p.muted, p.text, .3),
@@ -216,14 +353,22 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
         ),
         if (movable)
           SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(
-              'Move to current place',
+            contentPadding: const EdgeInsets.only(left: 8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            tileColor: _move ? p.accentSoft : Colors.transparent,
+            title: Text(
+              _move ? 'Move to' : 'Move to current place',
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
             ),
             subtitle: Text(
-              '${target.location}  ·  p. ${target.printedPage}',
-              style: const TextStyle(fontSize: 12),
+              _location(target),
+              style: TextStyle(
+                fontSize: 12,
+                color: p.surfaceText,
+                fontWeight: _move ? FontWeight.w600 : FontWeight.w400,
+              ),
             ),
             value: _move,
             onChanged: (value) => setState(() => _move = value),
@@ -235,6 +380,7 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
+    if (_deleting || widget.moving) return _confirmation(p);
     final title = widget.creating
         ? 'New position'
         : _position

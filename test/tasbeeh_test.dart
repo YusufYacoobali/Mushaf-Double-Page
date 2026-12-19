@@ -695,4 +695,52 @@ void main() {
     await store.flush();
     store.dispose();
   });
+  testWidgets(
+    'custom dhikr edits stay on one sheet, reject duplicates and preserve counts',
+    (tester) async {
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      final store = TasbeehStore();
+      await store.restore();
+      store.increment();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppPalette.emerald.toThemeData(),
+          home: TasbeehPage(store: store),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(find.text('SubhanAllah'));
+      await tap(find.text('Custom dhikr'));
+      await tester.enterText(find.byType(TextField), ' subhanALLAH ');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('already has a counter'), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      await tap(find.text('Cancel'));
+      expect(find.text('Choose your dhikr'), findsOneWidget);
+      await tap(find.text('Custom dhikr'));
+      await tester.enterText(find.byType(TextField), 'Personal phrase');
+      await tester.pumpAndSettle();
+      await tap(find.text('Save'));
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(store.selected.label, 'Personal phrase');
+      await tap(find.byTooltip('Manage dhikr'));
+      await tap(find.byTooltip('Delete Personal phrase'));
+      expect(find.byType(AlertDialog), findsNothing);
+      await tap(find.text('Delete'));
+      expect(store.selected.label, 'SubhanAllah');
+      expect(store.count, BigInt.one);
+      await tester.pumpWidget(const SizedBox());
+      await store.flush();
+      store.dispose();
+    },
+  );
 }

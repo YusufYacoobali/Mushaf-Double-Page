@@ -22,11 +22,15 @@ class DuaReading extends StatefulWidget {
     required this.onSourceChanged,
     required this.collection,
     required this.sequence,
+    this.showTranslation = true,
+    this.onVisibilityChanged,
     this.previous,
     this.next,
   });
 
   final String collection, sequence;
+  final bool showTranslation;
+  final ValueChanged<bool>? onVisibilityChanged;
   final VoidCallback? previous, next;
   final QuranDua dua;
   final String citation;
@@ -49,6 +53,12 @@ class _DuaReadingState extends State<DuaReading> {
   late String? _source = widget.source;
   late Future<_Passage> _passage = _load();
   final _seen = <String>{};
+  late bool _showTranslation = widget.showTranslation;
+
+  void _toggleTranslation() {
+    setState(() => _showTranslation = !_showTranslation);
+    widget.onVisibilityChanged?.call(_showTranslation);
+  }
 
   Future<_Passage> _load() async {
     final prefs = await TranslationPreferences.load();
@@ -178,51 +188,72 @@ class _DuaReadingState extends State<DuaReading> {
                   MediaQuery.textScalerOf(context).scale(14) <= 22;
               final summary = [
                 KhatmHeading(
-                  label: widget.collection,
+                  label: widget.next == null && widget.previous == null
+                      ? widget.collection
+                      : '${widget.collection} · ${widget.sequence}',
                   title: widget.dua.title,
                   detail: widget.citation,
                 ),
-                if (widget.next != null || widget.previous != null)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                        tooltip: 'Previous dua',
-                        onPressed: widget.previous,
-                        icon: const Icon(Icons.chevron_left_rounded),
-                      ),
-                      Flexible(
-                        child: Text(
-                          widget.sequence,
-                          style: TextStyle(
-                            color: p.text,
-                            fontWeight: FontWeight.w600,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (widget.next != null || widget.previous != null)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Previous dua',
+                            onPressed: widget.previous,
+                            icon: const Icon(Icons.chevron_left_rounded),
                           ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Next dua',
-                        onPressed: widget.next,
-                        icon: const Icon(Icons.chevron_right_rounded),
-                      ),
-                    ],
-                  ),
-                if (passage != null)
-                  TextButton(
-                    onPressed: () => _chooseSource(passage.source),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            passage.source,
-                            textAlign: TextAlign.center,
+                          IconButton(
+                            tooltip: 'Next dua',
+                            onPressed: widget.next,
+                            icon: const Icon(Icons.chevron_right_rounded),
                           ),
+                        ],
+                      ),
+                    if (passage != null)
+                      if (!_showTranslation)
+                        Tooltip(
+                          message: 'Show translation',
+                          child: TextButton.icon(
+                            icon: const Icon(Icons.visibility_outlined),
+                            onPressed: _toggleTranslation,
+                            label: const Text('Show translation'),
+                          ),
+                        )
+                      else
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: TextButton(
+                                onPressed: () => _chooseSource(passage.source),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        passage.source,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                    const Icon(Icons.expand_more_rounded),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Hide translation',
+                              icon: const Icon(Icons.visibility_off_outlined),
+                              onPressed: _toggleTranslation,
+                            ),
+                          ],
                         ),
-                        const Icon(Icons.expand_more_rounded),
-                      ],
-                    ),
-                  ),
+                  ],
+                ),
               ];
               final content = snapshot.connectionState != ConnectionState.done
                   ? const Padding(
@@ -270,6 +301,18 @@ class _DuaReadingState extends State<DuaReading> {
                           Expanded(flex: 42, child: scroll([...summary, read])),
                           const SizedBox(width: 16),
                           Expanded(flex: 58, child: scroll([content])),
+                        ],
+                      )
+                    : MediaQuery.sizeOf(context).height >= 520 &&
+                          MediaQuery.textScalerOf(context).scale(14) <= 21
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: scroll([...summary, content])),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: read,
+                          ),
                         ],
                       )
                     : scroll([
@@ -344,25 +387,27 @@ class _DuaReadingState extends State<DuaReading> {
               sizeBoost: 4,
             ),
           ),
-          const SizedBox(height: 12),
-          TranslationExposure(
-            verse: reference,
-            seen: _seen,
-            child: SelectableText(
-              passage.translation[ayah]!,
-              textDirection: urdu ? TextDirection.rtl : TextDirection.ltr,
-              style: TextStyle(
-                height: urdu ? 1.9 : 1.55,
-                fontFamily: urdu ? 'NotoNaskh' : null,
-                fontSize: switch (passage.prefs.fontSize) {
-                  'Small' => 14,
-                  'Large' => 19,
-                  _ => 16,
-                },
-                color: palette.surfaceText,
+          if (_showTranslation) ...[
+            const SizedBox(height: 12),
+            TranslationExposure(
+              verse: reference,
+              seen: _seen,
+              child: SelectableText(
+                passage.translation[ayah]!,
+                textDirection: urdu ? TextDirection.rtl : TextDirection.ltr,
+                style: TextStyle(
+                  height: urdu ? 1.9 : 1.55,
+                  fontFamily: urdu ? 'NotoNaskh' : null,
+                  fontSize: switch (passage.prefs.fontSize) {
+                    'Small' => urdu ? 18 : 14,
+                    'Large' => urdu ? 23 : 19,
+                    _ => urdu ? 20 : 16,
+                  },
+                  color: palette.surfaceText,
+                ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );

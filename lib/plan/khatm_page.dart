@@ -4,6 +4,8 @@ import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
 import '../models/mushaf_edition.dart';
 import '../utils/app_palette.dart';
+import '../utils/juz_quarters.dart';
+import 'khatm_checkpoint.dart';
 import 'group_khatm.dart';
 import 'khatm_cover.dart';
 import 'khatm_labels.dart';
@@ -12,14 +14,24 @@ import 'khatm_plan.dart';
 /// Pops the inclusive [ReadingRange]. The reader owns edition-specific page
 /// lookup. Opening any portion here never changes the completed quarters.
 class KhatmPage extends StatefulWidget {
-  const KhatmPage({super.key, required this.mushaf});
+  const KhatmPage({super.key, required this.mushaf, this.currentAyah});
+
+  final VerseReference? currentAyah;
 
   final String mushaf;
 
   static Future<String> summary() async {
-    final plan = await KhatmPlan.load();
+    final KhatmPlan? plan;
+    try {
+      plan = await KhatmPlan.load(throwOnInvalid: true);
+    } on FormatException {
+      return 'Review saved progress';
+    }
     if (plan == null) return 'Read on your own or with a group';
     if (plan.complete) return 'Complete · 30 of 30 juz';
+    if (plan.quarterProgress != plan.read) {
+      return 'Day ${plan.day} · Resume at ${verseRef(plan.remaining!.first)}';
+    }
     return 'Day ${plan.day} of ${plan.days} · ${juzLabel(plan.read, plan.dayEnd)}';
   }
 
@@ -31,7 +43,7 @@ class _KhatmPageState extends State<KhatmPage> {
   KhatmPlan? _plan;
   bool _loading = true, _saving = false, _failed = false;
   int _days = 30;
-  bool _group = false;
+  bool _group = false, _invalid = false;
   final _scroll = ScrollController();
 
   @override
@@ -48,12 +60,20 @@ class _KhatmPageState extends State<KhatmPage> {
 
   Future<void> _load() async {
     try {
-      final plan = await KhatmPlan.load();
+      final plan = await KhatmPlan.load(throwOnInvalid: true);
       if (!mounted) return;
       setState(() {
         _plan = plan;
-        _loading = _failed = false;
+        _invalid = _loading = _failed = false;
       });
+    } on FormatException {
+      if (mounted) {
+        setState(() {
+          _plan = null;
+          _loading = _failed = false;
+          _invalid = true;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
@@ -62,33 +82,58 @@ class _KhatmPageState extends State<KhatmPage> {
   Future<void> _save(KhatmPlan? next) async {
     if (_saving) return;
     setState(() => _saving = true);
-    final saved = await KhatmPlan.save(next).catchError((_) => false);
-    if (!mounted) return;
-    if (!saved) {
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Couldn’t save your plan. Try again.')),
-      );
-      return;
+    final previous = _plan;
+    String? error;
+    try {
+      final saved = _invalid && next == null
+          ? await KhatmPlan.clearUnreadable()
+          : await KhatmPlan.replace(previous, next);
+      if (!saved) throw StateError('Rejected');
+    } on StalePlan {
+      error = 'Your plan changed. Review the latest progress.';
+    } catch (_) {
+      error = 'Couldn’t save your plan. Try again.';
     }
-    final newDay = _plan?.day != next?.day || next?.complete != _plan?.complete;
-    setState(() {
-      _plan = next;
-      _saving = false;
-    });
-    if (newDay && _scroll.hasClients) _scroll.jumpTo(0);
+    if (!mounted) return;
+    await _load();
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (error != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
+    }
+    if ((previous?.day != _plan?.day ||
+            previous?.complete != _plan?.complete) &&
+        _scroll.hasClients) {
+      _scroll.jumpTo(0);
+    }
+  }
+
+  Future<void> _mark(KhatmPlan plan, VerseReference verse) async {
+    if (await confirmKhatmCheckpoint(context, plan, verse) &&
+        mounted &&
+        identical(plan, _plan)) {
+      await _save(plan.markThrough(verse));
+    }
   }
 
   Future<void> _reset() async {
+    // A retry can recover a previously unreadable plan while this dialog is
+    // open. Use only the snapshot the reader actually agreed to clear.
+    final previous = _plan;
+    final unreadable = _invalid;
     final reset = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         scrollable: true,
         title: const Text('Clear this plan?'),
-        content: const Text(
-          'This removes the plan and its checkmarks from this device. '
-          'Bookmarks and your Quran Journey stay as they are.',
+        content: Text(
+          unreadable
+              ? 'This removes the unreadable personal plan from this device. Your group stays as it is.'
+              : 'This removes your plan and all its checkpoints (${ayahCount(previous!.readAyahs)} read). Your bookmarks, group and Journey stay as they are.',
         ),
+
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
@@ -96,12 +141,24 @@ class _KhatmPageState extends State<KhatmPage> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialog, true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(dialog).colorScheme.error,
+            ),
             child: const Text('Clear plan'),
           ),
         ],
       ),
     );
-    if (reset == true && mounted) await _save(null);
+    if (reset != true || !mounted) return;
+    if (!identical(previous, _plan) || unreadable != _invalid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Your plan changed. Review the latest progress.'),
+        ),
+      );
+      return;
+    }
+    await _save(null);
   }
 
   @override
@@ -117,7 +174,7 @@ class _KhatmPageState extends State<KhatmPage> {
             context,
             'Khatm plan',
             actions: [
-              if (!_group && plan != null && plan.read > 0)
+              if (!_group && plan != null && plan.readAyahs > 0)
                 IconButton(
                   tooltip: 'Undo last checkmark',
                   icon: const Icon(Icons.undo_rounded),
@@ -165,6 +222,23 @@ class _KhatmPageState extends State<KhatmPage> {
     if (_group) {
       return GroupKhatm(mushaf: widget.mushaf, tabs: tabs, controller: _scroll);
     }
+    if (_invalid) {
+      return KhatmPanes(
+        controller: _scroll,
+        summary: [tabs],
+        details: [
+          const Text(
+            'Your personal plan couldn’t be read. Its saved data is still on this device.',
+            textAlign: TextAlign.center,
+          ),
+          TextButton(onPressed: _load, child: const Text('Retry')),
+          TextButton(
+            onPressed: _saving ? null : _reset,
+            child: const Text('Reset plan'),
+          ),
+        ],
+      );
+    }
     final parts = plan == null ? _setup(context) : _reading(context, plan);
     return KhatmPanes(
       controller: _scroll,
@@ -197,7 +271,7 @@ class _KhatmPageState extends State<KhatmPage> {
         ),
         _note(
           context,
-          'The plan moves forward only when you mark a reading complete.',
+          'The first reading covers ${ayahCount(plan.todayTotal)}. A break never moves your plan forward.',
         ),
       ],
       details: [
@@ -270,7 +344,7 @@ class _KhatmPageState extends State<KhatmPage> {
         ),
         _note(
           context,
-          'Saved on this device. Check off a whole day or a quarter of a juz at a time.',
+          'Save your place at any ayah, or check off a quarter or an entire day.',
         ),
       ],
     );
@@ -284,7 +358,8 @@ class _KhatmPageState extends State<KhatmPage> {
     final start = plan.dayStart;
     final end = plan.dayEnd;
     final day = plan.portion(plan.day);
-    final next = plan.complete ? null : plan.range(plan.read, end);
+    final next = plan.remaining;
+    final target = widget.currentAyah;
     final convention = plan.madani ? 'Madani' : 'Indo-Pak';
     return (
       summary: [
@@ -292,26 +367,30 @@ class _KhatmPageState extends State<KhatmPage> {
           label: plan.complete
               ? '30 of 30 juz'
               : 'Day ${plan.day} of ${plan.days}',
-          title: plan.complete ? 'Khatm complete' : juzLabel(start, end),
+          title: plan.complete ? 'Khatm complete' : partLabel(start, end),
           detail: plan.complete
               ? 'You’ve marked every portion of the Quran as read.'
               : '${namedVerse(day.first, widget.mushaf)} to ${namedVerse(day.last, widget.mushaf)}',
-          read: plan.read,
+          plan: plan,
         ),
         if (next != null) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           FilledButton.icon(
-            onPressed: () => Navigator.pop<ReadingRange>(context, next),
+            onPressed: _saving
+                ? null
+                : () => Navigator.pop<ReadingRange>(context, next),
             icon: const Icon(Icons.menu_book_rounded, size: 20),
             label: Text('Read from ${verseRef(next.first)}'),
           ),
-          TextButton.icon(
-            onPressed: _saving
-                ? null
-                : () => _save(plan.markRead(wholeDay: true)),
-            icon: const Icon(Icons.done_all_rounded),
-            label: const Text('Mark day as read'),
-          ),
+          if (target != null && plan.canMark(target))
+            TextButton.icon(
+              icon: const Icon(Icons.bookmark_add_outlined),
+              onPressed: _saving ? null : () => _mark(plan, target),
+              label: Text(
+                'Mark read through ${verseRef(target)}',
+                textAlign: TextAlign.center,
+              ),
+            ),
         ],
         if (plan.complete) ...[
           const SizedBox(height: 12),
@@ -330,7 +409,7 @@ class _KhatmPageState extends State<KhatmPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
                   child: Text(
-                    'Day ${plan.day} · ${plan.read - start} of ${end - start} read',
+                    '${ayahCount(plan.remainingToday)} left today',
                     style: _title(p),
                   ),
                 ),
@@ -341,9 +420,16 @@ class _KhatmPageState extends State<KhatmPage> {
               ],
             ),
           ),
+          TextButton.icon(
+            onPressed: _saving
+                ? null
+                : () => _save(plan.markRead(wholeDay: true)),
+            icon: const Icon(Icons.done_all_rounded),
+            label: const Text('Mark day as read'),
+          ),
           _note(
             context,
-            'Tap any part to open it. Check off each quarter in order. '
+            'Tap a range to read. Check off each quarter in order. '
             'The $convention divisions stay the same across editions.',
           ),
           TextButton(
@@ -359,26 +445,34 @@ class _KhatmPageState extends State<KhatmPage> {
                 children: [
                   Text('Revisit a juz', style: _title(p)),
                   const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (int i = 0; i < 30; i++)
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            minimumSize: const Size(48, 48),
-                          ),
-                          onPressed: () => Navigator.pop<ReadingRange>(
-                            context,
-                            plan.range(i * 4, i * 4 + 4),
-                          ),
-                          child: Text(
-                            '${i + 1}',
-                            semanticsLabel: 'Juz ${i + 1}',
-                          ),
-                        ),
-                    ],
+                  Align(
+                    alignment: Alignment.center,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 318),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (int i = 0; i < 30; i++)
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                minimumSize: const Size(48, 48),
+                              ),
+                              onPressed: () => Navigator.pop<ReadingRange>(
+                                context,
+                                plan.range(i * 4, i * 4 + 4),
+                              ),
+                              child: Text(
+                                '${i + 1}',
+                                semanticsLabel: 'Juz ${i + 1}',
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -390,8 +484,11 @@ class _KhatmPageState extends State<KhatmPage> {
 
   Widget _quarter(BuildContext context, KhatmPlan plan, int i) {
     final p = AppPalette.of(context);
-    final range = plan.range(i, i + 1);
     final current = i == plan.read;
+    final full = plan.range(i, i + 1);
+    final range = current
+        ? (first: plan.remaining!.first, last: full.last)
+        : full;
     final label = 'Juz ${i ~/ 4 + 1} · Part ${i % 4 + 1}';
     final ref = '${verseRef(range.first)} – ${verseRef(range.last)}';
     return Material(
@@ -402,7 +499,9 @@ class _KhatmPageState extends State<KhatmPage> {
           children: [
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 4, 12),
+                padding: EdgeInsets.symmetric(
+                  vertical: MediaQuery.sizeOf(context).height < 460 ? 8 : 12,
+                ).add(const EdgeInsets.only(left: 18, right: 4)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -414,6 +513,15 @@ class _KhatmPageState extends State<KhatmPage> {
                         fontSize: 12,
                       ),
                     ),
+                    if (current)
+                      Text(
+                        'Continue · ${ayahCount(plan.remainingPart)} left',
+                        style: TextStyle(
+                          color: p.accent,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     const SizedBox(height: 3),
                     Text(
                       ref,

@@ -198,6 +198,11 @@ class _ReflectionEditorState extends State<_ReflectionEditor> {
                       widget.ayah,
                       _labelText,
                       key: _previewKey,
+                      compact:
+                          !wide &&
+                          (box.maxHeight < 500 ||
+                              MediaQuery.textScalerOf(context).scale(14) > 19),
+                      editorPortrait: !wide,
                     );
                     final editor = [
                       const SizedBox(height: 8),
@@ -232,7 +237,13 @@ class _ReflectionEditorState extends State<_ReflectionEditor> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Saved on this device when you tap Save.',
+                        _busy
+                            ? 'Saving…'
+                            : _dirty
+                            ? 'Unsaved changes · Tap Save to keep them'
+                            : editing
+                            ? 'Saved on this device · ${MaterialLocalizations.of(context).formatShortDate(_entry!.updated)}'
+                            : 'Only saved on this device when you tap Save.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 13, color: p.text),
                       ),
@@ -273,7 +284,15 @@ class _ReflectionEditorState extends State<_ReflectionEditor> {
 }
 
 class _AyahPreview extends StatefulWidget {
-  const _AyahPreview(this.surah, this.ayah, this.label, {super.key});
+  const _AyahPreview(
+    this.surah,
+    this.ayah,
+    this.label, {
+    super.key,
+    this.compact = false,
+    this.editorPortrait = false,
+  });
+  final bool compact, editorPortrait;
   final int surah, ayah;
   final String label;
 
@@ -290,7 +309,16 @@ typedef _VerseText = ({
 
 class _AyahPreviewState extends State<_AyahPreview> {
   late Future<_VerseText> _content = _load();
-  bool _expanded = true;
+  bool? _manual;
+
+  @override
+  void didUpdateWidget(_AyahPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.compact != widget.compact ||
+        oldWidget.editorPortrait != widget.editorPortrait) {
+      _manual = null;
+    }
+  }
 
   Future<_VerseText> _load() async {
     final prefs = await TranslationPreferences.load();
@@ -324,110 +352,134 @@ class _AyahPreviewState extends State<_AyahPreview> {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    return Material(
-      color: p.surfaceRaised,
-      borderRadius: BorderRadius.circular(22),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            button: true,
-            expanded: _expanded,
-            child: InkWell(
-              onTap: () => setState(() => _expanded = !_expanded),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.menu_book_rounded, color: p.accent, size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        widget.label,
-                        style: TextStyle(
+    return FutureBuilder(
+      future: _content,
+      builder: (context, snapshot) {
+        final passage = snapshot.data;
+        final long =
+            passage != null &&
+            (passage.arabic.length > 175 || passage.translation.length > 240);
+        // Collapsing the entire verse keeps the field reachable without
+        // clipping or truncating Quranic text.
+        final expanded =
+            _manual ?? (!widget.compact && !(widget.editorPortrait && long));
+        return Material(
+          color: p.surfaceRaised,
+          borderRadius: BorderRadius.circular(22),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                button: true,
+                expanded: expanded,
+                child: InkWell(
+                  onTap: () => setState(() => _manual = !expanded),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.menu_book_rounded,
                           color: p.accent,
-                          fontWeight: FontWeight.w700,
+                          size: 20,
                         ),
-                      ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            widget.label,
+                            style: TextStyle(
+                              color: p.accent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (!expanded)
+                          Text(
+                            'Show',
+                            style: TextStyle(
+                              color: p.accent,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        Icon(
+                          expanded
+                              ? Icons.expand_less_rounded
+                              : Icons.expand_more_rounded,
+                          color: p.accent,
+                        ),
+                      ],
                     ),
-                    Icon(
-                      _expanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      color: p.accent,
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+              if (expanded)
+                Builder(
+                  builder: (context) {
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const SizedBox(height: 20);
+                    }
+                    final item = snapshot.data;
+                    if (item == null) {
+                      return TextButton(
+                        onPressed: () => setState(() {
+                          _content = _load();
+                        }),
+                        child: const Text('Reload ayah'),
+                      );
+                    }
+                    final urdu = item.source.contains('Urdu');
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Divider(),
+                          const SizedBox(height: 9),
+                          Text(
+                            item.arabic,
+                            textDirection: TextDirection.rtl,
+                            textAlign: TextAlign.right,
+                            style: QuranArabicStyle.ayah(
+                              script: item.prefs.arabicScript,
+                              fontSize: item.prefs.fontSize,
+                              color: p.surfaceText,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            item.source,
+                            style: TextStyle(
+                              color: p.accent,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            item.translation,
+                            textDirection: urdu
+                                ? TextDirection.rtl
+                                : TextDirection.ltr,
+                            style: TextStyle(
+                              fontSize: urdu ? 19 : 16,
+                              fontFamily: urdu ? 'NotoNaskh' : null,
+                              color: p.surfaceText,
+                              height: urdu ? 1.75 : 1.55,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+            ],
           ),
-          if (_expanded)
-            FutureBuilder(
-              future: _content,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const SizedBox(height: 20);
-                }
-                final item = snapshot.data;
-                if (item == null) {
-                  return TextButton(
-                    onPressed: () => setState(() {
-                      _content = _load();
-                    }),
-                    child: const Text('Reload ayah'),
-                  );
-                }
-                final urdu = item.source.contains('Urdu');
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Divider(),
-                      const SizedBox(height: 9),
-                      Text(
-                        item.arabic,
-                        textDirection: TextDirection.rtl,
-                        textAlign: TextAlign.right,
-                        style: QuranArabicStyle.ayah(
-                          script: item.prefs.arabicScript,
-                          fontSize: item.prefs.fontSize,
-                          color: p.surfaceText,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        item.source,
-                        style: TextStyle(
-                          color: p.accent,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        item.translation,
-                        textDirection: urdu
-                            ? TextDirection.rtl
-                            : TextDirection.ltr,
-                        style: TextStyle(
-                          fontSize: urdu ? 19 : 16,
-                          fontFamily: urdu ? 'NotoNaskh' : null,
-                          color: p.surfaceText,
-                          height: urdu ? 1.75 : 1.55,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

@@ -54,8 +54,9 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
+    final short = MediaQuery.sizeOf(context).height < 480;
     final header = Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 18, 10),
+      padding: EdgeInsets.fromLTRB(20, short ? 6 : 12, 18, short ? 4 : 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -69,7 +70,7 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
               ),
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: short ? 2 : 10),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -95,7 +96,7 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
     );
     return ConstrainedBox(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * .88,
+        maxHeight: MediaQuery.sizeOf(context).height * (short ? .94 : .88),
       ),
       child: GlassSheet(
         child: SafeArea(
@@ -116,16 +117,18 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
                 children: [
                   if (pinned) ...[header, const Divider()],
                   Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (!pinned) header,
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                            child: _options(p, wide),
-                          ),
-                        ],
+                    child: Scrollbar(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (!pinned) header,
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                              child: _options(p, wide),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -140,7 +143,7 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
 
   Widget _options(AppPalette p, bool wide) {
     Widget heading(String label) => Padding(
-      padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+      padding: EdgeInsets.fromLTRB(4, wide ? 9 : 18, 4, wide ? 4 : 8),
       child: Semantics(
         header: true,
         child: Text(
@@ -165,6 +168,9 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
             borderRadius: BorderRadius.circular(16),
           ),
           activeColor: p.accent,
+          fillColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected) ? p.accent : null,
+          ),
           checkColor: p.onAccent,
           value: checked,
           onChanged: action == null ? null : (_) => action(),

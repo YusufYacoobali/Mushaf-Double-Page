@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,9 +9,11 @@ import 'package:mushaf_two_page/components/audio_modal.dart';
 import 'package:mushaf_two_page/logic/quran_audio_controller.dart';
 import 'package:mushaf_two_page/models/quran_audio.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
+import 'package:mushaf_two_page/utils/arabic_text_manager.dart';
 import 'package:mushaf_two_page/utils/audio_library.dart';
 import 'package:mushaf_two_page/utils/audio_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart';
 
 import 'audio_test_fixtures.dart';
 
@@ -272,6 +275,7 @@ void main() {
         'Reciter',
         '2. Al-Baqarah',
         'Ayah range',
+        'Listen & recall',
         'Queue',
       ]) {
         await tap(t, label);
@@ -285,6 +289,246 @@ void main() {
       }
       await tap(t, 'Play');
       await tap(t, 'Pause');
+      await finish(t);
+    },
+  );
+
+  test('reopening mid-write cannot expose a rejected removal', () async {
+    final saved = plan(queue: [2, 3, 1]);
+    expect(await AudioLibrary.save([saved]), isTrue);
+    final gate = Completer<bool>();
+    final started = Completer<void>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getAll') return disk;
+      if (call.method != 'setStringList') throw UnsupportedError(call.method);
+      started.complete();
+      return gate.future;
+    });
+    final pending = AudioLibrary.save([]);
+    await started.future;
+    final reopened = AudioLibrary.load();
+    await Future<void>.delayed(Duration.zero);
+    gate.complete(false);
+    expect(await pending, isFalse);
+    expect(AudioLibrary.same((await reopened).single, saved), isTrue);
+  });
+
+  testWidgets(
+    'fresh playback runs once and remains controllable during edits',
+    (t) async {
+      await render(t);
+      await tap(t, 'Play');
+      expect(controller.plan!.repeatCount, 1);
+      await tap(t, '3×');
+      await tap(t, 'Pause');
+      expect(controller.paused, isTrue);
+      await tap(t, 'Discard edits');
+      expect((await AudioPreferences.load())!.repeatCount, 1);
+      await t.tap(find.byTooltip('Restart ayah'));
+      await t.pumpAndSettle();
+      expect(player.seeks, 1);
+      expect(controller.paused, isTrue);
+      await tap(t, 'Resume');
+      await t.tap(find.byTooltip('Next ayah'));
+      await t.pumpAndSettle();
+      expect(controller.currentItem!.ayah, 6);
+      await finish(t);
+    },
+  );
+
+  testWidgets('explicit repeat preferences survive the new once default', (
+    t,
+  ) async {
+    disk['flutter.audio_selection_configured'] = true;
+    disk['flutter.audio_repeat_count'] = 10;
+    disk['flutter.audio_repeat_mode'] = 'ayah';
+    expect((await AudioPreferences.load())!.repeatCount, 10);
+    disk['flutter.audio_infinite_repeat'] = true;
+    SharedPreferences.resetStatic();
+    await render(t);
+    expect(find.text('Each ayah loops until you tap Next'), findsOneWidget);
+    await tap(t, 'Play');
+    expect(controller.plan!.repeatCount, isNull);
+    await t.tap(find.byTooltip('Next ayah'));
+    await t.pumpAndSettle();
+    expect(controller.currentItem!.ayah, 6);
+    await finish(t);
+  });
+
+  testWidgets(
+    'quick selection advances by the passage length and can narrow to one ayah',
+    (t) async {
+      await render(t);
+      await tap(t, 'Ayah range');
+      await t.tap(find.byTooltip('Next passage'));
+      await t.pumpAndSettle();
+      expect(find.text('Use ayahs 8–10'), findsOneWidget);
+      await t.tap(find.byTooltip('Only ayah 8'));
+      await t.pumpAndSettle();
+      await tap(t, 'Use ayah 8');
+      final prefs = (await AudioPreferences.load())!;
+      expect(prefs.fromAyah, 8);
+      expect(prefs.toAyah, 8);
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'recall waits for every repeat, rotates and reviews only marked ayahs',
+    (t) async {
+      await render(t);
+      await tap(t, 'Listen & recall');
+      await tap(t, '3 times');
+      await tap(t, 'Start practice');
+      Future<void> listen(int ayah) async {
+        expect(controller.plan!.repeatCount, 3);
+        expect(controller.plan!.fromAyah, ayah);
+        expect(controller.plan!.toAyah, ayah);
+        for (var i = 0; i < 3; i++) {
+          expect(find.text('Your turn'), findsNothing);
+          player.advance();
+          await t.pumpAndSettle();
+        }
+        expect(find.text('Your turn'), findsOneWidget);
+        expect(controller.playing, isFalse);
+      }
+
+      await listen(5);
+      await tap(t, 'Mark for review');
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      expect(find.text('Marked'), findsOneWidget);
+      await tap(t, 'Listen to next ayah');
+      await listen(6);
+      await tap(t, 'Listen to next ayah');
+      await listen(7);
+      await tap(t, 'Finish round');
+      await tap(t, 'Review marked · 1');
+      await listen(5);
+      await tap(t, 'Finish round');
+      await tap(t, 'Listen to whole passage');
+      expect(controller.plan!.repeatCount, 1);
+      expect(controller.plan!.fromAyah, 5);
+      expect(controller.plan!.toAyah, 7);
+      expect(controller.playing, isTrue);
+      expect(await AudioPreferences.load(), isNull);
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'interruptions do not count as recall and exit only stops owned playback',
+    (t) async {
+      await render(t);
+      await tap(t, 'Listen & recall');
+      await tap(t, 'Start practice');
+      await controller.pause();
+      await t.pumpAndSettle();
+      expect(find.text('Your turn'), findsNothing);
+      await controller.stop();
+      await t.pumpAndSettle();
+      expect(find.text('Your turn'), findsNothing);
+      await tap(t, 'Listen again');
+      await close(t);
+      expect(controller.hasActivePlayback, isFalse);
+      await tap(t, 'Listen & recall');
+      await tap(t, 'Start practice');
+      final replacement = plan();
+      await controller.playPlan(replacement);
+      await t.pumpAndSettle();
+      expect(find.text('Your turn'), findsNothing);
+      await close(t);
+      expect(controller.plan, same(replacement));
+      expect(controller.playing, isTrue);
+      await finish(t);
+    },
+  );
+
+  testWidgets('recall does not count a separate opening as the first ayah', (
+    t,
+  ) async {
+    await render(t);
+    await tap(t, 'Surah');
+    await tap(t, 'Listen & recall');
+    await tap(t, 'Start practice');
+    expect(controller.isIntroduction, isTrue);
+    player.advance();
+    await t.pumpAndSettle();
+    expect(controller.currentItem!.ayah, 1);
+    expect(find.text('Your turn'), findsNothing);
+    player.advance();
+    await t.pumpAndSettle();
+    expect(find.text('Your turn'), findsOneWidget);
+    await close(t);
+    await finish(t);
+  });
+
+  testWidgets('reveal respects the passage and hides the text on replay', (
+    t,
+  ) async {
+    // Verbatim from assets/arabic-text/uthmani.db. Only stub the SQLite host.
+    const verse =
+        'أُو۟لَـٰٓئِكَ عَلَىٰ هُدًى مِّن رَّبِّهِمْ ۖ وَأُو۟لَـٰٓئِكَ هُمُ ٱلْمُفْلِحُونَ';
+    final dir = Directory.systemTemp.createTempSync('audio-recall-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    databaseFactory = databaseFactorySqflitePlugin;
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    const sqlite = MethodChannel('com.tekartik.sqflite');
+    messenger.setMockMethodCallHandler(paths, (_) async => dir.path);
+    messenger.setMockMethodCallHandler(sqlite, (call) async {
+      if (call.method == 'openDatabase') return {'id': 1};
+      if (call.method == 'query') {
+        return {
+          'columns': ['ayah', 'text'],
+          'rows': [
+            [5, verse],
+          ],
+        };
+      }
+      return null;
+    });
+    await t.runAsync(() => ArabicTextManager.getSurah(2));
+    await render(t, scale: 2, size: const Size(320, 568));
+    await tap(t, 'Listen & recall');
+    await tap(t, 'Start practice');
+    player.advance();
+    await t.pumpAndSettle();
+    expect(find.text(verse), findsNothing);
+    await tap(t, 'Reveal ayah');
+    expect(find.text(verse), findsOneWidget);
+    t.view.physicalSize = const Size(568, 320);
+    await t.pumpAndSettle();
+    expect(find.text(verse), findsOneWidget);
+    await tap(t, 'Hide ayah');
+    expect(find.text(verse), findsNothing);
+    await tap(t, 'Reveal ayah');
+    await tap(t, 'Replay');
+    expect(find.text(verse), findsNothing);
+    expect(controller.playing, isTrue);
+    await close(t);
+    await finish(t);
+  });
+
+  testWidgets(
+    'media Previous preserves the prompt through completion and dismissal',
+    (t) async {
+      await render(t);
+      await tap(t, 'Listen & recall');
+      await tap(t, 'Start practice');
+      final firstSession = controller.playbackSessionId;
+      await controller.seekPrevious();
+      await t.pumpAndSettle();
+      expect(controller.playbackSessionId, isNot(firstSession));
+      expect(find.text('Listen again'), findsNothing);
+      player.advance();
+      await t.pumpAndSettle();
+      expect(find.text('Your turn'), findsOneWidget);
+      await tap(t, 'Replay');
+      await controller.seekPrevious();
+      await t.pumpAndSettle();
+      expect(controller.playing, isTrue);
+      await close(t);
+      expect(controller.hasActivePlayback, isFalse);
       await finish(t);
     },
   );

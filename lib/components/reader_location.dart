@@ -140,7 +140,7 @@ class ReaderLocation extends StatelessWidget {
                       ),
                     ),
                   ),
-                  side('Juz $juz', 'Part $quarter of 4', right: true),
+                  side('Juz $juz', 'Quarter $quarter of 4', right: true),
                 ],
               ),
             ),

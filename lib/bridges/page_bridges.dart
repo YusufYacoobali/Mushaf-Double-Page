@@ -94,10 +94,20 @@ class _PageBridgesState extends State<PageBridges> {
     try {
       if (!await _review.save(updated)) throw StateError('Write failed');
       if (!mounted) return;
+      final reviewIndex = _saved.indexOf(page);
+      final advance =
+          _reviewing &&
+          _turn.page == page &&
+          reviewIndex >= 0 &&
+          !updated.contains(page) &&
+          updated.isNotEmpty;
       setState(() {
         _saved = updated;
-        if (!_saved.contains(_turn.page)) _reviewing = false;
+        if (_saved.isEmpty) _reviewing = false;
       });
+      if (advance) {
+        _goTo(updated[reviewIndex.clamp(0, updated.length - 1)]);
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -120,18 +130,10 @@ class _PageBridgesState extends State<PageBridges> {
   }
 
   Future<void> _choosePage() async {
-    final edition = _turn.edition;
-    final printed = await showDialog<int>(
-      context: context,
-      animationStyle: AppMotion.style(context),
-      builder: (_) => _PageChoice(
-        first: edition.firstPrintedNumber,
-        last: edition.printedNumber(edition.lastAyahPage - 1),
-      ),
-    );
-    if (printed == null || !mounted) return;
+    final selected = await _pickPage(context, _turn.edition);
+    if (selected == null || !mounted) return;
     _reviewing = false;
-    _goTo(edition.firstAyahPage + printed - edition.firstPrintedNumber);
+    _goTo(selected);
   }
 
   Future<void> _openSaved() async {
@@ -142,7 +144,7 @@ class _PageBridgesState extends State<PageBridges> {
       ),
     );
     if (selected == null || !mounted) return;
-    _reviewing = true;
+    _reviewing = _saved.contains(selected);
     _goTo(selected);
   }
 
@@ -230,7 +232,6 @@ class _PageBridgesState extends State<PageBridges> {
   }
 
   Widget _body(AppPalette p) {
-    final saved = _saved.contains(_turn.page);
     final cue = BridgeScan(
       turn: _turn,
       reveal: false,
@@ -283,91 +284,116 @@ class _PageBridgesState extends State<PageBridges> {
         return SingleChildScrollView(
           controller: _scroll,
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-          child: Column(
-            children: [
-              if (!wide)
-                Text(
-                  _turn.edition.title,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: p.muted, fontWeight: FontWeight.w500),
-                ),
-              if (_reviewing)
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'Saved turn ${_saved.indexOf(_turn.page) + 1} of ${_saved.length}',
-                    ),
-                    TextButton(
-                      onPressed: () => setState(() => _reviewing = false),
-                      child: const Text('All turns'),
-                    ),
-                  ],
-                ),
-              if (!wide) const SizedBox(height: 16),
-              if (wide)
-                Row(
-                  textDirection: TextDirection.rtl,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: cue),
-                    const SizedBox(width: 14),
-                    Expanded(child: answer),
-                  ],
-                )
-              else ...[
-                cue,
-                const SizedBox(height: 14),
-                answer,
-              ],
-              if (wide)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: _pinActions && !wide
+                  ? (bounds.maxHeight - 22).clamp(0.0, double.infinity)
+                  : 0,
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (!wide)
+                  Text(
                     _turn.edition.title,
-                    style: TextStyle(color: p.muted),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: p.muted,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                )
-              else
-                const SizedBox(height: 16),
-              Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                children: [
-                  TextButton.icon(
-                    onPressed: _saving ? null : _toggleSaved,
-                    icon: Icon(
-                      saved
-                          ? Icons.bookmark_rounded
-                          : Icons.bookmark_outline_rounded,
-                    ),
-                    label: Text(saved ? 'Saved for review' : 'Save for review'),
+                if (_reviewing)
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Saved turn ${_saved.indexOf(_turn.page) + 1} of ${_saved.length}',
+                      ),
+                      TextButton(
+                        onPressed: () => setState(() => _reviewing = false),
+                        child: const Text('All turns'),
+                      ),
+                    ],
                   ),
-                  if (!_revealed)
-                    TextButton.icon(
-                      onPressed: _saving ? null : _choosePage,
-                      icon: const Icon(Icons.numbers_rounded),
-                      label: const Text('Choose page'),
-                    ),
-                  if (_revealed)
-                    TextButton.icon(
-                      onPressed: () => Navigator.pop(context, (
-                        _turn.opening.surah,
-                        _turn.opening.ayah,
-                        _turn.next,
-                      )),
-                      icon: const Icon(Icons.menu_book_rounded),
-                      label: const Text('Read in context'),
-                    ),
+                if (!wide) const SizedBox(height: 16),
+                if (wide)
+                  Row(
+                    textDirection: TextDirection.rtl,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: cue),
+                      const SizedBox(width: 14),
+                      Expanded(child: answer),
+                    ],
+                  )
+                else ...[
+                  cue,
+                  const SizedBox(height: 14),
+                  answer,
                 ],
-              ),
-            ],
+                if (wide)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      _turn.edition.title,
+                      style: TextStyle(color: p.muted),
+                    ),
+                  )
+                else
+                  const SizedBox(height: 16),
+                if (!_pinActions)
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    children: _turnActions(),
+                  ),
+              ],
+            ),
           ),
         );
       },
     );
+  }
+
+  bool get _pinActions {
+    final size = MediaQuery.sizeOf(context);
+    final scale = MediaQuery.textScalerOf(context).scale(16);
+    return size.width >= 740 && scale <= 18 ||
+        size.height >= 650 && size.width >= 360 && scale <= 18;
+  }
+
+  List<Widget> _turnActions() {
+    final saved = _saved.contains(_turn.page);
+    return [
+      TextButton.icon(
+        onPressed: _saving ? null : _toggleSaved,
+        icon: Icon(
+          saved ? Icons.bookmark_rounded : Icons.bookmark_outline_rounded,
+        ),
+        label: Text(
+          saved ? 'Saved for review' : 'Save for review',
+          textAlign: TextAlign.center,
+        ),
+      ),
+      if (!_revealed)
+        TextButton.icon(
+          onPressed: _saving ? null : _choosePage,
+          icon: const Icon(Icons.numbers_rounded),
+          label: const Text('Choose page', textAlign: TextAlign.center),
+        )
+      else
+        TextButton.icon(
+          onPressed: () => Navigator.pop(context, (
+            _turn.opening.surah,
+            _turn.opening.ayah,
+            _turn.next,
+          )),
+          icon: const Icon(Icons.menu_book_rounded),
+          label: const Text('Read in context', textAlign: TextAlign.center),
+        ),
+    ];
   }
 
   Widget _controls() {
@@ -383,35 +409,68 @@ class _PageBridgesState extends State<PageBridges> {
       _goTo(pages == null ? index + delta : pages[index + delta]);
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
-      child: Row(
-        children: [
-          IconButton.filledTonal(
-            tooltip: 'Next turn',
-            onPressed: index < last ? () => move(1) : null,
-            icon: const Icon(Icons.chevron_left_rounded),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: FilledButton(
-              onPressed: _toggleReveal,
-              child: Text(
-                _revealed ? 'Hide next page' : 'Reveal next page',
-                textAlign: TextAlign.center,
-              ),
+    final controls = Row(
+      children: [
+        IconButton.filledTonal(
+          tooltip: 'Next turn',
+          onPressed: index < last ? () => move(1) : null,
+          icon: const Icon(Icons.chevron_left_rounded),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FilledButton(
+            onPressed: _toggleReveal,
+            child: Text(
+              _revealed ? 'Hide next page' : 'Reveal next page',
+              textAlign: TextAlign.center,
             ),
           ),
-          const SizedBox(width: 8),
-          IconButton.filledTonal(
-            tooltip: 'Previous turn',
-            onPressed: index > first ? () => move(-1) : null,
-            icon: const Icon(Icons.chevron_right_rounded),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 8),
+        IconButton.filledTonal(
+          tooltip: 'Previous turn',
+          onPressed: index > first ? () => move(-1) : null,
+          icon: const Icon(Icons.chevron_right_rounded),
+        ),
+      ],
+    );
+    final actions = Row(
+      children: [for (final action in _turnActions()) Expanded(child: action)],
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
+      child: !_pinActions
+          ? controls
+          : LayoutBuilder(
+              builder: (context, box) => box.maxWidth >= 680
+                  ? Row(
+                      children: [
+                        Expanded(child: actions),
+                        const SizedBox(width: 14),
+                        Expanded(child: controls),
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [actions, const SizedBox(height: 4), controls],
+                    ),
+            ),
     );
   }
+}
+
+Future<int?> _pickPage(BuildContext context, MushafEdition edition) async {
+  final printed = await showDialog<int>(
+    context: context,
+    animationStyle: AppMotion.style(context),
+    builder: (_) => _PageChoice(
+      first: edition.firstPrintedNumber,
+      last: edition.printedNumber(edition.lastAyahPage - 1),
+    ),
+  );
+  return printed == null
+      ? null
+      : edition.firstAyahPage + printed - edition.firstPrintedNumber;
 }
 
 class _SavedTurns extends StatelessWidget {
@@ -450,11 +509,34 @@ class _SavedTurns extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        if (pages.isEmpty)
+                        if (pages.isEmpty) ...[
+                          const Text(
+                            'No saved turns yet',
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                           const Text(
                             'Use “Save for review” on a difficult page turn to practise it here.',
-                          )
-                        else
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: RecallCover.gold,
+                              foregroundColor: const Color(0xff173e38),
+                            ),
+                            onPressed: () async {
+                              final page = await _pickPage(context, edition);
+                              if (context.mounted && page != null) {
+                                Navigator.pop(context, page);
+                              }
+                            },
+                            icon: const Icon(Icons.numbers_rounded),
+                            label: const Text('Choose page'),
+                          ),
+                        ] else
                           Row(
                             children: [
                               Expanded(

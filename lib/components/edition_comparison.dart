@@ -20,7 +20,7 @@ class EditionComparison extends StatefulWidget {
 }
 
 class _EditionComparisonState extends State<EditionComparison> {
-  final _zoom = TransformationController();
+  final _zoom = _PageZoom();
   late MushafEdition _other = _choices.firstWhere(
     (e) => e.id == widget.current,
     orElse: () => _choices.firstWhere((e) => e.recommended),
@@ -35,8 +35,6 @@ class _EditionComparisonState extends State<EditionComparison> {
     _size = size;
   }
 
-  final _viewport = GlobalKey();
-
   Iterable<MushafEdition> get _choices => MushafEdition.all.where(
     (edition) => !edition.legacy && edition.id != widget.edition.id,
   );
@@ -49,6 +47,7 @@ class _EditionComparisonState extends State<EditionComparison> {
 
   Future<void> _choose() async {
     final palette = AppPalette.of(context);
+    final choices = [_other, ..._choices.where((e) => e != _other)];
     final result = await showModalBottomSheet<MushafEdition>(
       context: context,
       backgroundColor: palette.surfaceRaised,
@@ -74,7 +73,7 @@ class _EditionComparisonState extends State<EditionComparison> {
                 ),
               ),
               const SizedBox(height: 8),
-              for (final choice in _choices)
+              for (final choice in choices)
                 ListTile(
                   key: ValueKey('compare-${choice.id}'),
                   shape: RoundedRectangleBorder(
@@ -112,10 +111,20 @@ class _EditionComparisonState extends State<EditionComparison> {
   void _reset() => _zoom.value = Matrix4.identity();
 
   void _enlarge() {
-    final center = _viewport.currentContext!.size!.center(Offset.zero);
+    final size = _zoom.viewport;
+    final center = size.center(Offset.zero);
+    final factor =
+        (size.aspectRatio /
+                math.min(widget.edition.aspectRatio, _other.aspectRatio))
+            .clamp(2.2, 5.0);
     _zoom.value = Matrix4.identity()
-      ..translateByDouble(-center.dx * 1.5, -center.dy * 1.5, 0, 1)
-      ..scaleByDouble(2.5, 2.5, 1, 1);
+      ..translateByDouble(
+        center.dx * (1 - factor),
+        center.dy * (1 - factor),
+        0,
+        1,
+      )
+      ..scaleByDouble(factor, factor, 1, 1);
   }
 
   @override
@@ -147,7 +156,7 @@ class _EditionComparisonState extends State<EditionComparison> {
             final tall = bounds.maxHeight > bounds.maxWidth;
             final height = math.max(
               168.0,
-              tall ? (bounds.maxHeight - 192) / 2 : bounds.maxHeight - 104,
+              tall ? (bounds.maxHeight - 200) / 2 : bounds.maxHeight - 108,
             );
             final first = _sample(widget.edition, height, fixed: true);
             final second = _sample(_other, height, fixed: false);
@@ -158,7 +167,7 @@ class _EditionComparisonState extends State<EditionComparison> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Text(
-                      'Pinch either page to zoom both. Tap the second title to change the edition.',
+                      'Pinch to zoom both samples. They may show different passages.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
@@ -190,65 +199,138 @@ class _EditionComparisonState extends State<EditionComparison> {
 
   Widget _sample(MushafEdition edition, double height, {required bool fixed}) {
     final palette = AppPalette.of(context);
-    final heading = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(
-                edition.title,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 15,
-                  color: fixed ? palette.text : palette.accent,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            if (!fixed) Icon(Icons.expand_more_rounded, color: palette.accent),
-          ],
-        ),
-      ),
-    );
+    final ink = palette.isDark
+        ? const Color(0xFF93D5C0)
+        : const Color(0xFF155748);
     return GlassPanel(
-      radius: 24,
+      radius: 22,
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
-            child: SizedBox(
-              height: height,
-              child: Center(
-                child: AspectRatio(
-                  // Equal viewports keep both zoom gestures aligned even when
-                  // the original scans have slightly different proportions.
-                  aspectRatio: .68,
-                  child: InteractiveViewer(
-                    key: fixed ? _viewport : null,
-                    transformationController: _zoom,
-                    maxScale: 5,
-                    child: Image.asset(
-                      edition.preview,
-                      fit: BoxFit.contain,
-                      semanticLabel: '${edition.title} sample page',
-                    ),
-                  ),
+            padding: const EdgeInsets.fromLTRB(7, 8, 7, 0),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                width: double.infinity,
+                height: height,
+                // Keep the viewport full width. Scaling a fixed page-shaped
+                // viewport would crop each scan to a sliver in landscape.
+                child: LayoutBuilder(
+                  builder: (context, bounds) {
+                    if (fixed) {
+                      _zoom.viewport = bounds.biggest;
+                      _zoom.pageRatio = math.max(
+                        widget.edition.aspectRatio,
+                        _other.aspectRatio,
+                      );
+                    }
+                    return InteractiveViewer(
+                      transformationController: _zoom,
+                      minScale: 1,
+                      maxScale: 5,
+                      child: Image.asset(
+                        edition.preview,
+                        fit: BoxFit.contain,
+                        semanticLabel: '${edition.title} sample page',
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
           ),
-          if (fixed)
-            heading
-          else
-            Tooltip(
-              message: 'Change comparison edition',
-              child: InkWell(onTap: _choose, child: heading),
-            ),
+          _caption(edition, fixed, palette, ink),
         ],
       ),
     );
+  }
+
+  Widget _caption(
+    MushafEdition edition,
+    bool fixed,
+    AppPalette palette,
+    Color ink,
+  ) {
+    final title = Tooltip(
+      message: 'Preview ${edition.title}',
+      child: InkWell(
+        key: ValueKey('preview-${edition.id}'),
+        onTap: () => Navigator.pop(context, edition),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 54),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    edition.title,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: palette.surfaceText,
+                    ),
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: ink, size: 20),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (fixed) return title;
+    final change = Tooltip(
+      message: 'Change comparison edition',
+      child: TextButton(
+        onPressed: _choose,
+        style: TextButton.styleFrom(foregroundColor: ink),
+        child: const Text('Change'),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        if (bounds.maxWidth <
+            MediaQuery.textScalerOf(context).scale(14.5) * 20) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [title, const Divider(), change],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: title),
+            const SizedBox(height: 26, child: VerticalDivider()),
+            change,
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// InteractiveViewer bounds the entire child, including the letterbox on
+/// either side of a portrait scan. Keep both pages in view even at the ends
+/// of a fast pan, while still allowing the widest page to reach its margins.
+class _PageZoom extends TransformationController {
+  late Size viewport;
+  late double pageRatio;
+
+  @override
+  set value(Matrix4 next) {
+    if (next.isIdentity()) {
+      super.value = next;
+      return;
+    }
+    final scale = next.getMaxScaleOnAxis();
+    final pageWidth = math.min(viewport.width, viewport.height * pageRatio);
+    final center = viewport.width * (1 - scale) / 2;
+    final travel = math.max(0.0, (pageWidth * scale - viewport.width) / 2);
+    super.value = next.clone()
+      ..setEntry(
+        0,
+        3,
+        next.entry(0, 3).clamp(center - travel, center + travel),
+      );
   }
 }

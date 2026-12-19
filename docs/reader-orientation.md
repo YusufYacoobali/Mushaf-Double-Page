@@ -30,13 +30,41 @@ position needs an explicit action.
 | Journey and Tasbeeh | Browse activity across a month boundary. Rename a custom dhikr, switch counters and reopen. | Calendar dates stay local. Each count stays with its own dhikr. A failed restore protects existing data. |
 | Settings and recovery | Switch Day and Night, vary opacity, open an installed copy and test recovery with and without a second edition. | Navigation stays above insets. Cancelling removal or upgrade preserves the installed copy. |
 
+## Classroom and revision checks
+
+1. Open **Follow a lesson** from the 11-line Indo-Pak edition. Use **Go to →
+   Page**, choose Madani Classic and enter 48. The choices should cover
+   2:282 on printed pages 92, 93 and 94. Open the last part, rotate and
+   check that **Go to** retains the teacher’s edition. Cancel an edit, then
+   enter 49. It should open at 2:283.
+2. Keep two references out of Quran order, revisit the first, copy the list
+   and use Back. Confirm the original reading place and the order of the
+   references. Test cancelling **Clear list**. Repeat in the text reader,
+   which uses its own Madani layout.
+3. Open **Mushaf & meaning** with two translations. Hide the meaning,
+   rotate and reveal both. Check a long ayah with independent scrolling
+   and verify that a new ayah starts at the top.
+4. Try **Continue from a cue** on Ar-Rahman. Check repeated cues, first-word
+   hints and a second round of missed transitions. In **Listen & recall**,
+   try media Previous during a prompt. After the prompt, audio should wait
+   for a manual choice. Closing the drill must leave other playback alone.
+5. In a personal Khatm, mark through 2:60, check that 2:61 is next and undo.
+   In a group, pin one assignment, check it off and review the remaining
+   assignments. No reading should be credited simply by opening it.
+6. In **What I read**, log 2:1–5 and 2:4–8 on a day with no entries. Look for
+   eight distinct ayahs, two rereads and two entries. Edit a date and
+   confirm each day’s own totals. Reopen from Settings to test resumption.
+
 ## Verification scope
 
 Flutter widget renders use 390 × 844 and 844 × 390 logical pixels. Additional
 tests cover short windows, enlarged text, system insets, foldable layouts and
 rejected storage writes. The bundled maps include the ten selectable editions
 and the retired Classic edition. The companion traversal test checks every
-ayah in all eleven maps.
+ayah in all eleven maps. The page-jump test builds an independent list of
+every leaf on which each ayah occurs. It checks all 75,470 source-page and
+destination-edition combinations, including the opening reference on each
+leaf.
 
 The widget fixtures use bundled text and previews, sample reading activity,
 test storage and simulated audio. A device release pass still needs full

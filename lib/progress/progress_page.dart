@@ -8,6 +8,8 @@ import 'activity_calendar.dart';
 import 'app_time_tracker.dart';
 import 'daily_reading_card.dart';
 import 'journey_store.dart';
+import 'reading_journal.dart';
+import 'reading_log.dart';
 
 class ProgressPage extends StatefulWidget {
   const ProgressPage({super.key});
@@ -17,6 +19,7 @@ class ProgressPage extends StatefulWidget {
 
 class _ProgressPageState extends State<ProgressPage> {
   JourneyStats? _stats;
+  ReadingLog? _log;
   bool _loadFailed = false;
   late final DateTime _today;
   late DateTime _month;
@@ -36,9 +39,19 @@ class _ProgressPageState extends State<ProgressPage> {
     try {
       await AppTimeTracker.instance.flush();
       final stats = await JourneyStore.load(refresh: refresh);
+      await _loadLog(refresh: refresh);
       if (mounted) setState(() => _stats = stats);
     } catch (_) {
       if (mounted) setState(() => _loadFailed = true);
+    }
+  }
+
+  Future<void> _loadLog({bool refresh = true}) async {
+    try {
+      final log = await ReadingLog.load(refresh: refresh);
+      if (mounted) setState(() => _log = log);
+    } catch (_) {
+      if (mounted) setState(() => _log = null);
     }
   }
 
@@ -94,17 +107,48 @@ class _ProgressPageState extends State<ProgressPage> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final wide = constraints.maxWidth > 650;
+                  final log = _log;
+                  final journal = log == null
+                      ? null
+                      : ReadingJournal(
+                          log: log,
+                          today: _today,
+                          onSaved: (next, date) {
+                            if (!mounted) return;
+                            setState(() {
+                              _log = next;
+                              _month = DateTime.utc(date.year, date.month);
+                            });
+                          },
+                        );
+                  final reading =
+                      journal ??
+                      TextButton.icon(
+                        onPressed: _loadLog,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text(
+                          'Couldn’t open your reading log. Try again.',
+                        ),
+                      );
                   final calendar = Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       ActivityCalendar(
                         dates: stats.activityDates,
+                        logged: {
+                          for (final entry in log?.entries ?? <Passage>[])
+                            entry.day,
+                        },
+                        onSelect: journal == null
+                            ? null
+                            : (day) => journal.open(context, day: day),
                         today: _today,
                         month: _month,
                         onMonthChanged: (month) =>
                             setState(() => _month = month),
                       ),
                       const SizedBox(height: 14),
+                      if (!wide) ...[reading, const SizedBox(height: 14)],
                       GlassPanel(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -134,7 +178,7 @@ class _ProgressPageState extends State<ProgressPage> {
                       ),
                     ],
                   );
-                  final totals = _Totals(stats: stats);
+                  final totals = _Totals(stats: stats, wide: wide);
                   final quote = DailyReadingCard(
                     compact: true,
                     streak: stats.currentStreak,
@@ -159,12 +203,23 @@ class _ProgressPageState extends State<ProgressPage> {
                                 children: [
                                   calendar,
                                   const SizedBox(height: 14),
+                                  totals.appUse(context),
+                                  const SizedBox(height: 14),
                                   quote,
                                 ],
                               ),
                             ),
                             const SizedBox(width: 18),
-                            Expanded(child: totals),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  reading,
+                                  const SizedBox(height: 20),
+                                  totals,
+                                ],
+                              ),
+                            ),
                           ],
                         )
                       else ...[
@@ -270,14 +325,19 @@ class _ProgressPageState extends State<ProgressPage> {
                         'Gold marks days you opened the reader or listened to an ayah. The ring marks today. A streak counts consecutive active days.',
                       ),
                       (
+                        Icons.bookmark_added_outlined,
+                        'What I read',
+                        'A dot marks a day you logged a passage. Only entries you add count here. Each ayah counts once as covered and each additional reading counts as a reread.',
+                      ),
+                      (
                         Icons.auto_stories_outlined,
                         'Reader',
-                        'Page visits include pages you revisit. A translation counts after about two seconds on screen.',
+                        'Time in reader measures how long the reader was visible. Page visits include revisits. A translation counts after about two seconds on screen.',
                       ),
                       (
                         Icons.headphones_rounded,
                         'Listening',
-                        'An ayah counts after 90% plays. Replays count again. Distinct ayahs and surahs count each reference once.',
+                        'A play counts once 90% of an ayah has played. Replays count again. Distinct ayahs and surahs count each reference once.',
                       ),
                       (
                         Icons.schedule_rounded,
@@ -322,7 +382,8 @@ class _ProgressPageState extends State<ProgressPage> {
 }
 
 class _Totals extends StatelessWidget {
-  const _Totals({required this.stats});
+  const _Totals({required this.stats, required this.wide});
+  final bool wide;
   final JourneyStats stats;
 
   String _number(int value) => value.toString().replaceAllMapped(
@@ -377,14 +438,16 @@ class _Totals extends StatelessWidget {
           ('Distinct ayahs', _number(stats.uniqueAyahs)),
           ('Distinct surahs', _number(stats.surahsListened)),
         ]),
-        const SizedBox(height: 12),
-        _group(context, Icons.calendar_today_outlined, 'App use', [
-          ('Active days', _number(stats.activeDays)),
-          ('Total app time', _time(stats.appSeconds)),
-        ]),
+        if (!wide) ...[const SizedBox(height: 12), appUse(context)],
       ],
     );
   }
+
+  Widget appUse(BuildContext context) =>
+      _group(context, Icons.calendar_today_outlined, 'App use', [
+        ('Active days', _number(stats.activeDays)),
+        ('Total app time', _time(stats.appSeconds)),
+      ]);
 
   Widget _group(
     BuildContext context,

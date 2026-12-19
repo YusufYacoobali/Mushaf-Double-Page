@@ -27,6 +27,7 @@ class NavTile extends StatelessWidget {
   final bool selected;
   final Widget? trailing;
   final int? printedPage;
+  final bool showStart;
 
   static double? _pageWidth(BuildContext context, int? page) {
     if (page == null) return null;
@@ -46,6 +47,7 @@ class NavTile extends StatelessWidget {
     this.selected = false,
     this.trailing,
     this.printedPage,
+    this.showStart = false,
   });
 
   static double _verticalInset(BuildContext context) =>
@@ -193,14 +195,32 @@ class NavTile extends StatelessWidget {
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerRight,
-                        child: Text(
-                          'p. $printedPage',
-                          semanticsLabel: 'Page $printedPage',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: badgeColor,
-                          ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            if (showStart && selected)
+                              ExcludeSemantics(
+                                child: Text(
+                                  'Starts',
+                                  style: TextStyle(
+                                    color: badgeColor,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                            Text(
+                              'p. $printedPage',
+                              semanticsLabel: showStart
+                                  ? 'Starts on page $printedPage'
+                                  : 'Page $printedPage',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: badgeColor,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     )

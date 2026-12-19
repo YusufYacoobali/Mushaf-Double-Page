@@ -6,6 +6,8 @@ import 'package:mushaf_two_page/utils/surah_list.dart';
 import 'juz_list.dart';
 import 'go_to.dart';
 import 'page_ayah_index.dart';
+import 'juz_quarters.dart';
+import '../models/mushaf_edition.dart';
 import 'app_motion.dart';
 import 'surah_mapper.dart';
 import 'juz_mapper.dart';
@@ -18,6 +20,8 @@ class SurahJuzNavigator {
     required String mushaf,
     int currentLogicalPage = 1,
     int? currentSurah,
+    int? currentAyah,
+    void Function(int surah, int ayah, int page)? onJumpToLeaf,
     void Function(int surah, int page)? onJumpToSurah,
     void Function(int surah, int ayah)? onJumpToAyah,
   }) {
@@ -67,6 +71,8 @@ class SurahJuzNavigator {
                     mushaf: mushaf,
                     currentLogicalPage: currentLogicalPage,
                     currentSurah: currentSurah,
+                    currentAyah: currentAyah,
+                    onJumpToLeaf: onJumpToLeaf,
                     onJumpToSurah: onJumpToSurah,
                     onJumpToAyah: onJumpToAyah,
                   ),
@@ -146,6 +152,8 @@ class _Panel extends StatefulWidget {
   final String mushaf;
   final int currentLogicalPage;
   final int? currentSurah;
+  final int? currentAyah;
+  final void Function(int surah, int ayah, int page)? onJumpToLeaf;
   final void Function(int surah, int page)? onJumpToSurah;
   final void Function(int surah, int ayah)? onJumpToAyah;
 
@@ -154,6 +162,8 @@ class _Panel extends StatefulWidget {
     required this.mushaf,
     required this.currentLogicalPage,
     this.currentSurah,
+    this.currentAyah,
+    this.onJumpToLeaf,
     this.onJumpToSurah,
     this.onJumpToAyah,
   });
@@ -173,12 +183,15 @@ class _PanelState extends State<_Panel> {
       mushaf: widget.mushaf,
       page: widget.currentLogicalPage,
       surah: surah,
+      currentAyah: widget.currentAyah,
     ).open(context);
     if (!mounted || target == null || ModalRoute.isCurrentOf(context) != true) {
       return;
     }
     Navigator.pop(context);
-    if (target.ayah != null && widget.onJumpToAyah != null) {
+    if (target.ayah != null && widget.onJumpToLeaf != null) {
+      widget.onJumpToLeaf!(target.surah!, target.ayah!, target.page);
+    } else if (target.ayah != null && widget.onJumpToAyah != null) {
       widget.onJumpToAyah!(target.surah!, target.ayah!);
     } else if (target.surah != null && widget.onJumpToSurah != null) {
       widget.onJumpToSurah!(target.surah!, target.page);
@@ -202,7 +215,42 @@ class _PanelState extends State<_Panel> {
     final juz = getJuzRanges(
       widget.mushaf,
     ).where((j) => j.start <= widget.currentLogicalPage);
-    final currentJuz = juz.isEmpty ? null : juz.last.juz;
+
+    final segments = PageAyahIndex.segmentsForPage(
+      widget.currentLogicalPage,
+      mushaf: widget.mushaf,
+    );
+    final segment =
+        segments.where((s) => s.first == currentSurah).firstOrNull ??
+        segments.firstOrNull;
+    final selected = widget.currentAyah;
+    final ayah =
+        selected != null &&
+            segment != null &&
+            segment.first == currentSurah &&
+            selected >= segment[1] &&
+            selected <= segment[2]
+        ? selected
+        : segment?[1];
+    final focus = segment == null || ayah == null
+        ? null
+        : (segment.first, ayah);
+    final edition = MushafEdition.of(widget.mushaf);
+    var currentJuz = juz.isEmpty ? null : juz.last.juz;
+    if (focus != null && widget.currentAyah != null) {
+      final starts = edition.isMadani ? madaniJuzQuarters : indopakJuzQuarters;
+      currentJuz =
+          starts.lastIndexWhere(
+            (j) =>
+                j.first.$1 < focus.$1 ||
+                (j.first.$1 == focus.$1 && j.first.$2 <= focus.$2),
+          ) +
+          1;
+    }
+    final p = AppPalette.of(context);
+    final location = focus == null
+        ? null
+        : '${focus.$1}:${focus.$2} · p. ${edition.printedNumber(widget.currentLogicalPage)}';
 
     return GlassPanel(
       readerOverlay: true,
@@ -224,25 +272,60 @@ class _PanelState extends State<_Panel> {
                         message: 'Go to ayah or page',
                         child: FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xff17483e),
-                            foregroundColor: Colors.white,
+                            backgroundColor: p.surfaceRaised,
+                            foregroundColor: p.surfaceText,
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             minimumSize: const Size(0, 44),
                           ),
                           onPressed: () => _goTo(currentSurah),
-                          child: const FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.pin_outlined,
-                                  color: Color(0xffefd398),
-                                  size: 22,
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.pin_outlined,
+                                color: p.accent,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: SizedBox(
+                                  height: 44,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Text(
+                                          'Go to ayah or page',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        if (location != null)
+                                          Text(
+                                            'Here · $location',
+                                            semanticsLabel:
+                                                'Current location $location',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              color: p.accent,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
-                                SizedBox(width: 9),
-                                Text('Go to ayah or page'),
-                              ],
-                            ),
+                              ),
+                              const SizedBox(width: 6),
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                color: p.accent,
+                                size: 19,
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -274,6 +357,7 @@ class _PanelState extends State<_Panel> {
                         onJump: widget.onJumpToPage,
                         mushaf: widget.mushaf,
                         currentJuz: currentJuz,
+                        currentVerse: focus,
                         onJumpToAyah: widget.onJumpToAyah,
                         onJumpToSurah: widget.onJumpToSurah,
                       ),

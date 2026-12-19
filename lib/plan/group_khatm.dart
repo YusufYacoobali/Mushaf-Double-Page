@@ -29,6 +29,7 @@ class GroupKhatm extends StatefulWidget {
 class _GroupKhatmState extends State<GroupKhatm> {
   GroupPlan? _plan;
   int? _draft;
+  bool _remainingOnly = false;
   bool _busy = false, _failed = false;
   bool _invalid = false, _persisted = false;
 
@@ -70,6 +71,9 @@ class _GroupKhatmState extends State<GroupKhatm> {
       _draft = null;
       if (ok) {
         _plan = next;
+        if (next.checked.isEmpty || next.checked.length == next.portions) {
+          _remainingOnly = false;
+        }
         _invalid = false;
         _persisted = true;
       }
@@ -96,7 +100,7 @@ class _GroupKhatmState extends State<GroupKhatm> {
         content: Text(
           _invalid
               ? 'This replaces the unreadable group reading and clears its checkmarks. Your personal plan stays the same.'
-              : 'This clears the group checkmarks and uses the current Mushaf divisions. Your personal plan stays the same.',
+              : 'This clears ${_plan!.checked.length} of ${_plan!.portions} confirmations${_plan!.mine != null ? ' and your pinned reading' : ''}. Your personal plan stays the same.',
         ),
         actions: [
           TextButton(
@@ -105,6 +109,9 @@ class _GroupKhatmState extends State<GroupKhatm> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: const Text('Start again'),
           ),
         ],
@@ -171,8 +178,15 @@ class _GroupKhatmState extends State<GroupKhatm> {
     final waiting = done < count;
     final enabled = !_busy && _draft == null;
     final numbers = [for (int i = 1; i <= count; i++) i];
+    final mine = division.mine;
+    final visible = [
+      if (mine != null && (!_remainingOnly || !division.checked.contains(mine)))
+        mine,
+      for (final n in numbers)
+        if (n != mine && (!_remainingOnly || !division.checked.contains(n))) n,
+    ];
     String label(int n) =>
-        'Reader $n · ${juzLabel(division.boundary(n - 1), division.boundary(n))}';
+        'Reader $n · ${partLabel(division.boundary(n - 1), division.boundary(n))}';
     String detail(int n) {
       final range = division.portion(n);
       return '${namedVerse(range.first, widget.mushaf)} to ${namedVerse(range.last, widget.mushaf)}';
@@ -200,7 +214,7 @@ class _GroupKhatmState extends State<GroupKhatm> {
               ? _size(count)
               : '$done of $count readings confirmed',
         ),
-        if (done == 0) ...[
+        if (done == 0 && mine == null) ...[
           const SizedBox(height: 10),
           GlassPanel(
             child: Row(
@@ -266,18 +280,70 @@ class _GroupKhatmState extends State<GroupKhatm> {
               icon: const Icon(Icons.copy_all_rounded, size: 20),
               label: const Text('Copy remaining'),
             ),
-          TextButton(
-            onPressed: enabled ? _reset : null,
-            child: const Text('New group reading'),
-          ),
         ],
       ],
       details: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            PopupMenuButton<int>(
+              tooltip: 'Pin my reading on this device',
+              enabled: enabled,
+              initialValue: mine,
+              onSelected: (n) => _save(plan.pin(n == 0 ? null : n)),
+              itemBuilder: (_) => [
+                if (mine != null)
+                  const PopupMenuItem(
+                    value: 0,
+                    child: Text('Unpin my reading'),
+                  ),
+                for (final n in numbers)
+                  PopupMenuItem(value: n, child: Text(label(n))),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 14,
+                ),
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  children: [
+                    Icon(
+                      mine == null
+                          ? Icons.push_pin_outlined
+                          : Icons.push_pin_rounded,
+                      size: 18,
+                      color: p.accent,
+                    ),
+                    Text(
+                      mine == null ? 'Pin my reading' : 'My reading · $mine',
+                      style: TextStyle(
+                        color: p.accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Icon(Icons.expand_more_rounded, size: 18, color: p.accent),
+                  ],
+                ),
+              ),
+            ),
+            if (done > 0 && waiting)
+              FilterChip(
+                label: Text('Remaining (${count - done})'),
+                selected: _remainingOnly,
+                onSelected: (v) => setState(() => _remainingOnly = v),
+              ),
+          ],
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 2, 6, 12),
           child: Text(
             waiting
-                ? 'Open a range to read. Check it off when the reader confirms. Only this device keeps the checkmarks.'
+                ? (30 % count == 0
+                      ? 'Check off confirmed readings. Only this device keeps your progress.'
+                      : 'Q means quarter. Some juz are split. Follow the exact ayah ranges.')
                 : 'All 30 juz covered. Tap a checkmark to correct it.',
             style: TextStyle(color: p.text, height: 1.45, fontSize: 13),
           ),
@@ -285,8 +351,9 @@ class _GroupKhatmState extends State<GroupKhatm> {
         GlassPanel(
           child: Column(
             children: [
-              for (final n in numbers) ...[
-                if (n != 1) const Divider(indent: 48, endIndent: 14),
+              for (final n in visible) ...[
+                if (n != visible.first)
+                  const Divider(indent: 48, endIndent: 14),
                 Row(
                   children: [
                     IconButton(
@@ -318,6 +385,15 @@ class _GroupKhatmState extends State<GroupKhatm> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (n == mine)
+                                Text(
+                                  'My reading',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.surfaceMuted,
+                                  ),
+                                ),
                               Text(
                                 label(n),
                                 style: TextStyle(
@@ -362,6 +438,11 @@ class _GroupKhatmState extends State<GroupKhatm> {
             onPressed: enabled
                 ? () => _copy(text(numbers), 'Copied all $count assignments')
                 : null,
+          ),
+        if (done > 0 || mine != null)
+          TextButton(
+            onPressed: enabled ? _reset : null,
+            child: const Text('New group reading'),
           ),
       ],
     );

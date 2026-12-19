@@ -61,12 +61,24 @@ class _BookmarksModalState extends State<BookmarksModal> {
   late List<ReadingPosition> _positions = widget.positions;
   String get _mushaf => widget.page.mushaf;
   _Order _order = _Order.page;
+  ReadingPosition? _previousPosition;
+  final _controllers = <String, ScrollController>{};
+
+  @override
+  void dispose() {
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
   bool _saving = false;
   bool _failed = false;
 
   Future<void> _save({
     List<Bookmark>? bookmarks,
     List<ReadingPosition>? positions,
+    ReadingPosition? previousPosition,
   }) async {
     if (_saving) return;
     setState(() {
@@ -96,17 +108,38 @@ class _BookmarksModalState extends State<BookmarksModal> {
     setState(() {
       _bookmarks = nextBookmarks;
       _positions = nextPositions;
+      if (positions != null) _previousPosition = previousPosition;
       _saving = false;
     });
   }
 
-  Future<void> _editPosition([ReadingPosition? position]) async {
+  Future<void> _undoMove(ReadingPosition before) async {
+    final next = [
+      for (final item in _positions)
+        if (item.id == before.id)
+          ReadingPosition(
+            id: item.id,
+            name: item.name,
+            colour: item.colour,
+            origin: before.origin,
+          )
+        else
+          item,
+    ];
+    await _save(positions: next);
+  }
+
+  Future<void> _editPosition({
+    ReadingPosition? position,
+    bool moving = false,
+  }) async {
     final here = widget.anchor;
     final mark = position?.resolve(_mushaf) ?? here;
     if (mark == null) return;
     const colours = PositionColour.values;
     final edit = await BookmarkEditor(
       name: position?.name,
+      moving: moving,
       location: mark,
       current: here,
       creating: position == null,
@@ -129,7 +162,10 @@ class _BookmarksModalState extends State<BookmarksModal> {
         next[next.indexWhere((p) => p.id == position.id)] = updated;
       }
     }
-    await _save(positions: next);
+    await _save(
+      positions: next,
+      previousPosition: edit.move && !edit.delete ? position : null,
+    );
   }
 
   Future<void> _editBookmark(Bookmark bookmark) async {
@@ -207,8 +243,12 @@ class _BookmarksModalState extends State<BookmarksModal> {
 
   Widget _orderButton(AppPalette p) => PopupMenuButton<_Order>(
     tooltip: 'Organise bookmarks',
+    elevation: 0,
     icon: Icon(Icons.sort_rounded, color: p.accent),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    shape: RoundedRectangleBorder(
+      side: BorderSide(color: p.border),
+      borderRadius: BorderRadius.circular(20),
+    ),
     color: p.surfaceRaised,
     onSelected: (order) => setState(() => _order = order),
     itemBuilder: (_) => [
@@ -223,24 +263,43 @@ class _BookmarksModalState extends State<BookmarksModal> {
 
   Widget _header(AppPalette p) {
     final saved = _bookmarks.where(widget.page.sameAs).firstOrNull;
+    final anchor = widget.anchor;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
       child: Row(
         children: [
           Expanded(
             flex: 5,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Bookmarks',
-                style: TextStyle(
-                  color: p.text,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 23,
-                  letterSpacing: -.55,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Bookmarks',
+                    style: TextStyle(
+                      color: p.text,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 23,
+                      letterSpacing: -.55,
+                    ),
+                  ),
                 ),
-              ),
+
+                if (anchor != null)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Here · ${anchor.surahNumber}:${anchor.ayah} · p. ${anchor.printedPage}',
+                      style: TextStyle(
+                        color: Color.lerp(p.muted, p.text, .55),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           const SizedBox(width: 6),
@@ -300,51 +359,73 @@ class _BookmarksModalState extends State<BookmarksModal> {
     );
   }
 
-  Widget _empty(AppPalette p, IconData icon, String title, String detail) =>
-      Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: p.surfaceRaised.withValues(alpha: .76),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: p.accent, size: 24),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: p.surfaceText,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    detail,
-                    style: TextStyle(
-                      color: Color.lerp(p.surfaceMuted, p.surfaceText, .35),
-                      fontSize: 13,
-                      height: 1.45,
-                    ),
-                  ),
-                ],
+  Widget _empty(
+    AppPalette p,
+    IconData icon,
+    String title,
+    String detail, {
+    String? action,
+    VoidCallback? onTap,
+  }) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: p.surfaceRaised.withValues(alpha: .76),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: p.accent, size: 24),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  color: p.surfaceText,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 5),
+              Text(
+                detail,
+                style: TextStyle(
+                  color: Color.lerp(p.surfaceMuted, p.surfaceText, .35),
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+              if (action != null && onTap != null)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    alignment: Alignment.centerLeft,
+                  ),
+                  onPressed: onTap,
+                  label: Text(action),
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                ),
+            ],
+          ),
         ),
-      );
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final previous = widget.previousSurah;
     final sorted = _sorted();
+    final anchor = widget.anchor;
+    final moved = _previousPosition;
+    final movedName = moved == null
+        ? null
+        : _positions.firstWhere((p) => p.id == moved.id).name;
+    final empty = _positions.isEmpty && _bookmarks.isEmpty;
     final heading = TextStyle(
       fontWeight: FontWeight.w700,
       color: p.text,
@@ -386,18 +467,28 @@ class _BookmarksModalState extends State<BookmarksModal> {
             p,
             Icons.bookmarks_outlined,
             'Keep your place',
-            'Use New to start daily reading, Hifdh or revision. Each position moves only when you update it.',
+            'Set a place for daily reading or Hifdh. Move it only when you choose.',
+            action: 'Set my place',
+            onTap: () => _editPosition(),
           ),
         ),
       _rows(_positions.length, (index) {
         final position = _positions[index];
         final mark = position.resolve(_mushaf);
+        final here =
+            anchor != null &&
+            mark.sameAs(anchor) &&
+            anchor.pageNumber == mark.pageNumber;
         return BookmarkWidget(
           key: ValueKey(position.id),
           bookmark: mark,
           position: position,
           onOpen: () => _open(mark),
-          onEdit: () => _editPosition(position),
+          isHere: here,
+          onMove: anchor == null || here
+              ? null
+              : () => _editPosition(position: position, moving: true),
+          onEdit: () => _editPosition(position: position),
         );
       }),
     ];
@@ -407,21 +498,24 @@ class _BookmarksModalState extends State<BookmarksModal> {
           constraints: const BoxConstraints(minHeight: 48),
           child: Row(
             children: [
-              Expanded(child: Text('Saved bookmarks', style: heading)),
-              if (sorted.length > 1) ...[
-                Semantics(
-                  label: '${sorted.length} bookmarks',
-                  excludeSemantics: true,
-                  child: Text(
-                    '${sorted.length}',
-                    style: TextStyle(
-                      color: p.text,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Saved bookmarks', style: heading),
+                    if (sorted.length > 1)
+                      Text(
+                        '${sorted.length} saved · ${_order.label}',
+                        style: TextStyle(
+                          color: Color.lerp(p.muted, p.text, .55),
+                          fontWeight: FontWeight.w500,
+                          fontSize: 12,
+                        ),
+                      ),
+                  ],
                 ),
-                _orderButton(p),
-              ],
+              ),
+              if (sorted.length > 1) ...[_orderButton(p)],
             ],
           ),
         ),
@@ -432,7 +526,13 @@ class _BookmarksModalState extends State<BookmarksModal> {
             p,
             Icons.bookmark_add_outlined,
             'Save a page or ayah',
-            'Choose Save page above, or tap an ayah in the reader and select the bookmark icon.',
+            'Bookmarks stay fixed in this edition. Tap an ayah in the reader to choose another.',
+            action: anchor == null
+                ? null
+                : 'Save ${anchor.surahNumber}:${anchor.ayah}',
+            onTap: anchor == null
+                ? null
+                : () => _save(bookmarks: [..._bookmarks, anchor]),
           ),
         ),
       _rows(sorted.length, (index) {
@@ -445,88 +545,164 @@ class _BookmarksModalState extends State<BookmarksModal> {
         );
       }),
     ];
-    Widget pane(String id, List<Widget> slivers) => Expanded(
-      child: CustomScrollView(
-        key: PageStorageKey('saved-$id'),
-        primary: false,
-        slivers: [
-          ...slivers,
-          const SliverToBoxAdapter(child: SizedBox(height: 14)),
-        ],
-      ),
-    );
+    Widget pane(String id, List<Widget> slivers) {
+      final controller = _controllers.putIfAbsent(id, () => ScrollController());
+      final shrink = empty && id == 'all';
+      return Flexible(
+        fit: shrink ? FlexFit.loose : FlexFit.tight,
+        child: RawScrollbar(
+          controller: controller,
+          thumbVisibility: true,
+          thickness: 4,
+          minThumbLength: 32,
+          radius: const Radius.circular(4),
+          crossAxisMargin: 4,
+          mainAxisMargin: 8,
+          thumbColor: p.accent.withValues(alpha: .72),
+          child: CustomScrollView(
+            shrinkWrap: shrink,
+            controller: controller,
+            key: PageStorageKey('saved-$id'),
+            primary: false,
+            slivers: [
+              ...slivers,
+              const SliverToBoxAdapter(child: SizedBox(height: 14)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final maxHeight = (height * (height < 540 ? .95 : .80)).clamp(0.0, 840.0);
     return GlassSheet(
-      height: (height * (height < 540 ? .95 : .80)).clamp(0, 840),
-      child: SafeArea(
-        top: false,
-        child: AbsorbPointer(
-          absorbing: _saving,
-          child: Column(
-            children: [
-              Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(top: 10, bottom: 4),
-                decoration: BoxDecoration(
-                  color: p.muted.withValues(alpha: .42),
-                  borderRadius: BorderRadius.circular(4),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: SafeArea(
+          top: false,
+          child: AbsorbPointer(
+            absorbing: _saving,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(top: 10, bottom: 4),
+                  decoration: BoxDecoration(
+                    color: p.muted.withValues(alpha: .42),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
-              ),
-              _header(p),
-              if (_failed)
-                Text(
-                  'Could not save. Please try again.',
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final split =
-                        constraints.maxWidth >= 540 &&
-                        MediaQuery.textScalerOf(context).scale(14) <= 22;
-                    final lastSurah =
-                        previous != null && widget.onJumpToPreviousSurah != null
-                        ? _previous(previous, p)
-                        : null;
-                    if (!split) {
+                _header(p),
+                if (moved != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+                    child: Material(
+                      color: const Color(0xff17483e),
+                      borderRadius: BorderRadius.circular(18),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.check_circle_outline_rounded,
+                              color: Color(0xffefd398),
+                              size: 19,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  'Moved $movedName',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Colors.white),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: const Color(0xffefd398),
+                                  ),
+                                  onPressed: () => _undoMove(moved),
+                                  child: const FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text('Undo move'),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_failed)
+                  Text(
+                    'Could not save. Please try again.',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                Flexible(
+                  fit: empty ? FlexFit.loose : FlexFit.tight,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final split =
+                          constraints.maxWidth >= 540 &&
+                          MediaQuery.textScalerOf(context).scale(14) <= 22;
+                      final lastSurah =
+                          previous != null &&
+                              widget.onJumpToPreviousSurah != null
+                          ? _previous(previous, p)
+                          : null;
+                      if (!split) {
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            pane('all', [
+                              if (lastSurah != null) section(lastSurah),
+                              ...positions,
+                              ...bookmarks,
+                            ]),
+                          ],
+                        );
+                      }
                       return Column(
                         children: [
-                          pane('all', [
-                            if (lastSurah != null) section(lastSurah),
-                            ...positions,
-                            ...bookmarks,
-                          ]),
+                          if (lastSurah != null)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              child: lastSurah,
+                            ),
+                          Expanded(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                pane('positions', positions),
+                                VerticalDivider(
+                                  width: 1,
+                                  indent: 12,
+                                  endIndent: 12,
+                                  color: p.muted.withValues(alpha: .23),
+                                ),
+                                pane('bookmarks', bookmarks),
+                              ],
+                            ),
+                          ),
                         ],
                       );
-                    }
-                    return Column(
-                      children: [
-                        if (lastSurah != null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            child: lastSurah,
-                          ),
-                        Expanded(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              pane('positions', positions),
-                              VerticalDivider(
-                                width: 1,
-                                indent: 12,
-                                endIndent: 12,
-                                color: p.muted.withValues(alpha: .23),
-                              ),
-                              pane('bookmarks', bookmarks),
-                            ],
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

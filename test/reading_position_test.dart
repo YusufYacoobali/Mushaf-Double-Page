@@ -162,6 +162,100 @@ void main() {
   );
 
   testWidgets(
+    'quick move is explicit, reversible and leaves other places intact',
+    (t) async {
+      final original = splitPosition();
+      final other = ReadingPosition(
+        name: 'Daily',
+        colour: PositionColour.teal,
+        origin: original.origin,
+      );
+      await StorageManager.saveReadingPositions([original, other]);
+      await openSheet(t, mushaf: madani);
+      await tap(t, find.byTooltip('Move Revision here'));
+      expect(find.text('Move position?'), findsOneWidget);
+      expect(find.text('Al-Baqarah · 2:255 · p. 42'), findsWidgets);
+      await tap(t, find.text('Cancel'));
+      expect(
+        (await StorageManager.getReadingPositions()).first.origin.pageNumber,
+        60,
+      );
+      await tap(t, find.byTooltip('Move Revision here'));
+      await tap(t, find.text('Move and save'));
+      var saved = await StorageManager.getReadingPositions();
+      expect(saved.first.id, original.id);
+      expect(saved.first.origin.mushaf, madani);
+      expect(saved.first.origin.pageNumber, 6);
+      expect(saved.last.origin.pageNumber, 60);
+      expect(find.byTooltip('Move Revision here'), findsNothing);
+      await tap(t, find.text('Undo move'));
+      saved = await StorageManager.getReadingPositions();
+      expect(saved.first.origin.mushaf, indo);
+      expect(saved.first.origin.pageNumber, 60);
+      expect(saved.first.id, original.id);
+      expect(saved.last.id, other.id);
+    },
+  );
+
+  testWidgets(
+    'move and undo remain reachable with large text in a narrow sheet',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 568);
+      addTearDown(t.view.reset);
+      await StorageManager.saveReadingPositions([splitPosition()]);
+      await openSheet(t, mushaf: madani, scale: 2);
+      await tap(t, find.byTooltip('Move Revision here'));
+      await tap(t, find.text('Move and save'));
+      t.view.physicalSize = const Size(568, 320);
+      await t.pumpAndSettle();
+      await tap(t, find.text('Undo move'));
+      expect(
+        (await StorageManager.getReadingPositions()).single.origin.pageNumber,
+        60,
+      );
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'deletion stays inside the editor and Cancel preserves the draft',
+    (t) async {
+      await StorageManager.saveReadingPositions([splitPosition()]);
+      await openSheet(t, mushaf: madani);
+      await tap(t, find.byTooltip('Edit Revision'));
+      await t.enterText(find.byType(TextField), 'Evening');
+      await tap(t, find.byTooltip('Delete position'));
+      expect(find.text('Delete position?'), findsOneWidget);
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.text('Al-Baqarah · 2:255 · p. 42'), findsWidgets);
+      await tap(t, find.text('Cancel'));
+      expect(
+        t.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Evening',
+      );
+      await tap(t, find.byTooltip('Cancel'));
+      expect(
+        (await StorageManager.getReadingPositions()).single.name,
+        'Revision',
+      );
+    },
+  );
+
+  testWidgets(
+    'empty Saved can bookmark the exact anchor with one explicit tap',
+    (t) async {
+      await openSheet(t);
+      await tap(t, find.text('Save 2:5'));
+      final mark = (await StorageManager.getBookmarks(indo)).single;
+      expect(mark.ayah, 5);
+      expect(mark.surahNumber, 2);
+      expect(mark.pageNumber, 6);
+      expect(await StorageManager.getReadingPositions(), isEmpty);
+    },
+  );
+
+  testWidgets(
     'rename and recolour keep the original leaf until an explicit move',
     (t) async {
       final position = splitPosition();

@@ -28,6 +28,7 @@ import '../pages/mushaf_picker.dart';
 import '../pages/page_view.dart';
 import '../pages/settings.dart';
 import '../pages/study_tools.dart';
+import '../plan/khatm_checkpoint.dart';
 import '../practice/practice_page.dart';
 import '../reflections/reflections_page.dart';
 import '../progress/daily_reading_card.dart';
@@ -787,6 +788,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
                                   key: const ValueKey('daily-welcome'),
                                   streak: _dailyWelcome!.streak,
                                   compact: true,
+                                  collapsed: true,
                                   onClose: () =>
                                       setState(() => _dailyWelcome = null),
                                 ),

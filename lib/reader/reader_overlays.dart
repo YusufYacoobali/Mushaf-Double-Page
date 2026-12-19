@@ -114,111 +114,120 @@ extension _ReaderOverlays on _MyPDFViewerState {
       builder: (ctx) => SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+          padding:
+              MediaQuery.sizeOf(ctx).width >= 800 &&
+                  MediaQuery.sizeOf(ctx).height < 500
+              ? const EdgeInsets.fromLTRB(24, 0, 24, 8)
+              : const EdgeInsets.fromLTRB(10, 0, 10, 8),
           child: GlassPanel(
-            readerOverlay: true,
             key: const ValueKey('ayah-translation-panel'),
             floating: true,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxHeight: MediaQuery.sizeOf(ctx).height * .48,
               ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '$name  •  $surah:$ayah',
-                            style: TextStyle(
-                              color: palette.text,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
+              child: Material(
+                color: palette.surfaceRaised,
+                borderRadius: BorderRadius.circular(22),
+                clipBehavior: Clip.antiAlias,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 14, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '$name  •  $surah:$ayah',
+                              style: TextStyle(
+                                color: palette.text,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'Mushaf & meaning',
-                          onPressed: () => Navigator.pop(ctx, true),
-                          icon: Icon(
-                            Icons.chrome_reader_mode_outlined,
-                            color: palette.accent,
+                          IconButton(
+                            tooltip: 'Mushaf & meaning',
+                            onPressed: () => Navigator.pop(ctx, true),
+                            icon: Icon(
+                              Icons.chrome_reader_mode_outlined,
+                              color: palette.accent,
+                            ),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'Close translation',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => Navigator.pop(ctx),
-                          icon: Icon(
-                            Icons.close_rounded,
-                            color: palette.muted,
-                            size: 20,
+                          IconButton(
+                            tooltip: 'Close translation',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => Navigator.pop(ctx),
+                            icon: Icon(
+                              Icons.close_rounded,
+                              color: palette.muted,
+                              size: 20,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    if (translations.isEmpty)
-                      Text(
-                        'Translation unavailable.',
-                        style: TextStyle(color: palette.muted, fontSize: 14),
-                      )
-                    else
-                      for (
-                        var index = 0;
-                        index < translations.length;
-                        index++
-                      ) ...[
-                        if (index > 0)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Divider(height: 1, color: palette.border),
-                          ),
+                        ],
+                      ),
+                      if (translations.isEmpty)
                         Text(
-                          translations[index].$1,
-                          style: TextStyle(
-                            color: palette.accent,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        TranslationExposure(
-                          verse: '$surah:$ayah',
-                          seen: translationsSeen,
-                          child: Text(
-                            translations[index].$2,
-                            textDirection:
-                                translations[index].$1.contains('Urdu')
-                                ? TextDirection.rtl
-                                : TextDirection.ltr,
+                          'Translation unavailable.',
+                          style: TextStyle(color: palette.muted, fontSize: 14),
+                        )
+                      else
+                        for (
+                          var index = 0;
+                          index < translations.length;
+                          index++
+                        ) ...[
+                          if (index > 0)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Divider(height: 1, color: palette.border),
+                            ),
+                          Text(
+                            translations[index].$1,
                             style: TextStyle(
-                              color: palette.text,
-                              fontFamily:
-                                  translations[index].$1.contains('Urdu')
-                                  ? 'NotoNaskh'
-                                  : 'Inter',
-                              fontSize:
-                                  (switch (preferences.fontSize) {
-                                    'Small' => 14.0,
-                                    'Large' => 19.0,
-                                    _ => 16.0,
-                                  }) +
-                                  (translations[index].$1.contains('Urdu')
-                                      ? 3
-                                      : 0),
-                              height: translations[index].$1.contains('Urdu')
-                                  ? 1.75
-                                  : 1.55,
-                              fontWeight: FontWeight.w400,
+                              color: palette.accent,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ),
-                      ],
-                  ],
+                          const SizedBox(height: 5),
+                          TranslationExposure(
+                            verse: '$surah:$ayah',
+                            seen: translationsSeen,
+                            child: Text(
+                              translations[index].$2,
+                              textDirection:
+                                  translations[index].$1.contains('Urdu')
+                                  ? TextDirection.rtl
+                                  : TextDirection.ltr,
+                              style: TextStyle(
+                                color: palette.text,
+                                fontFamily:
+                                    translations[index].$1.contains('Urdu')
+                                    ? 'NotoNaskh'
+                                    : 'Inter',
+                                fontSize:
+                                    (switch (preferences.fontSize) {
+                                      'Small' => 14.0,
+                                      'Large' => 19.0,
+                                      _ => 16.0,
+                                    }) +
+                                    (translations[index].$1.contains('Urdu')
+                                        ? 3
+                                        : 0),
+                                height: translations[index].$1.contains('Urdu')
+                                    ? 1.75
+                                    : 1.55,
+                                fontWeight: FontWeight.w400,
+                              ),
+                            ),
+                          ),
+                        ],
+                      KhatmCheckpoint(verse: (surah, ayah)),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -326,12 +335,20 @@ extension _ReaderOverlays on _MyPDFViewerState {
       palette: palette,
       compact: !_bottomDock,
       onPressed: () {
+        final selected = _selPage;
+        final here =
+            selected != null && _paging!.visiblePages.contains(selected);
         SurahJuzNavigator.show(
           context: context,
-          currentLogicalPage: _logicalPage,
-          currentSurah: PageAyahIndex.hasPage(_mushaf, _logicalPage)
+          currentLogicalPage: here ? selected : _logicalPage,
+          currentSurah: here
+              ? _selSurah
+              : PageAyahIndex.hasPage(_mushaf, _logicalPage)
               ? _surahHistory.current?.surah
               : null,
+          currentAyah: here ? _selAyah : null,
+          onJumpToLeaf: (surah, ayah, page) =>
+              _readTarget(StudyTarget(surah, ayah, page: page)),
           onJumpToAyah: (surah, ayah) => _readTarget(StudyTarget(surah, ayah)),
           onJumpToSurah: (surah, page) =>
               _jumpToReadingPage(page, surah: surah),

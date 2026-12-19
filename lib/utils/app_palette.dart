@@ -51,9 +51,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     accent: Color(0xFF80643B),
     accentSoft: Color(0xFFEBE2D2),
     text: Color(0xFF302B26),
-    muted: Color(0xFF7A7267),
+    muted: Color(0xFF5F574F),
     surfaceText: Color(0xFF302B26),
-    surfaceMuted: Color(0xFF7A7267),
+    surfaceMuted: Color(0xFF655C50),
     border: Color(0xFFDED5C4),
     shadow: Color(0x292C2416),
     readerBar: Color(0xFFF4F0E8),
@@ -198,6 +198,16 @@ class AppPalette extends ThemeExtension<AppPalette> {
         backgroundColor: text,
         contentTextStyle: TextStyle(color: surface, fontFamily: 'Inter'),
         actionTextColor: isDark ? emerald.accent : blackDark.accent,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: surfaceRaised,
+        elevation: 4,
+        shadowColor: shadow,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: border),
+          borderRadius: BorderRadius.circular(18),
+        ),
       ),
       dialogTheme: DialogThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../components/nav_tile.dart';
 import '../components/navigation_list_view.dart';
 import 'app_motion.dart';
+import 'app_palette.dart';
 import 'juz_mapper.dart';
 import 'juz_quarters.dart';
 import 'surah_mapper.dart';
@@ -16,6 +17,7 @@ class JuzList extends StatefulWidget {
     required this.onJump,
     required this.mushaf,
     this.currentJuz,
+    this.currentVerse,
     this.onJumpToSurah,
     this.onJumpToAyah,
   });
@@ -25,6 +27,7 @@ class JuzList extends StatefulWidget {
   final void Function(int surah, int ayah)? onJumpToAyah;
   final String mushaf;
   final int? currentJuz;
+  final VerseReference? currentVerse;
 
   @override
   State<JuzList> createState() => _JuzListState();
@@ -106,6 +109,25 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
     return '${surahNameFromNumber(surah, widget.mushaf)} · $surah:$ayah';
   }
 
+  int? _printed(int juz, int quarter) {
+    final (s, a) = _quarters(juz)[quarter - 1];
+    final page = PageAyahIndex.pageOfAyah(s, a, mushaf: widget.mushaf);
+    return page == null
+        ? null
+        : PageAyahIndex.printedPage(page, mushaf: widget.mushaf);
+  }
+
+  int? _currentQuarter(int juz) {
+    final verse = widget.currentVerse;
+    if (verse == null || juz != widget.currentJuz) return null;
+    return _quarters(juz).lastIndexWhere(
+          (start) =>
+              start.$1 < verse.$1 ||
+              (start.$1 == verse.$1 && start.$2 <= verse.$2),
+        ) +
+        1;
+  }
+
   Future<void> jump(int juz, int quarter) async {
     final exact = widget.onJumpToAyah;
     if (exact != null) {
@@ -147,9 +169,10 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
           for (var q = 0; q < fractions.length; q++) {
             height += NavTile.extentFor(
               context,
-              width - 12,
+              width - 16,
               '${fractions[q]} Juz',
               englishTitle: _reference(i + 1, q + 2),
+              printedPage: _printed(i + 1, q + 2),
             );
           }
           return height;
@@ -229,21 +252,53 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
     );
   }
 
-  Widget _quarterRows(int juz) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (var i = 0; i < fractions.length; i++)
-        Padding(
-          padding: const EdgeInsets.only(left: 12),
-          child: NavTile(
-            number: i + 2,
-            badgeText: fractions[i],
-            title: '${fractions[i]} Juz',
-            englishTitle: _reference(juz, i + 2),
-            onTap: () => jump(juz, i + 2),
+  Widget _quarterRows(int juz) {
+    final p = AppPalette.of(context);
+    final active = _currentQuarter(juz);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < fractions.length; i++)
+          Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              Positioned(
+                left: 7,
+                top: 0,
+                bottom: 0,
+                child: ColoredBox(
+                  color: p.accent.withValues(alpha: .4),
+                  child: const SizedBox(width: 1),
+                ),
+              ),
+              if (active == i + 2)
+                Positioned(
+                  left: 3,
+                  child: Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: p.accent,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.only(left: 16),
+                child: NavTile(
+                  number: i + 2,
+                  badgeText: fractions[i],
+                  title: '${fractions[i]} Juz',
+                  englishTitle: _reference(juz, i + 2),
+                  printedPage: _printed(juz, i + 2),
+                  selected: active == i + 2,
+                  onTap: () => jump(juz, i + 2),
+                ),
+              ),
+            ],
           ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }

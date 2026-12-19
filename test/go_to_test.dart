@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/models/mushaf_edition.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:mushaf_two_page/utils/navigator.dart';
+import 'package:mushaf_two_page/utils/go_to.dart';
 import 'package:mushaf_two_page/utils/page_ayah_index.dart';
 
 Future<void> tap(WidgetTester t, Finder f) async {
@@ -15,6 +16,9 @@ Future<void> openPanel(
   WidgetTester t, {
   String edition = 'madani_1441h_15',
   void Function(int, int)? onAyah,
+  void Function(int, int, int)? onLeaf,
+  int? currentPage,
+  int? currentAyah,
   ValueChanged<int>? onPage,
   Size size = const Size(390, 844),
   double scale = 1,
@@ -37,8 +41,11 @@ Future<void> openPanel(
   SurahJuzNavigator.show(
     context: t.element(find.byType(Scaffold)),
     mushaf: edition,
-    currentLogicalPage: PageAyahIndex.pageOfAyah(2, 255, mushaf: edition)!,
+    currentLogicalPage:
+        currentPage ?? PageAyahIndex.pageOfAyah(2, 255, mushaf: edition)!,
     currentSurah: 2,
+    currentAyah: currentAyah,
+    onJumpToLeaf: onLeaf,
     onJumpToPage: onPage ?? (page) => fail('Unexpected page jump to $page'),
     onJumpToAyah: onAyah,
   );
@@ -53,6 +60,159 @@ void main() {
   final ayah = find.byKey(const ValueKey('go-to-ayah'));
   final page = find.byKey(const ValueKey('go-to-page'));
   final go = find.text('Go');
+
+  test(
+    'each source page offers exactly the overlapping leaves in every other edition',
+    () {
+      // Build an independent reverse index from every printed occurrence.
+      // An earliest-page lookup alone would miss continuations of the last ayah.
+      final editions = MushafEdition.all;
+      for (final reader in editions) {
+        final leaves = <({int surah, int ayah}), List<int>>{};
+        for (
+          var page = reader.firstAyahPage;
+          page <= reader.lastAyahPage;
+          page++
+        ) {
+          for (final verse in PageAyahIndex.ayahsForPage(
+            page,
+            mushaf: reader.id,
+          )) {
+            (leaves[verse] ??= []).add(page);
+          }
+        }
+        for (final source in editions) {
+          if (source == reader) continue;
+          for (
+            var file = source.firstAyahPage;
+            file <= source.lastAyahPage;
+            file++
+          ) {
+            final printed = source.printedNumber(file);
+            final from = PageAyahIndex.ayahsForPage(file, mushaf: source.id);
+            final expected = <int, JumpTarget>{};
+            for (final verse in from) {
+              for (final page in leaves[verse]!) {
+                expected.putIfAbsent(
+                  page,
+                  () => (page: page, surah: verse.surah, ayah: verse.ayah),
+                );
+              }
+            }
+            final passage = PagePassage.fromPage(
+              source: source,
+              printed: printed,
+              reader: reader,
+            );
+            final targets = passage?.destinations;
+            if (targets == null ||
+                targets.isEmpty ||
+                targets.length != expected.length ||
+                targets.indexed.any(
+                  (entry) => entry.$2 != expected.values.elementAt(entry.$1),
+                )) {
+              fail(
+                '${source.id} printed page $printed to ${reader.id} gave $targets, expected ${expected.values}',
+              );
+            }
+          }
+        }
+      }
+    },
+  );
+
+  test('classroom page maps onto every leaf and includes split verses', () {
+    final source = MushafEdition.of('madani_1441h_15');
+    final reader = MushafEdition.of('indopak_classic_11');
+    final mapped = PagePassage.fromPage(
+      source: source,
+      printed: 48,
+      reader: reader,
+    )!;
+    expect(mapped.reference, '2:282');
+    expect(mapped.destinations.map((d) => d.page), [100, 101, 102]);
+    final back = PagePassage.fromPage(
+      source: reader,
+      printed: 93,
+      reader: source,
+    )!;
+    expect(back.continued, isTrue);
+    expect(back.destinations.single, (page: 51, surah: 2, ayah: 282));
+  });
+
+  testWidgets(
+    'pasted references can use either input field and common punctuation',
+    (t) async {
+      (int, int)? jump;
+      await openPanel(t, onAyah: (s, a) => jump = (s, a));
+      await tap(t, dialog);
+      for (final value in [
+        '٢:٢٥٥',
+        '[2:255]',
+        '۲، ۲۵۵',
+        '2.255',
+        '( 2 / 255 )',
+        '2：255',
+        ' \u2067٢\u200f:٢٥٥\u2069 ',
+      ]) {
+        await t.enterText(ayah, '1');
+        await t.enterText(value == '٢:٢٥٥' ? ayah : surah, value);
+        await t.pump();
+        expect(find.text('Al-Baqarah · 2:255 · p. 42'), findsOneWidget);
+      }
+      await tap(t, go);
+      expect(jump, (2, 255));
+    },
+  );
+
+  testWidgets('keep the selected ayah and leaf across tabs and submit', (
+    t,
+  ) async {
+    (int, int, int)? jump;
+    await openPanel(
+      t,
+      edition: 'indopak_classic_11',
+      currentPage: 102,
+      currentAyah: 283,
+      onLeaf: (s, a, p) => jump = (s, a, p),
+    );
+    await tap(t, dialog);
+    expect(t.widget<TextField>(ayah).controller!.text, '283');
+    await tap(t, find.text('Page'));
+    await tap(t, find.text('Ayah'));
+    await tap(t, go);
+    expect(jump, (2, 283, 102));
+  });
+
+  testWidgets(
+    'choose a continuation from a teacher’s edition without downloading',
+    (t) async {
+      (int, int, int)? jump;
+      await openPanel(
+        t,
+        edition: 'indopak_classic_11',
+        currentPage: 101,
+        currentAyah: 282,
+        onLeaf: (s, a, p) => jump = (s, a, p),
+      );
+      await tap(t, dialog);
+      expect(
+        t
+            .widget<ChoiceChip>(find.byKey(const ValueKey('jump-leaf-101')))
+            .selected,
+        isTrue,
+      );
+      await tap(t, find.text('Page'));
+      await tap(t, find.byTooltip('Page in another edition'));
+      await tap(t, find.byKey(const ValueKey('edition-madani')));
+      await t.enterText(page, '48');
+      await t.pumpAndSettle();
+      await tap(t, find.byKey(const ValueKey('jump-leaf-102')));
+      expect(find.text('Open 2:282 · p. 94'), findsOneWidget);
+      await tap(t, go);
+      expect(jump, (2, 282, 102));
+    },
+  );
 
   testWidgets('Validate verse limits and accept Arabic and Persian digits', (
     t,

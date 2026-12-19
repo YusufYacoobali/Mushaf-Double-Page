@@ -27,7 +27,7 @@ class PageTurn {
 
   /// The first two pages can be framed by deep ornamental borders. Keep
   /// their entire mapped text together, with extra space above for the title.
-  /// Ordinary scans stay anchored to the page edge.
+  /// Ordinary scans use the mapped lines nearest the page edge.
   ({double top, double bottom}) viewport({required bool reveal}) {
     final file = reveal ? next : page;
     if (file <= edition.firstAyahPage + 1) {
@@ -44,7 +44,22 @@ class PageTurn {
       }
     }
     final part = fraction(reveal: reveal);
-    return reveal ? (top: 0.0, bottom: part) : (top: 1 - part, bottom: 1.0);
+    if (reveal) return (top: 0.0, bottom: part);
+    // Several Indo-Pak layouts print the first word of the next page under
+    // the frame. In the cue, stop after the complete final mapped line,
+    // leaving space for its marks. Never crop an uncertain or tight margin.
+    var bottom = 1.0;
+    if (!edition.isMadani) {
+      final lines = AyahRectIndex.forPage(
+        page,
+        mushaf: edition.id,
+      ).expand((region) => region.rects);
+      if (lines.isNotEmpty) {
+        final end = lines.map((r) => r.bottom).reduce(math.max);
+        if (end > 1 - part && end <= .965) bottom = end + .008;
+      }
+    }
+    return (top: 1 - part, bottom: bottom);
   }
 
   /// Fit the viewport to about three printed lines. Merge all overlapping

@@ -380,6 +380,32 @@ void main() {
     expect(_displayed((26, 37)), findsOneWidget);
     await _tap(tester, find.text('Hide openings'));
     expect(shared, findsNothing);
-    expect(_displayed((26, 37)), findsNothing);
+    expect(_displayed((26, 37)), findsOneWidget);
+    expect(_displayed((7, 112)), findsNothing);
   });
+
+  testWidgets(
+    'landscape keeps the first word and revealed continuation in reach',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(844, 390);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          const VerseParallels(
+            start: (55, 13),
+            mushaf: _edition,
+            loadSurah: _load,
+          ),
+        ),
+      );
+      await _settleIndex(tester);
+      await _tap(tester, find.bySemanticsLabel('First word for 55:13'));
+      expect(find.text('Hide hint').hitTestable(), findsOneWidget);
+      await _tap(tester, find.bySemanticsLabel('Reveal next ayah for 55:13'));
+      expect(find.text(_verse((55, 14))).hitTestable(), findsOneWidget);
+      expect(find.text('Hide').hitTestable(), findsOneWidget);
+      expect(find.text(_verse((55, 17))), findsNothing);
+    },
+  );
 }

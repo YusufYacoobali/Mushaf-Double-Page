@@ -16,7 +16,9 @@ The app is live and actively maintained.
   the same recovery options directly in the reader.
 - Ten Indo-Pak and Madani editions in **Settings → Pick Mushaf**, with
   filters, recommended editions, zoomable previews and offline availability.
-  Use **Compare editions** on a preview to inspect two page styles together.
+  To find a familiar printed copy, open **Match my Mushaf** and choose its
+  script, line count and use of colour for tajweed. Leave uncertain choices
+  on **Any**. Use **Compare editions** to inspect two page styles together.
   Zooming either preview adjusts both without changing the installed Mushaf.
   To free space, open an inactive edition and choose **Remove download**.
   Bookmarks, reading position and recitation audio stay on the device.
@@ -36,8 +38,11 @@ The app is live and actively maintained.
   Facing scans share a height even when marginal symbols make one page wider.
   With the controls open, an available portrait margin shows the printed page,
   verse range and current quarter of the juz. **Quran → Go to ayah or page**
-  accepts Western, Arabic and Persian digits. Expand a juz to see its four
-  starting references in the current edition.
+  accepts Western, Arabic and Persian digits, including pasted references
+  such as `٢:٢٥٥`. Choose **Page → Page in another edition** when someone
+  gives you a page number from a different Mushaf. It matches whole ayahs
+  and offers each leaf containing them. Line breaks can differ. Expand a
+  juz to see its four starting references in the current edition.
 - RTL page-turn animation. Single-page turns use a printed front and blank
   reverse; two-page turns carry the corresponding page content.
 - EveryAyah recitation with ranges, surah queues, repeats, background/media
@@ -45,7 +50,11 @@ The app is live and actively maintained.
   are available on all ten editions, including ayahs split across pages.
   Choose **Audio → Saved → Save current setup** to reuse a passage or a queue
   with the same reciter and repeat pattern. Loading a saved setup leaves
-  playback alone until you press Play.
+  playback alone until you press Play. New profiles play once by default.
+  Previously saved repeat choices still apply.
+- **Audio → Listen & recall** plays one ayah once or three times, then waits
+  while you recite. Reveal the Arabic to check yourself. Mark difficult ayahs
+  for another round in this session. The app never records or grades your voice.
 - Automatic page navigation as recitation advances. Scrollable two-page views
   bring the current page's ayah into view; fitted single-page views stay fixed.
 - **Study** opens the selected ayah with translations, expandable tafsir and
@@ -56,7 +65,8 @@ The app is live and actively maintained.
   the welcome screen or edition picker. It remembers a separate place using
   the 604-page Madani layout. Tap a verse pin or choose **Resume from here**
   in the ayah menu to resume at a particular ayah on that page. Moving to
-  another page updates this reading position.
+  another page updates this reading position. Tap the surah name and choose
+  **Go to** for a specific ayah or printed page.
 - **Saved** keeps optional names on page and ayah bookmarks in their edition.
   Choose **New** to keep separate, colour-coded reading positions across
   editions. Each starts at the selected ayah or the first ayah on the page.
@@ -64,8 +74,12 @@ The app is live and actively maintained.
   explicitly move a position. Turning pages never changes it. View bookmarks
   in page order, newest first or by name.
 - **Your Quran Journey** displays activity by month alongside reading and
-  listening totals. Tasbeeh keeps separate counts for each dhikr and preserves
-  the count when you rename a custom entry.
+  listening totals. Under **What I read**, record a dated ayah range, including
+  passages read on paper. The log keeps repeated readings, counts distinct
+  ayahs separately and lets you resume after your latest passage. The app
+  only adds passages you enter. You can edit or remove them on this device.
+- Tasbeeh keeps separate counts for each dhikr and preserves the count when
+  you rename a custom entry.
 - Offline reading and playback after the required content has been downloaded.
 
 ## Study tools
@@ -79,11 +93,21 @@ audio controls are idle.
   to recall the meaning before revealing it. Switch to Arabic text for a
   reflowable view, or use the page links to follow a long ayah across leaves.
   The open-book button returns to the selected leaf. Back keeps your old
-  position. You can also enter from **Translate ayah** in the reader.
+  position. Tap the source name to compare two translations for this session.
+  You can also enter from **Translate ayah** in the reader.
+- **Follow a lesson** works with a downloaded copy or in the text reader.
+  Choose **Go to** for the teacher’s reference. After a page jump the next
+  jump starts in the same source edition. Tap **Keep** to collect ayahs in
+  teaching order. Open **List** to revisit one, copy the numbered references
+  or clear the list. Kept references stay on this device between sessions.
+  Back leaves your personal reading place alone. Use the book button when
+  you want to move there.
 - **Memorisation** lets you choose a passage, recite from memory and uncover a
   word at a time. Mark an ayah **Again** to review it later. The app saves
   your place and keeps a separate review list for each surah. Ask for the
   previous ayah as a cue or continue with the next passage after a round.
+  **Continue from a cue** tests the joins between ayahs. Use the surrounding
+  context to distinguish a repeated cue, then retry the joins you missed.
 - **Page turns** uses the closing lines of your downloaded Mushaf as the cue.
   Recite the opening of the next page, reveal it and save difficult turns for
   that edition. Jump by printed page number, revisit just your saved turns,
@@ -97,9 +121,11 @@ audio controls are idle.
   They make no claim about meaning or tafsir.
 - **Khatm plan** divides the Quran into reading days using the chosen edition’s
   quarter-juz boundaries. Open the next portion for a temporary end marker,
-  then mark a quarter or day as read yourself. You can undo each step. Under
-  **Group**, divide the complete Quran among 2–30 readers and copy one or all
-  inclusive ayah ranges. Tick a reading when that reader confirms it, undo
+  then mark a quarter or day as read yourself. If you stop partway through,
+  choose **Mark read through** on your last ayah and check the range before
+  confirming. You can undo each step. Under **Group**, divide the complete
+  Quran among 2–30 readers and copy one or all inclusive ayah ranges. Pin
+  your own assignment, tick a reading when that reader confirms it, undo
   mistakes and use **Copy remaining** to follow up. Only the organiser’s
   device keeps the numbered assignments and checkmarks. Nothing is sent
   automatically.
@@ -108,7 +134,7 @@ audio controls are idle.
   backups may include the database. In landscape you can read the ayah and
   translation beside the note while editing.
 - **Quranic duas** offers 24 passages by topic. Save favourites, change the
-  translation or open the full passage in context. Move directly between
+  translation, show Arabic alone or open the full passage in context. Move directly between
   duas in the current topic or your favourites.
 
 ## Tech stack

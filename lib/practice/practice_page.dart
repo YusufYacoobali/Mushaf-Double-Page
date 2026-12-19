@@ -10,6 +10,8 @@ import '../utils/app_palette.dart';
 import '../utils/arabic_text_manager.dart';
 import '../utils/quran_arabic_style.dart';
 import '../utils/surah_mapper.dart';
+import 'ayah_grid.dart';
+import 'cue_drill.dart';
 import 'practice_progress.dart';
 import 'practice_round.dart';
 import 'recall_cover.dart';
@@ -78,10 +80,15 @@ class _PracticePageState extends State<PracticePage> {
     return false;
   }
 
-  Future<void> _start({PracticePassage? passage, int? reviewSurah}) async {
+  Future<void> _start({
+    PracticePassage? passage,
+    int? reviewSurah,
+    bool fromCue = false,
+  }) async {
     if (_opening) return;
     final previous = _progress!.passage;
-    if (passage != null &&
+    if (!fromCue &&
+        passage != null &&
         previous != null &&
         previous != passage &&
         previous.current != previous.first) {
@@ -90,7 +97,11 @@ class _PracticePageState extends State<PracticePage> {
         animationStyle: AppMotion.style(context),
         builder: (ctx) => AlertDialog(
           scrollable: true,
-          title: const Text('Start a new passage?'),
+          title: Text(
+            _sameRange(passage, previous)
+                ? 'Restart this passage?'
+                : 'Start a new passage?',
+          ),
           content: Text(
             'This replaces your place at ${_name(previous.surah)} '
             '${previous.surah}:${previous.current}. Your review list stays saved.',
@@ -122,7 +133,7 @@ class _PracticePageState extends State<PracticePage> {
         throw StateError('Missing Arabic text');
       }
       if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
-      if (passage != null && previous != passage) {
+      if (!fromCue && passage != null && previous != passage) {
         final saved = await _save(
           PracticeProgress(passage: passage, review: _progress!.review),
         );
@@ -130,15 +141,26 @@ class _PracticePageState extends State<PracticePage> {
           return;
         }
       }
-      final next = passage == null ? null : followingPassage(passage);
+      final cues = fromCue && passage != null
+          ? continuationCues(
+              first: passage.first,
+              last: passage.last,
+              verses: verses,
+            )
+          : null;
+      if (cues != null && cues.isEmpty) return;
+      final next = passage == null || fromCue
+          ? null
+          : followingPassage(passage);
       Navigator.of(context)
           .push<PracticeNext>(
             MaterialPageRoute(
               builder: (_) => PracticeRound(
                 surah: surah,
                 name: _name(surah),
-                ayahs: ayahs,
-                initialIndex: passage == null
+                ayahs: cues?.keys.toList() ?? ayahs,
+                cues: cues,
+                initialIndex: passage == null || fromCue
                     ? 0
                     : passage.current - passage.first,
                 verses: verses,
@@ -147,12 +169,12 @@ class _PracticePageState extends State<PracticePage> {
                 reviewing: passage == null,
                 following: next,
                 reviewCount: () => _progress!.review[surah]?.length ?? 0,
-                onAssess: (ayah, again) => _save(
+                onAssess: (ayah, again, retrying) => _save(
                   _progress!.assess(
                     surah: surah,
                     ayah: ayah,
                     again: again,
-                    reviewing: passage == null,
+                    reviewing: passage == null || fromCue || retrying,
                   ),
                 ),
               ),
@@ -217,21 +239,27 @@ class _PracticePageState extends State<PracticePage> {
                     ),
                   ),
                   Expanded(
-                    child: NavigationListView(
-                      key: ValueKey(MediaQuery.orientationOf(ctx)),
-                      storageKey:
-                          'practice-$label-${MediaQuery.orientationOf(ctx)}',
-                      initialIndex: value - min,
-                      itemCount: max - min + 1,
-                      itemExtentBuilder: (context, width, i) =>
-                          NavTile.extentFor(context, width, title(min + i)),
-                      itemBuilder: (context, i) => NavTile(
-                        number: min + i,
-                        title: title(min + i),
-                        selected: value == min + i,
-                        onTap: () => Navigator.pop(ctx, min + i),
-                      ),
-                    ),
+                    child: label != 'Surah' && max - min >= 7
+                        ? AyahGrid(first: min, last: max, selected: value)
+                        : NavigationListView(
+                            key: ValueKey(MediaQuery.orientationOf(ctx)),
+                            storageKey:
+                                'practice-$label-${MediaQuery.orientationOf(ctx)}',
+                            initialIndex: value - min,
+                            itemCount: max - min + 1,
+                            itemExtentBuilder: (context, width, i) =>
+                                NavTile.extentFor(
+                                  context,
+                                  width,
+                                  title(min + i),
+                                ),
+                            itemBuilder: (context, i) => NavTile(
+                              number: min + i,
+                              title: title(min + i),
+                              selected: value == min + i,
+                              onTap: () => Navigator.pop(ctx, min + i),
+                            ),
+                          ),
                   ),
                 ],
               ),
@@ -276,9 +304,17 @@ class _PracticePageState extends State<PracticePage> {
     );
   }
 
+  bool _sameRange(PracticePassage a, PracticePassage b) =>
+      a.surah == b.surah && a.first == b.first && a.last == b.last;
+
   Widget _setup(PracticeProgress progress) {
     final palette = AppPalette.of(context);
     final current = progress.passage;
+    final range = (surah: _surah, first: _first, current: _first, last: _last);
+    final restarting =
+        current != null &&
+        _sameRange(current, range) &&
+        current.current > current.first;
     final surahs = progress.review.keys.toList()..sort();
     final first = _picker('From', _first, 1, _count, (a) => 'Ayah $a', (value) {
       final length = _last - _first;
@@ -321,7 +357,7 @@ class _PracticePageState extends State<PracticePage> {
             const SizedBox(height: 6),
             if (current == null)
               const Text(
-                'Recite from memory. Use a word for a hint, then reveal the ayah and check your recall.',
+                'Recite each ayah, then reveal it to check your recall.',
               )
             else ...[
               Text(
@@ -377,18 +413,35 @@ class _PracticePageState extends State<PracticePage> {
             ),
             const SizedBox(height: 16),
             FilledButton(
-              onPressed: () => _start(
-                passage: (
-                  surah: _surah,
-                  first: _first,
-                  current: _first,
-                  last: _last,
-                ),
+              onPressed: () => _start(passage: range),
+              child: Text(
+                restarting ? 'Restart passage' : 'Start practice',
+                textAlign: TextAlign.center,
               ),
-              child: const Text('Start practice', textAlign: TextAlign.center),
             ),
           ],
         ),
+      ),
+    );
+    final cue = GlassPanel(
+      child: ListTile(
+        enabled: _first < _last,
+        leading: const GlassIcon(Icons.shuffle_rounded),
+        title: const Text(
+          'Continue from a cue',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(
+          _first == _last
+              ? 'Choose at least two ayahs.'
+              : _last - _first == 1
+              ? 'Read the first ayah. Recite the next.'
+              : 'Recite what follows ${(_last - _first).clamp(1, 5)} shuffled prompts. Your place stays saved.',
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: _first == _last
+            ? null
+            : () => _start(passage: range, fromCue: true),
       ),
     );
     return ListView(
@@ -400,13 +453,25 @@ class _PracticePageState extends State<PracticePage> {
                 MediaQuery.textScalerOf(context).scale(16) > 22) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [intro, const SizedBox(height: 14), form],
+                children: [
+                  intro,
+                  const SizedBox(height: 14),
+                  form,
+                  const SizedBox(height: 14),
+                  cue,
+                ],
               );
             }
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(flex: 9, child: intro),
+                Expanded(
+                  flex: 10,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [intro, const SizedBox(height: 12), cue],
+                  ),
+                ),
                 const SizedBox(width: 16),
                 Expanded(flex: 11, child: form),
               ],

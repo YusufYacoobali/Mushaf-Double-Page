@@ -61,17 +61,45 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
     FocusScope.of(context).unfocus();
     final changed = await _openEditor(context, widget.mushaf, surah, ayah);
     if (mounted && changed != null) {
-      _query.clear();
+      // Preserve the current search when returning from a matching note.
       _reload();
     }
   }
+
+  Future<void> _privacy() => showDialog<void>(
+    context: context,
+    animationStyle: AppMotion.style(context),
+    builder: (context) => AlertDialog(
+      scrollable: true,
+      title: const Text('Your private notes'),
+      content: const Text(
+        'Each ayah has one reflection across all editions. The app stores your notes on this device and never adds them to copied ayahs. Device backups may include them.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => AdaptiveSurface(
     maxWidth: 960,
     child: Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: glassAppBar(context, 'Reflections'),
+      appBar: glassAppBar(
+        context,
+        'Reflections',
+        actions: [
+          IconButton(
+            tooltip: 'How notes are stored',
+            icon: const Icon(Icons.lock_outline_rounded, size: 19),
+            onPressed: _privacy,
+          ),
+        ],
+      ),
       body: FutureBuilder<List<Reflection>>(
         future: _entries,
         builder: (context, snapshot) {
@@ -90,6 +118,7 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
     final current = entries.any(
       (r) => r.surah == widget.surah && r.ayah == widget.ayah,
     );
+    final searching = _query.text.trim().isNotEmpty && entries.isNotEmpty;
     final matches = Reflection.search(entries, _query.text);
     final ordered = _byVerse
         ? (List<Reflection>.of(matches)..sort(
@@ -105,53 +134,60 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
       padding: EdgeInsets.fromLTRB(16, 8, wide ? 0 : 16, 12),
       sliver: SliverList.list(
         children: [
-          Material(
-            borderRadius: BorderRadius.circular(24),
-            clipBehavior: Clip.antiAlias,
-            child: KhatmCover(
-              compact: true,
-              child: InkWell(
-                onTap: () => _edit(widget.surah, widget.ayah),
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.draw_outlined,
-                        color: Color(0xfff1d79d),
-                        size: 25,
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              current ? 'Edit reflection' : 'New reflection',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 19,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              _label(widget.mushaf, widget.surah, widget.ayah),
-                              style: const TextStyle(
-                                color: Color(0xffffe9bd),
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
+          if (!searching)
+            Material(
+              borderRadius: BorderRadius.circular(24),
+              clipBehavior: Clip.antiAlias,
+              child: KhatmCover(
+                compact: true,
+                child: InkWell(
+                  onTap: () => _edit(widget.surah, widget.ayah),
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.draw_outlined,
+                          color: Color(0xfff1d79d),
+                          size: 25,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                current ? 'Edit reflection' : 'New reflection',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _label(
+                                  widget.mushaf,
+                                  widget.surah,
+                                  widget.ayah,
+                                ),
+                                style: const TextStyle(
+                                  color: Color(0xffffe9bd),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
+            )
+          else
+            const SizedBox.shrink(),
           if (entries.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 18, 8, 6),
@@ -161,7 +197,7 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
               ),
             )
           else ...[
-            const SizedBox(height: 16),
+            SizedBox(height: searching ? 0 : 16),
             TextField(
               controller: _query,
               autocorrect: false,
@@ -200,7 +236,7 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (entries.length > 1)
+                  if (count > 1)
                     TextButton.icon(
                       icon: const Icon(Icons.sort_rounded, size: 18),
                       label: Text(_byVerse ? 'Quran order' : 'Recent'),
@@ -209,6 +245,27 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
                 ],
               ),
             ),
+            if (searching && count == 0)
+              const Padding(
+                padding: EdgeInsets.only(left: 6, top: 10),
+                child: Text(
+                  'Try a different word, surah name or reference such as 2:255.',
+                ),
+              ),
+            if (wide && searching && count == 1)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: _AyahPreview(
+                  ordered.first.surah,
+                  ordered.first.ayah,
+                  _label(
+                    widget.mushaf,
+                    ordered.first.surah,
+                    ordered.first.ayah,
+                  ),
+                  key: ValueKey(ordered.first.reference),
+                ),
+              ),
           ],
         ],
       ),
@@ -233,6 +290,7 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
                 final entry = ordered[index];
                 return _ReflectionCard(
                   entry: entry,
+                  query: _query.text,
                   label: _label(widget.mushaf, entry.surah, entry.ayah),
                   onEdit: () => _edit(entry.surah, entry.ayah),
                   onOpen: () =>
@@ -260,12 +318,14 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
 class _ReflectionCard extends StatelessWidget {
   const _ReflectionCard({
     required this.entry,
+    required this.query,
     required this.label,
     required this.onEdit,
     required this.onOpen,
   });
 
   final Reflection entry;
+  final String query;
   final String label;
   final VoidCallback onEdit, onOpen;
 
@@ -307,7 +367,7 @@ class _ReflectionCard extends StatelessWidget {
                 ],
               ),
               Text(
-                entry.body,
+                entry.excerpt(query),
                 textDirection: _direction(entry.body),
                 style: TextStyle(
                   color: p.surfaceText,
@@ -315,7 +375,7 @@ class _ReflectionCard extends StatelessWidget {
                   height: 1.55,
                 ),
                 overflow: TextOverflow.ellipsis,
-                maxLines: 4,
+                maxLines: query.trim().isEmpty ? 4 : 7,
               ),
               const SizedBox(height: 10),
               const Divider(),

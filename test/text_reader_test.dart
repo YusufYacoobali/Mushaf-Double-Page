@@ -147,6 +147,20 @@ void main() {
       expect(find.text('Memorisation'), findsOneWidget);
       expect(find.text('Reflections'), findsOneWidget);
       expect(find.text('Page turns'), findsNothing);
+      final preferences = await SharedPreferences.getInstance();
+      final readingPlace = preferences.getString('text_reader_location_v2');
+      expect(readingPlace, isNotNull);
+      await t.ensureVisible(find.text('Follow a lesson'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Follow a lesson'));
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Open 2:1 in text reader'), findsOneWidget);
+      await t.tap(find.byTooltip('Next ayah'));
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Open 2:2 in text reader'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(preferences.getString('text_reader_location_v2'), readingPlace);
       await t.pageBack();
       await t.pumpAndSettle();
 
@@ -178,9 +192,18 @@ void main() {
         await t.pumpAndSettle();
       }
 
+      await tap(find.byIcon(Icons.keyboard_arrow_down_rounded).first);
+      await tap(find.byTooltip('Go to ayah or page'));
+      await t.enterText(find.byKey(const ValueKey('go-to-ayah')), '٢:٤');
+      await t.pumpAndSettle();
+      await tap(find.text('Go'));
+      expect(find.text('2:4').hitTestable(), findsOneWidget);
+      expect(await StorageManager.getCurrentPage(), 127);
+
       await tap(find.byIcon(Icons.grid_view_rounded));
       await tap(find.text('Quranic duas'));
-      await tap(find.widgetWithText(ChoiceChip, 'Protection'));
+      await tap(find.text('Topics'));
+      await tap(find.text('Protection'));
       await tap(find.text('Refuge from whispers'));
       await tap(find.text('Read in context'));
       expect(find.text('114:1').hitTestable(), findsOneWidget);

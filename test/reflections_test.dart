@@ -207,6 +207,37 @@ void main() {
   );
 
   testWidgets(
+    'a matched sentence stays visible and editing preserves the filter',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      await ReflectionStore.save(
+        2,
+        255,
+        '${'A long paragraph. ' * 20}A thought for my family.',
+      );
+      await launch(tester);
+      await tap(tester, find.text('Journal'));
+      await tester.enterText(find.byType(TextField), 'family');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('… '), findsOneWidget);
+      expect(find.text('Edit reflection'), findsNothing);
+      await tap(tester, find.byTooltip('Edit reflection on 2:255'));
+      await tester.enterText(find.byType(TextField), 'Share with family');
+      await tester.pump();
+      await tap(tester, find.text('Save'));
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'family',
+      );
+      expect(find.text('Share with family'), findsOneWidget);
+      await tap(tester, find.byTooltip('How notes are stored'));
+      expect(find.textContaining('Device backups'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'resizing keeps a reflection draft, caret and independent verse order',
     (tester) async {
       tester.view.devicePixelRatio = 1;

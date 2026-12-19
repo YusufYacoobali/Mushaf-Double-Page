@@ -19,6 +19,7 @@ void main() {
     await PageAyahIndex.load();
     await AyahRectIndex.ensureLoaded(id);
     await TranslationManager.load();
+    await TranslationManager.loadSource('Fateh Jalandhry (Urdu)');
   });
 
   test('ayah steps visit each reference once in every edition', () {
@@ -139,15 +140,29 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text(translation[8]!), findsOneWidget);
+    const second = 'Fateh Jalandhry (Urdu)';
+    final urdu = TranslationManager.getSurah(2, source: second);
+    await tester.tap(find.byTooltip('Choose translation'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(second));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(second));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text(translation[8]!), findsOneWidget);
+    expect(find.text(urdu[8]!), findsOneWidget);
     await tester.tap(find.byTooltip('Recall before revealing translation'));
     await tester.pumpAndSettle();
     expect(find.text(translation[8]!), findsNothing);
+    expect(find.text(urdu[8]!), findsNothing);
     tester.view.physicalSize = const Size(844, 390);
     await tester.pumpAndSettle();
     expect(find.text('Reveal translation'), findsOneWidget);
     await tester.tap(find.text('Reveal translation'));
     await tester.pumpAndSettle();
     expect(find.text(translation[8]!), findsOneWidget);
+    expect(find.text(urdu[8]!), findsOneWidget);
     await tester.tap(find.byTooltip('Next ayah'));
     await tester.pumpAndSettle();
     expect(find.text(translation[9]!), findsNothing);

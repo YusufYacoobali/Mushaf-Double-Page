@@ -126,7 +126,9 @@ class _WelcomePageState extends State<WelcomePage>
                       .22,
                       .63,
                       Text(
-                        'Choose from $count editions to read offline. Turn your device sideways to see two pages side by side.',
+                        wide
+                            ? 'Choose from $count editions for two-page reading, or open the Quran text right away.'
+                            : 'Choose from $count editions and turn sideways for two pages, or open the Quran text right away.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: palette.text.withValues(alpha: .84),
@@ -265,7 +267,7 @@ class _WelcomePageState extends State<WelcomePage>
       CurveTween(curve: Interval(begin, end, curve: Curves.easeOutCubic)),
     );
     return FadeTransition(
-      opacity: progress,
+      opacity: progress.drive(Tween(begin: .86, end: 1.0)),
       alwaysIncludeSemantics: true,
       child: SlideTransition(
         position: Tween(

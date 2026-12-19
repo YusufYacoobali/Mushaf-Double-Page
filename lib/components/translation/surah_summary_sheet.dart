@@ -94,79 +94,95 @@ class _SurahSummarySheetState extends State<SurahSummarySheet> {
     );
   }
 
-  Widget _header(AppPalette p) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Center(
-        child: Container(
-          width: 40,
-          height: 5,
-          decoration: BoxDecoration(
-            color: p.border,
-            borderRadius: BorderRadius.circular(10),
+  Widget _header(AppPalette p) {
+    final size = MediaQuery.sizeOf(context);
+    final short =
+        size.width >= 560 &&
+        size.height < 500 &&
+        MediaQuery.textScalerOf(context).scale(16) <= 20;
+    final languages = Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final urdu in [false, true])
+          Semantics(
+            selected: urdu == _urdu,
+            inMutuallyExclusiveGroup: true,
+            child: TextButton(
+              onPressed: () => setState(() => _urdu = urdu),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(98, 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 8,
+                ),
+                backgroundColor: urdu == _urdu ? p.accent : p.surfaceRaised,
+                foregroundColor: urdu == _urdu ? p.onAccent : p.surfaceText,
+              ),
+              child: Text(
+                urdu ? 'اردو' : 'English',
+                textDirection: urdu ? TextDirection.rtl : TextDirection.ltr,
+                style: TextStyle(
+                  fontFamily: urdu ? 'NotoNaskh' : null,
+                  fontSize: urdu ? 18 : 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: Container(
+            width: 40,
+            height: 5,
+            decoration: BoxDecoration(
+              color: p.border,
+              borderRadius: BorderRadius.circular(10),
+            ),
           ),
         ),
-      ),
-      const SizedBox(height: 8),
-      Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                widget.surah.name,
-                style: TextStyle(
-                  color: p.text,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w700,
-                ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      widget.surah.name,
+                      style: TextStyle(
+                        color: p.text,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'Summary',
+                    style: TextStyle(color: p.surfaceMuted, fontSize: 14),
+                  ),
+                ],
               ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Close summary',
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.close_rounded),
-          ),
-        ],
-      ),
-      Text('Summary', style: TextStyle(color: p.surfaceMuted, fontSize: 14)),
-      const SizedBox(height: 14),
-      Wrap(
-        spacing: 8,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (final urdu in [false, true])
-            Semantics(
-              selected: urdu == _urdu,
-              inMutuallyExclusiveGroup: true,
-              child: TextButton(
-                onPressed: () => setState(() => _urdu = urdu),
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(98, 48),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 8,
-                  ),
-                  backgroundColor: urdu == _urdu ? p.accent : p.surfaceRaised,
-                  foregroundColor: urdu == _urdu ? p.onAccent : p.surfaceText,
-                ),
-                child: Text(
-                  urdu ? 'اردو' : 'English',
-                  textDirection: urdu ? TextDirection.rtl : TextDirection.ltr,
-                  style: TextStyle(
-                    fontFamily: urdu ? 'NotoNaskh' : null,
-                    fontSize: urdu ? 18 : 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
+            if (short) languages,
+            IconButton(
+              tooltip: 'Close summary',
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.close_rounded),
             ),
-        ],
-      ),
-    ],
-  );
+          ],
+        ),
+        if (!short) ...[const SizedBox(height: 14), languages],
+      ],
+    );
+  }
 
   Widget _paragraph(AppPalette p, String text, bool heading) {
     final size = switch (widget.fontSize) {

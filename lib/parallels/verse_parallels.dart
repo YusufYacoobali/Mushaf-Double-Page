@@ -70,6 +70,43 @@ class _VerseParallelsState extends State<VerseParallels> {
     (prefs) => QuranArabicStyle.ayahSize(prefs.fontSize),
   );
   final _scroll = ScrollController();
+  final _cards = <VerseReference, GlobalKey>{};
+  final _answers = <VerseReference, GlobalKey>{};
+  VerseReference? _focus;
+  Orientation? _orientation;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final orientation = MediaQuery.orientationOf(context);
+    if (_orientation != orientation && _focus != null) _showAnswer(_focus!);
+    _orientation = orientation;
+  }
+
+  // Keep the answer and its controls together if possible. On a tall ayah,
+  // show its beginning and allow scrolling through the rest.
+  void _showAnswer(VerseReference verse) {
+    _focus = verse;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _focus != verse || !_scroll.hasClients) return;
+      final card = _cards[verse]?.currentContext;
+      final answer = _answers[verse]?.currentContext;
+      if (card == null || answer == null) return;
+      final height = _scroll.position.viewportDimension;
+      if (card.size!.height <= height) {
+        Scrollable.ensureVisible(
+          card,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+      } else {
+        Scrollable.ensureVisible(
+          answer,
+          alignment: answer.size!.height >= height ? 0 : .4,
+        );
+      }
+    });
+  }
+
   VerseReference? _selection;
   int _match = 0;
   bool _recall = false;
@@ -104,6 +141,7 @@ class _VerseParallelsState extends State<VerseParallels> {
 
   void _choose(VerseReference start, int match) {
     setState(() {
+      _focus = null;
       _selection = start;
       _match = match;
       _prompt = false;
@@ -158,7 +196,6 @@ class _VerseParallelsState extends State<VerseParallels> {
             selected,
             other,
           ), () => _compare(selected, other));
-          final p = AppPalette.of(context);
           return ListView(
             controller: _scroll,
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -184,35 +221,6 @@ class _VerseParallelsState extends State<VerseParallels> {
                 ),
                 const SizedBox(height: 6),
               ],
-              if (matches.length > 1)
-                Row(
-                  children: [
-                    IconButton(
-                      tooltip: 'Previous comparison',
-                      onPressed: match == 0
-                          ? null
-                          : () => _choose(selected, match - 1),
-                      icon: const Icon(Icons.chevron_left_rounded),
-                    ),
-                    Expanded(
-                      child: Text(
-                        'Match ${match + 1} of ${matches.length}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: p.text,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Next comparison',
-                      onPressed: match + 1 == matches.length
-                          ? null
-                          : () => _choose(selected, match + 1),
-                      icon: const Icon(Icons.chevron_right_rounded),
-                    ),
-                  ],
-                ),
               FutureBuilder(
                 key: ValueKey((selected, other)),
                 future: comparison,
@@ -231,8 +239,15 @@ class _VerseParallelsState extends State<VerseParallels> {
                   final data = pair.requireData;
                   return FutureBuilder(
                     future: _size,
-                    builder: (context, size) =>
-                        _pair(context, data, selected, other, size.data ?? 22),
+                    builder: (context, size) => _pair(
+                      context,
+                      data,
+                      selected,
+                      other,
+                      size.data ?? 22,
+                      match,
+                      matches.length,
+                    ),
                   );
                 },
               ),
@@ -249,17 +264,19 @@ class _VerseParallelsState extends State<VerseParallels> {
     VerseReference selected,
     VerseReference other,
     double size,
+    int match,
+    int count,
   ) {
     final palette = AppPalette.of(context);
     final opening = ComparedText.commonOpening(data.first, data.second);
     final testing = _recall && !data.repeated;
     final instruction = data.repeated
-        ? 'The words match. What follows each ayah?'
+        ? 'What follows each repeated ayah?'
         : testing
         ? _prompt
               ? 'Continue each opening from memory.'
               : 'Recite both ayahs before you reveal them.'
-        : 'Gold marks changes in wording or order.';
+        : 'Gold marks wording or order changes.';
     final message = Text(
       instruction,
       style: const TextStyle(
@@ -274,6 +291,7 @@ class _VerseParallelsState extends State<VerseParallels> {
         TextButton(
           style: TextButton.styleFrom(foregroundColor: RecallCover.gold),
           onPressed: () => setState(() {
+            _focus = null;
             _recall = !_recall;
             _prompt = false;
             _revealed.clear();
@@ -285,7 +303,6 @@ class _VerseParallelsState extends State<VerseParallels> {
             style: TextButton.styleFrom(foregroundColor: RecallCover.gold),
             onPressed: () => setState(() {
               _prompt = !_prompt;
-              _revealed.clear();
             }),
             child: Text(_prompt ? 'Hide openings' : 'Show openings'),
           ),
@@ -309,18 +326,54 @@ class _VerseParallelsState extends State<VerseParallels> {
       builder: (context, box) {
         final wide = box.maxWidth >= 610;
         final inline = wide && MediaQuery.textScalerOf(context).scale(16) <= 20;
+        final embedded = inline && count > 1 && data.repeated;
+        final nav = Row(
+          children: [
+            IconButton(
+              color: embedded ? RecallCover.gold : null,
+              disabledColor: embedded ? Colors.white30 : null,
+              tooltip: 'Previous comparison',
+              onPressed: match == 0 ? null : () => _choose(selected, match - 1),
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+            Expanded(
+              child: Text(
+                'Match ${match + 1} of $count',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: embedded ? RecallCover.ivory : palette.text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            IconButton(
+              color: embedded ? RecallCover.gold : null,
+              disabledColor: embedded ? Colors.white30 : null,
+              tooltip: 'Next comparison',
+              onPressed: match + 1 == count
+                  ? null
+                  : () => _choose(selected, match + 1),
+              icon: const Icon(Icons.chevron_right_rounded),
+            ),
+          ],
+        );
+        final pad = inline && (!data.repeated || embedded) ? 6.0 : 12.0;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (count > 1 && !embedded) nav,
             RecallCover(
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  18,
-                  data.repeated || !inline ? 12 : 6,
-                  68,
-                  data.repeated || !inline ? 12 : 6,
-                ),
-                child: data.repeated
+                padding: EdgeInsets.fromLTRB(18, pad, 68, pad),
+                child: embedded
+                    ? Row(
+                        children: [
+                          Expanded(child: message),
+                          const SizedBox(width: 8),
+                          SizedBox(width: 230, child: nav),
+                        ],
+                      )
+                    : data.repeated
                     ? message
                     : inline
                     ? Row(
@@ -383,6 +436,9 @@ class _VerseParallelsState extends State<VerseParallels> {
     final (surah, ayah) = verse;
     final mushaf = widget.mushaf;
     final revealed = _revealed.contains(verse);
+    final compact = MediaQuery.sizeOf(context).height < 440;
+    final card = _cards.putIfAbsent(verse, GlobalKey.new);
+    final answer = _answers.putIfAbsent(verse, GlobalKey.new);
     final nextWords = next == null ? const <int>[] : wordEnds(next);
     final hinted = _hinted.contains(verse);
     final hint = next != null && nextWords.length > 1 && hinted
@@ -401,13 +457,16 @@ class _VerseParallelsState extends State<VerseParallels> {
       color: p.isDark ? Colors.white : const Color(0xff36200d),
     );
     return DecoratedBox(
+      key: card,
       decoration: BoxDecoration(
         color: p.surfaceRaised,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: p.border),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+        padding: compact
+            ? const EdgeInsets.fromLTRB(18, 4, 18, 8)
+            : const EdgeInsets.fromLTRB(18, 12, 18, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -441,6 +500,7 @@ class _VerseParallelsState extends State<VerseParallels> {
                       ),
                   ],
                 ),
+                key: next == null && revealed ? answer : null,
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.right,
                 style: style,
@@ -467,18 +527,24 @@ class _VerseParallelsState extends State<VerseParallels> {
               ),
               Text(
                 hint,
+                key: answer,
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.right,
                 style: style,
               ),
             ],
             if (next != null && revealed) ...[
-              const Divider(height: 24),
+              Divider(height: compact ? 10 : 24),
               Text('$surah:${ayah + 1}', style: TextStyle(color: p.accent)),
-              Text(next, textDirection: TextDirection.rtl, style: style),
+              Text(
+                next,
+                key: answer,
+                textDirection: TextDirection.rtl,
+                style: style,
+              ),
             ],
             if (next != null || _recall) ...[
-              const SizedBox(height: 10),
+              SizedBox(height: compact ? 4 : 10),
               LayoutBuilder(
                 builder: (context, box) {
                   final revealButton = OutlinedButton(
@@ -486,8 +552,10 @@ class _VerseParallelsState extends State<VerseParallels> {
                       _hinted.remove(verse);
                       if (revealed) {
                         _revealed.remove(verse);
+                        if (_focus == verse) _focus = null;
                       } else {
                         _revealed.add(verse);
+                        _showAnswer(verse);
                       }
                     }),
                     child: Builder(
@@ -510,8 +578,10 @@ class _VerseParallelsState extends State<VerseParallels> {
                     onPressed: () => setState(() {
                       if (hinted) {
                         _hinted.remove(verse);
+                        if (_focus == verse) _focus = null;
                       } else {
                         _hinted.add(verse);
+                        _showAnswer(verse);
                       }
                     }),
                     child: Text(

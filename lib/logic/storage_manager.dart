@@ -12,6 +12,7 @@ import '../models/quran_audio.dart' show quranAyahCounts;
 import '../utils/cache.dart';
 import '../utils/page_ayah_index.dart';
 import '../utils/reader_glass.dart';
+import '../utils/preference_write.dart';
 import 'mushaf_installer.dart';
 
 export 'mushaf_installer.dart'
@@ -428,10 +429,15 @@ class StorageManager {
     return value is bool ? value : false;
   }
 
-  static Future<void> saveDarkMode(bool value) async {
+  static Future<void> _saveAppearance(String key, bool value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_darkModeKey, value);
+    if (!await writePreference(prefs, () => prefs.setBool(key, value))) {
+      throw StateError('Could not save appearance preference');
+    }
   }
+
+  static Future<void> saveDarkMode(bool value) =>
+      _saveAppearance(_darkModeKey, value);
 
   static Future<bool> getAppDarkMode() async {
     final prefs = await SharedPreferences.getInstance();
@@ -439,10 +445,8 @@ class StorageManager {
     return value is bool ? value : false;
   }
 
-  static Future<void> saveAppDarkMode(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_appDarkModeKey, value);
-  }
+  static Future<void> saveAppDarkMode(bool value) =>
+      _saveAppearance(_appDarkModeKey, value);
 
   static Future<bool> getAyahHighlightingEnabled() async {
     final prefs = await SharedPreferences.getInstance();
@@ -483,10 +487,8 @@ class StorageManager {
     return value is bool ? value : false;
   }
 
-  static Future<void> saveReaderWhiteBackground(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('reader_white_background', value);
-  }
+  static Future<void> saveReaderWhiteBackground(bool value) =>
+      _saveAppearance('reader_white_background', value);
 
   static Future<void> savePageScalePortrait(double value) async {
     final prefs = await SharedPreferences.getInstance();

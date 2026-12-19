@@ -6,12 +6,15 @@ import '../models/quran_audio.dart';
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 import '../utils/audio_library.dart';
+import '../utils/arabic_text_manager.dart';
+import '../utils/quran_arabic_style.dart';
 import '../utils/audio_preferences.dart';
 import 'glass.dart';
 
 part 'audio/audio_pickers.dart';
 part 'audio/audio_player_panel.dart';
 part 'audio/audio_saved.dart';
+part 'audio/audio_recall.dart';
 
 const _jade = Color(0xff18453e);
 const _gold = Color(0xffefd398);
@@ -68,7 +71,7 @@ class _AudioModalState extends State<AudioModal> {
   late int _surah;
   int _fromAyah = 1;
   int _toAyah = 7;
-  int? _repeatCount = 10;
+  int? _repeatCount = 1;
   AudioRepeatMode _repeatMode = AudioRepeatMode.range;
   AudioSourceMode _sourceMode = AudioSourceMode.range;
   List<int> _queue = [];
@@ -107,7 +110,7 @@ class _AudioModalState extends State<AudioModal> {
           quranReciters.first;
       _repeatCount = _counts.contains(saved.repeatCount)
           ? saved.repeatCount
-          : 10;
+          : 1;
       _repeatMode = saved.repeatMode;
       _queue = saved.surahQueue;
       if (saved.surah == _surah && widget.initialFromAyah == null) {
@@ -238,47 +241,68 @@ class _AudioModalState extends State<AudioModal> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _repeat(p),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 _PlayerPanel(
                   controller: _controller,
                   selection: plan,
                   onRestore: (plan) => _edit(() => _apply(plan)),
+                  onChooseReciter: _chooseReciter,
                 ),
               ],
             );
-            return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                wide ? 20 : 16,
-                6,
-                wide ? 20 : 16,
-                14,
+            final heading = _Heading(
+              title: 'Recitation',
+              action: TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: p.surfaceText),
+                icon: const Icon(Icons.bookmarks_outlined, size: 18),
+                label: const Text('Saved'),
+                onPressed: _saved,
               ),
+            );
+            // Keep the two sides independently reachable when the transport
+            // grows for a download, recovery, or pending edits.
+            if (wide) {
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    heading,
+                    const SizedBox(height: 4),
+                    Flexible(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: SingleChildScrollView(
+                              primary: false,
+                              child: source,
+                            ),
+                          ),
+                          const SizedBox(width: 18),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              primary: false,
+                              child: player,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Heading(
-                    title: 'Recitation',
-                    action: TextButton.icon(
-                      icon: const Icon(Icons.bookmarks_outlined, size: 18),
-                      label: const Text('Saved'),
-                      onPressed: _saved,
-                    ),
-                  ),
+                  heading,
                   const SizedBox(height: 6),
-                  if (wide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: source),
-                        const SizedBox(width: 20),
-                        Expanded(child: player),
-                      ],
-                    )
-                  else ...[
-                    source,
-                    const SizedBox(height: 16),
-                    player,
-                  ],
+                  source,
+                  const SizedBox(height: 4),
+                  player,
                 ],
               ),
             );
@@ -360,11 +384,33 @@ class _AudioModalState extends State<AudioModal> {
             ],
           ),
         ),
-        if (canReset)
-          TextButton.icon(
-            onPressed: () => _edit(_currentPage),
-            icon: const Icon(Icons.my_location_outlined, size: 17),
-            label: const Text('Use current page'),
+        if (!playlist || canReset)
+          Wrap(
+            alignment: WrapAlignment.spaceEvenly,
+            children: [
+              if (!playlist)
+                TextButton.icon(
+                  onPressed: () => _audioSheet<void>(
+                    context,
+                    _ListenRecall(plan: plan, controller: _controller),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: p.isDark ? _gold : _jade,
+                  ),
+                  icon: const Icon(Icons.record_voice_over_outlined, size: 19),
+                  label: const Text(
+                    'Listen & recall',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              if (canReset)
+                TextButton.icon(
+                  onPressed: () => _edit(_currentPage),
+                  style: TextButton.styleFrom(foregroundColor: p.surfaceText),
+                  icon: const Icon(Icons.my_location_outlined, size: 17),
+                  label: const Text('Use current page'),
+                ),
+            ],
           ),
       ],
     );
@@ -420,12 +466,13 @@ class _AudioModalState extends State<AudioModal> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _Options(
+        underline: true,
         labels: [
           _sourceMode == AudioSourceMode.playlist
-              ? 'Repeat queue'
+              ? 'Whole queue'
               : _sourceMode == AudioSourceMode.surah
-              ? 'Repeat surah'
-              : 'Repeat range',
+              ? 'Whole surah'
+              : 'Whole passage',
           'Each ayah',
         ],
         selected: _repeatMode.index,
@@ -460,7 +507,10 @@ class _AudioModalState extends State<AudioModal> {
                           color: _repeatCount == count ? p.accent : p.border,
                         ),
                         padding: EdgeInsets.zero,
-                        minimumSize: const Size(0, 42),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        minimumSize: const Size(0, 44),
                       ),
                       child: Text(
                         count == null ? '∞' : '$count×',
@@ -536,7 +586,9 @@ class _Options extends StatelessWidget {
     required this.labels,
     required this.selected,
     required this.choose,
+    this.underline = false,
   });
+  final bool underline;
   final List<String> labels;
   final int selected;
   final ValueChanged<int> choose;
@@ -545,7 +597,7 @@ class _Options extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return Material(
-      color: p.accentSoft.withValues(alpha: .68),
+      color: underline ? Colors.transparent : p.surfaceRaised,
       borderRadius: BorderRadius.circular(22),
       child: Padding(
         padding: const EdgeInsets.all(3),
@@ -559,12 +611,28 @@ class _Options extends StatelessWidget {
                     selected: index == selected,
                     button: true,
                     child: Material(
-                      color: index == selected ? _jade : Colors.transparent,
+                      color: index == selected && !underline
+                          ? (p.isDark ? const Color(0xff28675a) : _jade)
+                          : Colors.transparent,
                       borderRadius: BorderRadius.circular(19),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(19),
                         onTap: () => choose(index),
                         child: Container(
+                          decoration: underline
+                              ? BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      color: index == selected
+                                          ? (p.isDark ? _gold : _jade)
+                                          : p.surfaceMuted.withValues(
+                                              alpha: .4,
+                                            ),
+                                      width: index == selected ? 3 : 1,
+                                    ),
+                                  ),
+                                )
+                              : null,
                           constraints: const BoxConstraints(minHeight: 42),
                           alignment: Alignment.center,
                           padding: const EdgeInsets.symmetric(
@@ -575,7 +643,7 @@ class _Options extends StatelessWidget {
                             label,
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: index == selected
+                              color: index == selected && !underline
                                   ? Colors.white
                                   : p.surfaceText,
                               fontSize: 13,

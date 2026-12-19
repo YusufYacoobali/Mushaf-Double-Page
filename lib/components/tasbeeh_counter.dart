@@ -26,7 +26,7 @@ class TasbeehCounter extends StatelessWidget {
           IconData icon,
           VoidCallback? tap,
         ) {
-          final width = (62 * scale).clamp(48.0, double.infinity);
+          final width = (76 * scale).clamp(54.0, double.infinity);
           final height = (83 * scale).clamp(48.0, 68.0);
           return Positioned(
             left: x * scale - (width - 62 * scale) / 2,
@@ -53,13 +53,19 @@ class TasbeehCounter extends StatelessWidget {
                     ),
                   ),
                   SizedBox(height: 3 * scale),
-                  Text(
-                    label,
-                    textScaler: TextScaler.noScaling,
-                    style: TextStyle(
-                      fontSize: (12 * scale).clamp(10.5, 13.0),
-                      color: const Color(0xfffaf3e6),
-                      fontWeight: FontWeight.w500,
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: height * .34),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          height: 1.15,
+                          color: Color(0xfffaf3e6),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
                 ],

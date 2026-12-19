@@ -122,6 +122,7 @@ class _DuasPageState extends State<DuasPage> {
           ]
         : topic.duas;
     var index = session.indexOf(dua);
+    var showTranslation = true;
     if (index < 0) return;
     final read = await Navigator.push<bool>(
       context,
@@ -135,6 +136,8 @@ class _DuasPageState extends State<DuasPage> {
               citation: _citation(current),
               favourite: _heart(current),
               source: _source,
+              showTranslation: showTranslation,
+              onVisibilityChanged: (value) => showTranslation = value,
               onSourceChanged: (source) => _source = source,
               collection: _onlyFavourites ? 'Favourites' : topic.label,
               sequence: '${index + 1} of ${session.length}',
@@ -214,18 +217,22 @@ class _DuasPageState extends State<DuasPage> {
                 )
               : Column(
                   children: [
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
+                    Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
+                        horizontal: 12,
                         vertical: 6,
                       ),
-                      child: Row(
+                      child: Wrap(
+                        spacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           _filter(context, 'All'),
                           _filter(context, 'Favourites', favourites: true),
-                          for (final topic in DuaTopic.values)
-                            _filter(context, topic.label, topic: topic),
+                          TextButton.icon(
+                            icon: const Icon(Icons.grid_view_rounded, size: 18),
+                            onPressed: _chooseTopic,
+                            label: Text(_topic?.label ?? 'Topics'),
+                          ),
                         ],
                       ),
                     ),
@@ -236,6 +243,51 @@ class _DuasPageState extends State<DuasPage> {
       },
     ),
   );
+
+  Future<void> _chooseTopic() async {
+    final topic = await showModalBottomSheet<DuaTopic>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      sheetAnimationStyle: AppMotion.style(context),
+      builder: (context) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            children: [
+              const Text(
+                'Browse by topic',
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 16),
+              GlassPanel(
+                child: Column(
+                  children: [
+                    for (final t in DuaTopic.values)
+                      ListTile(
+                        leading: Icon(_icon(t)),
+                        title: Text(t.label),
+                        selected: t == _topic,
+                        trailing: Text('${t.duas.length} duas'),
+                        onTap: () => Navigator.pop(context, t),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mounted && topic != null) {
+      setState(() {
+        _onlyFavourites = false;
+        _topic = topic;
+      });
+    }
+  }
 
   IconData _icon(DuaTopic topic) => switch (topic) {
     DuaTopic.guidance => Icons.explore_outlined,
@@ -293,23 +345,47 @@ class _DuasPageState extends State<DuasPage> {
         key: ValueKey((_topic, _onlyFavourites)),
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
         children: [
-          if (_onlyFavourites && favourites.isEmpty)
+          if (_onlyFavourites && favourites.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 12),
-              child: Column(
-                children: [
-                  const GlassIcon(Icons.favorite_border_rounded, size: 58),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Tap the heart beside a dua to keep it here.',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: () => setState(() => _onlyFavourites = false),
-                    child: const Text('Browse all duas'),
-                  ),
-                ],
+              padding: const EdgeInsets.only(bottom: 18),
+              child: FilledButton.icon(
+                icon: const Icon(Icons.menu_book_rounded),
+                label: Text('Read favourites · ${favourites.length}'),
+                onPressed: () =>
+                    _open(groups.values.expand((duas) => duas).first),
+              ),
+            ),
+          if (_onlyFavourites && favourites.isEmpty)
+            GlassPanel(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 28,
+                  horizontal: 16,
+                ),
+                child: Column(
+                  children: [
+                    const GlassIcon(Icons.favorite_border_rounded, size: 58),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Your favourite duas',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 20,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Tap the heart beside a dua to keep it here. Read them together in one sitting.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: () => setState(() => _onlyFavourites = false),
+                      child: const Text('Browse all duas'),
+                    ),
+                  ],
+                ),
               ),
             ),
           for (final group in groups.entries)
@@ -322,11 +398,10 @@ class _DuasPageState extends State<DuasPage> {
   Widget _filter(
     BuildContext context,
     String label, {
-    DuaTopic? topic,
     bool favourites = false,
   }) {
     final palette = AppPalette.of(context);
-    final active = _topic == topic && _onlyFavourites == favourites;
+    final active = _topic == null && _onlyFavourites == favourites;
     return Padding(
       padding: const EdgeInsetsDirectional.only(end: 8),
       child: Builder(
@@ -344,14 +419,9 @@ class _DuasPageState extends State<DuasPage> {
           ),
           onSelected: (_) {
             setState(() {
-              _topic = topic;
+              _topic = null;
               _onlyFavourites = favourites;
             });
-            Scrollable.ensureVisible(
-              chip,
-              duration: AppMotion.duration(context, false),
-              alignment: .5,
-            );
           },
         ),
       ),

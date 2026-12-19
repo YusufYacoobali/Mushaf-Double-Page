@@ -58,7 +58,7 @@ class AudioPreferences {
       toAyah: prefs.getInt(_toAyahKey) ?? 7,
       repeatCount: prefs.getBool(_infiniteRepeatKey) ?? false
           ? null
-          : prefs.getInt(_repeatCountKey) ?? 10,
+          : prefs.getInt(_repeatCountKey) ?? 1,
       repeatMode: AudioRepeatMode.values.firstWhere(
         (mode) => mode.name == repeatName,
         orElse: () => AudioRepeatMode.range,

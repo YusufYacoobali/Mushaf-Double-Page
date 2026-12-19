@@ -406,8 +406,8 @@ class TranslationAyahRow extends StatelessWidget {
             ? Color.lerp(p.surfaceRaised, p.accentSoft, .42)
             : p.surfaceRaised.withValues(alpha: .94),
         borderRadius: BorderRadius.vertical(
-          top: first ? radius : Radius.zero,
-          bottom: last ? radius : Radius.zero,
+          top: first || isFocused ? radius : Radius.zero,
+          bottom: last || isFocused ? radius : Radius.zero,
         ),
         border: Border(
           left: edge,

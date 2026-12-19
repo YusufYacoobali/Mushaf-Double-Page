@@ -22,11 +22,15 @@ class BookmarkWidget extends StatelessWidget {
     required this.onOpen,
     required this.onEdit,
     this.position,
+    this.onMove,
+    this.isHere = false,
   });
 
   final Bookmark bookmark;
   final ReadingPosition? position;
   final VoidCallback onOpen, onEdit;
+  final VoidCallback? onMove;
+  final bool isHere;
 
   @override
   Widget build(BuildContext context) {
@@ -54,11 +58,40 @@ class BookmarkWidget extends StatelessWidget {
         final compact =
             box.maxWidth < 290 ||
             box.maxWidth < MediaQuery.textScalerOf(context).scale(14) * 20;
+        final stacked = compact || position != null;
+        final narrow =
+            box.maxWidth < 266 ||
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(14) * 17;
+        final move = onMove == null
+            ? null
+            : Tooltip(
+                message: 'Move $title here',
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    foregroundColor: p.accent,
+                    backgroundColor: p.accentSoft,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Inter',
+                    ),
+                  ),
+                  onPressed: onMove,
+                  child: const Text('Move here'),
+                ),
+              );
         return Material(
-          color: p.surfaceRaised.withValues(alpha: .9),
+          color: p.surfaceRaised.withValues(alpha: .93),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: p.border.withValues(alpha: .58), width: .7),
+            side: BorderSide(
+              color: position == null
+                  ? p.border.withValues(alpha: .58)
+                  : tint.withValues(alpha: .32),
+              width: .8,
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -74,7 +107,7 @@ class BookmarkWidget extends StatelessWidget {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: SizedBox.square(
-                      dimension: compact ? 32 : 40,
+                      dimension: stacked ? 32 : 40,
                       child: Icon(
                         position != null
                             ? Icons.bookmark_rounded
@@ -86,7 +119,7 @@ class BookmarkWidget extends StatelessWidget {
                       ),
                     ),
                   ),
-                  SizedBox(width: compact ? 8 : 12),
+                  SizedBox(width: stacked ? 8 : 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -102,29 +135,56 @@ class BookmarkWidget extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 3),
-                        Text(
-                          detail,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: Color.lerp(
-                              p.surfaceMuted,
-                              p.surfaceText,
-                              .25,
+                        Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              detail,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: Color.lerp(
+                                  p.surfaceMuted,
+                                  p.surfaceText,
+                                  .25,
+                                ),
+                              ),
+                            ),
+                            if (stacked) pageLabel,
+                          ],
+                        ),
+                        if (isHere)
+                          Text(
+                            'Here',
+                            style: TextStyle(
+                              color: tint,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ),
-                        if (compact) pageLabel,
+                        if (narrow && move != null) move,
                       ],
                     ),
                   ),
-                  if (!compact)
+                  if (!narrow && move != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: move,
+                    ),
+                  if (!stacked)
                     Padding(
                       padding: const EdgeInsets.only(left: 4),
                       child: pageLabel,
                     ),
                   IconButton(
                     tooltip: 'Edit $title',
-                    icon: Icon(Icons.more_horiz_rounded, color: p.surfaceMuted),
+                    icon: Icon(
+                      position == null
+                          ? Icons.more_horiz_rounded
+                          : Icons.edit_outlined,
+                      size: position == null ? 24 : 19,
+                      color: p.surfaceMuted,
+                    ),
                     onPressed: onEdit,
                   ),
                 ],

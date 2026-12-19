@@ -63,12 +63,22 @@ class _StudyToolsState extends State<StudyTools> {
 
   late Future<PracticeProgress> _progress = PracticeProgress.load();
 
-  Future<void> _companion() async {
+  Future<void> _companion({bool lesson = false}) async {
+    final page =
+        widget.scanPage ??
+        PageAyahIndex.pageOfAyah(
+          widget.surah,
+          widget.ayah,
+          mushaf: widget.mushaf,
+        );
+    if (page == null) return;
     final target = await MushafCompanion.show(
       context,
       mushaf: widget.mushaf,
       verse: (widget.surah, widget.ayah),
-      page: widget.scanPage!,
+      page: page,
+      textOnly: widget.scanPage == null,
+      lesson: lesson,
     );
     if (mounted && target != null) {
       Navigator.pop(context, StudyTarget.fromCompanion(target, widget.through));
@@ -111,7 +121,12 @@ class _StudyToolsState extends State<StudyTools> {
   Future<void> _openPlan() async {
     final range = await Navigator.push<ReadingRange>(
       context,
-      MaterialPageRoute(builder: (_) => KhatmPage(mushaf: widget.mushaf)),
+      MaterialPageRoute(
+        builder: (_) => KhatmPage(
+          mushaf: widget.mushaf,
+          currentAyah: (widget.surah, widget.ayah),
+        ),
+      ),
     );
     if (!mounted) return;
     if (range != null) {
@@ -214,6 +229,12 @@ class _StudyToolsState extends State<StudyTools> {
       onTap: _companion,
     );
 
+    final lesson = _Tool(
+      icon: Icons.groups_2_outlined,
+      title: 'Follow a lesson',
+      detail: 'Keep a list of ayahs as you follow along.',
+      onTap: () => _companion(lesson: true),
+    );
     Widget group(List<Widget> children) => GlassPanel(
       floating: true,
       child: Column(
@@ -239,7 +260,11 @@ class _StudyToolsState extends State<StudyTools> {
                 children: [
                   cover,
                   const SizedBox(height: 14),
-                  group([if (widget.scanPage != null) companion, ...tools]),
+                  group([
+                    if (widget.scanPage != null) companion,
+                    lesson,
+                    ...tools,
+                  ]),
                 ],
               );
             }
@@ -254,9 +279,7 @@ class _StudyToolsState extends State<StudyTools> {
                     children: [
                       cover,
                       const SizedBox(height: 14),
-                      group([
-                        widget.scanPage != null ? companion : tools.first,
-                      ]),
+                      group([if (widget.scanPage != null) companion, lesson]),
                     ],
                   ),
                 ),
@@ -265,9 +288,7 @@ class _StudyToolsState extends State<StudyTools> {
                   child: ListView(
                     primary: false,
                     padding: const EdgeInsets.fromLTRB(8, 6, 16, 24),
-                    children: [
-                      group(widget.scanPage != null ? tools : tools.sublist(1)),
-                    ],
+                    children: [group(tools)],
                   ),
                 ),
               ],
@@ -298,7 +319,12 @@ class _Tool extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 15, 10, 15),
+          padding: EdgeInsets.fromLTRB(
+            14,
+            MediaQuery.sizeOf(context).height < 480 ? 8 : 14,
+            10,
+            MediaQuery.sizeOf(context).height < 480 ? 8 : 14,
+          ),
           child: Row(
             children: [
               GlassIcon(icon, size: 44),

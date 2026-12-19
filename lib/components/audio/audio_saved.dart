@@ -10,6 +10,7 @@ class _SavedAudio extends StatefulWidget {
 class _SavedAudioState extends State<_SavedAudio> {
   List<AudioPlaybackPlan>? _entries;
   List<AudioPlaybackPlan>? _undo;
+  final _expanded = <AudioPlaybackPlan>{};
   bool _busy = false;
   String? _error;
   @override
@@ -122,7 +123,7 @@ class _SavedAudioState extends State<_SavedAudio> {
                 Text(
                   plans.isEmpty
                       ? 'Keep this passage, reciter and repeat pattern together for your next session.'
-                      : 'Tap a setup to load it. Playback stays as it is until you press Play.',
+                      : 'Tap a setup to load it without starting playback.',
                   style: TextStyle(color: p.surfaceText, height: 1.45),
                 ),
                 if (_undo != null)
@@ -142,7 +143,7 @@ class _SavedAudioState extends State<_SavedAudio> {
                     color: p.surfaceRaised,
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: () => Navigator.pop(context, plan),
+                      onTap: _busy ? null : () => Navigator.pop(context, plan),
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 14, 4, 14),
                         child: Row(
@@ -161,7 +162,10 @@ class _SavedAudioState extends State<_SavedAudio> {
                                       ),
                                     ),
                                   Text(
-                                    _title(plan),
+                                    _title(
+                                      plan,
+                                      expanded: _expanded.contains(plan),
+                                    ),
                                     style: TextStyle(
                                       color: p.surfaceText,
                                       fontSize: 16,
@@ -177,9 +181,35 @@ class _SavedAudioState extends State<_SavedAudio> {
                                       fontSize: 13,
                                     ),
                                   ),
+                                  if (plan.sourceMode ==
+                                          AudioSourceMode.playlist &&
+                                      plan.effectiveSurahs.length > 3)
+                                    TextButton(
+                                      onPressed: () => setState(() {
+                                        if (!_expanded.remove(plan)) {
+                                          _expanded.add(plan);
+                                        }
+                                      }),
+                                      child: Text(
+                                        _expanded.contains(plan)
+                                            ? 'Hide order'
+                                            : 'Show all ${plan.effectiveSurahs.length} surahs',
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
+                            if (!AudioLibrary.same(plan, current))
+                              IconButton(
+                                tooltip: 'Load ${_title(plan)}',
+                                icon: Icon(
+                                  Icons.arrow_forward_rounded,
+                                  color: p.accent,
+                                ),
+                                onPressed: _busy
+                                    ? null
+                                    : () => Navigator.pop(context, plan),
+                              ),
                             IconButton(
                               tooltip: 'Remove ${_title(plan)}',
                               icon: Icon(
@@ -205,7 +235,13 @@ class _SavedAudioState extends State<_SavedAudio> {
     );
   }
 
-  String _title(AudioPlaybackPlan plan) => switch (plan.sourceMode) {
+  String _title(
+    AudioPlaybackPlan plan, {
+    bool expanded = false,
+  }) => switch (plan.sourceMode) {
+    AudioSourceMode.playlist
+        when !expanded && plan.effectiveSurahs.length > 3 =>
+      'Queue · ${_queueTitle(plan.effectiveSurahs)}',
     AudioSourceMode.playlist =>
       'Queue · ${plan.effectiveSurahs.map((s) => quranSurahs[s - 1].name).join(' → ')}',
     AudioSourceMode.surah => '${plan.surahInfo.name} · Full surah',

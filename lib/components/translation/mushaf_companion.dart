@@ -21,6 +21,8 @@ import '../../utils/translation_manager.dart';
 import '../../utils/translation_preferences.dart';
 import '../adaptive_surface.dart';
 import '../glass.dart';
+import 'companion_sources.dart';
+import 'lesson_bar.dart';
 
 /// The printed leaf matters: long ayahs can straddle two or more pages.
 /// A step goes to a distinct ayah. The page links stay on the same ayah.
@@ -88,21 +90,32 @@ class MushafCompanion extends StatefulWidget {
     required this.mushaf,
     required this.verse,
     required this.page,
+    this.textOnly = false,
+    this.lesson = false,
   });
 
   final String mushaf;
   final VerseReference verse;
   final int page;
+  final bool textOnly, lesson;
 
   static Future<(int, int, int)?> show(
     BuildContext context, {
     required String mushaf,
     required VerseReference verse,
     required int page,
+    bool textOnly = false,
+    bool lesson = false,
   }) => Navigator.push<(int, int, int)>(
     context,
     MaterialPageRoute(
-      builder: (_) => MushafCompanion(mushaf: mushaf, verse: verse, page: page),
+      builder: (_) => MushafCompanion(
+        mushaf: mushaf,
+        verse: verse,
+        page: page,
+        textOnly: textOnly,
+        lesson: lesson,
+      ),
     ),
   );
 
@@ -116,11 +129,11 @@ class _MushafCompanionState extends State<MushafCompanion> {
   late Directory _dir;
   late bool _inverted;
   late TranslationPreferencesData _preferences;
-  late String _source;
-  Future<void>? _translation;
+  late List<String> _sources;
+  final _translations = <String, Future<void>>{};
   final _seen = <String>{};
   final _surahs = <int, Future<Map<int, String>>>{};
-  bool _text = false;
+  late bool _text = widget.textOnly;
   bool _recall = false;
   bool _revealed = false;
 
@@ -128,17 +141,18 @@ class _MushafCompanionState extends State<MushafCompanion> {
     final id = widget.mushaf;
     await Future.wait([
       PageAyahIndex.ensureLoaded(id),
-      AyahRectIndex.ensureLoaded(id),
+      if (!widget.textOnly) AyahRectIndex.ensureLoaded(id),
     ]);
     _at = CompanionPosition.at(id, widget.verse, leaf: widget.page)!;
-    _dir = await getApplicationDocumentsDirectory();
+    if (!widget.textOnly) _dir = await getApplicationDocumentsDirectory();
     _inverted = await StorageManager.getDarkMode();
     _preferences = await TranslationPreferences.load();
-    _source =
-        _preferences.translations
-            .where(TranslationManager.sources.containsKey)
-            .firstOrNull ??
-        TranslationManager.sources.keys.first;
+    _sources = _preferences.translations
+        .where(TranslationManager.sources.containsKey)
+        .toSet()
+        .take(2)
+        .toList();
+    if (_sources.isEmpty) _sources = [TranslationManager.sources.keys.first];
   }
 
   String get _ref => '${_at.verse.$1}:${_at.verse.$2}';
@@ -150,11 +164,14 @@ class _MushafCompanionState extends State<MushafCompanion> {
     });
   }
 
-  void _changeSource(String value) => setState(() {
-    _source = value;
-    _translation = null;
-    _revealed = false;
-  });
+  Future<void> _changeSources() async {
+    final choice = await chooseCompanionSources(context, _sources);
+    if (!mounted || choice == null) return;
+    setState(() {
+      _sources = choice;
+      _revealed = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) => AdaptiveSurface(
@@ -164,15 +181,16 @@ class _MushafCompanionState extends State<MushafCompanion> {
         backgroundColor: Colors.transparent,
         appBar: glassAppBar(
           ctx,
-          'Mushaf & meaning',
+          widget.lesson ? 'Follow a lesson' : 'Mushaf & meaning',
           actions: [
-            IconButton(
-              tooltip: _text ? 'Show printed page' : 'Show full Arabic text',
-              icon: Icon(
-                _text ? Icons.menu_book_outlined : Icons.text_fields_rounded,
+            if (!widget.textOnly)
+              IconButton(
+                tooltip: _text ? 'Show printed page' : 'Show full Arabic text',
+                icon: Icon(
+                  _text ? Icons.menu_book_outlined : Icons.text_fields_rounded,
+                ),
+                onPressed: () => setState(() => _text = !_text),
               ),
-              onPressed: () => setState(() => _text = !_text),
-            ),
           ],
         ),
         body: FutureBuilder(
@@ -190,7 +208,30 @@ class _MushafCompanionState extends State<MushafCompanion> {
             if (snap.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator());
             }
-            return _body(context);
+            if (!widget.lesson) return _body(context);
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                  child: LessonBar(
+                    here: (
+                      mushaf: _at.mushaf,
+                      page: _at.page,
+                      verse: _at.verse,
+                    ),
+                    onOpen: (stop) {
+                      final next = CompanionPosition.at(
+                        widget.mushaf,
+                        stop.verse,
+                        leaf: stop.mushaf == widget.mushaf ? stop.page : null,
+                      );
+                      if (next != null) _select(next);
+                    },
+                  ),
+                ),
+                Expanded(child: _body(context)),
+              ],
+            );
           },
         ),
       ),
@@ -200,7 +241,9 @@ class _MushafCompanionState extends State<MushafCompanion> {
   Widget _body(BuildContext context) {
     final p = AppPalette.of(context);
     final page = _at.page;
-    final wide = MediaQuery.sizeOf(context).width >= 630;
+    final window = MediaQuery.sizeOf(context);
+    final wide =
+        window.width >= 630 || (window.width >= 500 && window.height < 420);
     final original = _text
         ? _fullText(p)
         : _CompanionScan(
@@ -210,10 +253,16 @@ class _MushafCompanionState extends State<MushafCompanion> {
             onSelect: _select,
             onUnavailable: () => setState(() => _text = true),
           );
-    final translation = GlassPanel(
-      child: SingleChildScrollView(
-        key: ValueKey((_ref, _source, _recall, _revealed)),
-        padding: const EdgeInsets.fromLTRB(18, 5, 12, 18),
+    final translation = Material(
+      color: p.surfaceRaised,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: p.border),
+      ),
+      child: _ReadingPane(
+        key: ValueKey((_ref, _sources, _recall, _revealed)),
+        padding: const EdgeInsets.fromLTRB(16, 5, 12, 16),
         child: _meaning(p),
       ),
     );
@@ -240,9 +289,15 @@ class _MushafCompanionState extends State<MushafCompanion> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(flex: 3, child: original),
+                Expanded(
+                  flex: _text || _sources.length > 1 ? 1 : 3,
+                  child: original,
+                ),
                 const SizedBox(height: 10),
-                Expanded(flex: 2, child: translation),
+                Expanded(
+                  flex: _text || _sources.length > 1 ? 1 : 2,
+                  child: translation,
+                ),
                 const SizedBox(height: 10),
                 nav,
               ],
@@ -256,47 +311,56 @@ class _MushafCompanionState extends State<MushafCompanion> {
     return Material(
       borderRadius: BorderRadius.circular(24),
       color: p.surfaceRaised,
-      child: SingleChildScrollView(
-        key: ValueKey(_ref),
-        padding: const EdgeInsets.all(18),
-        child: FutureBuilder(
-          key: ValueKey((surah, script)),
-          future: _surahs.putIfAbsent(
-            surah,
-            () => ArabicTextManager.getSurah(surah, source: script),
-          ),
-          builder: (_, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final text = snapshot.data?[ayah];
-            if (text == null || text.trim().isEmpty) {
-              return TextButton(
-                onPressed: () => setState(() {
-                  _surahs.remove(surah);
-                }),
-                child: const Text('Arabic text unavailable. Try again'),
-              );
-            }
-            return SelectableText(
-              text,
-              textDirection: TextDirection.rtl,
-              textAlign: TextAlign.right,
-              style: QuranArabicStyle.ayah(
-                script: script,
-                fontSize: _preferences.fontSize,
-                color: p.surfaceText,
-                sizeBoost: 5,
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, box) => _ReadingPane(
+          key: ValueKey(_ref),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Center(
+                child: FutureBuilder(
+                  key: ValueKey((surah, script)),
+                  future: _surahs.putIfAbsent(
+                    surah,
+                    () => ArabicTextManager.getSurah(surah, source: script),
+                  ),
+                  builder: (_, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final text = snapshot.data?[ayah];
+                    if (text == null || text.trim().isEmpty) {
+                      return TextButton(
+                        onPressed: () => setState(() {
+                          _surahs.remove(surah);
+                        }),
+                        child: const Text('Arabic text unavailable. Try again'),
+                      );
+                    }
+                    return SelectableText(
+                      text,
+                      textDirection: TextDirection.rtl,
+                      textAlign: TextAlign.right,
+                      style: QuranArabicStyle.ayah(
+                        script: script,
+                        fontSize: _preferences.fontSize,
+                        color: p.surfaceText,
+                        sizeBoost: 5,
+                      ),
+                    );
+                  },
+                ),
               ),
-            );
-          },
+            ),
+          ),
         ),
       ),
     );
   }
 
   Widget _meaning(AppPalette p) {
-    final (s, a) = _at.verse;
     final previous = _at.continuation(-1);
     final next = _at.continuation(1);
     final size = switch (_preferences.fontSize) {
@@ -304,42 +368,48 @@ class _MushafCompanionState extends State<MushafCompanion> {
       'Large' => 21.0,
       _ => 17.0,
     };
-    final rtl = _source.contains('Urdu');
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
             Expanded(
-              child: PopupMenuButton<String>(
-                tooltip: 'Choose translation',
-                initialValue: _source,
-                onSelected: _changeSource,
-                itemBuilder: (_) => [
-                  for (final name in TranslationManager.sources.keys)
-                    PopupMenuItem(value: name, child: Text(name)),
-                ],
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          _source,
-                          style: TextStyle(
-                            color: p.accent,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
+              child: Tooltip(
+                message: 'Choose translation',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _changeSources,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _sources.first,
+                            style: TextStyle(
+                              color: p.accent,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        color: p.accent,
-                        size: 18,
-                      ),
-                    ],
+                        if (_sources.length > 1)
+                          Text(
+                            '  +1',
+                            style: TextStyle(
+                              color: p.accent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: p.accent,
+                          size: 18,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -348,6 +418,9 @@ class _MushafCompanionState extends State<MushafCompanion> {
               tooltip: _recall
                   ? 'Always show translation'
                   : 'Recall before revealing translation',
+              style: IconButton.styleFrom(
+                backgroundColor: _recall ? p.accentSoft : Colors.transparent,
+              ),
               isSelected: _recall,
               icon: const Icon(Icons.visibility_outlined, size: 21),
               selectedIcon: const Icon(Icons.visibility_off_outlined, size: 21),
@@ -370,9 +443,18 @@ class _MushafCompanionState extends State<MushafCompanion> {
             ],
           ),
         if (_recall && !_revealed) ...[
-          const Text('Recall the meaning of this ayah.'),
-          const SizedBox(height: 12),
-          FilledButton.tonal(
+          const SizedBox(height: 8),
+          Text(
+            'Recall the meaning of $_ref.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: p.surfaceText,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
             onPressed: () => setState(() => _revealed = true),
             child: const Text(
               'Reveal translation',
@@ -380,44 +462,63 @@ class _MushafCompanionState extends State<MushafCompanion> {
             ),
           ),
         ] else
-          FutureBuilder(
-            // A source selected during recall needs no load until reveal.
-            // Attach the error listener in the same frame as the request.
-            future: _translation ??= TranslationManager.loadSource(_source),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const LinearProgressIndicator();
-              }
-              final content = TranslationManager.getSurah(
-                s,
-                source: _source,
-              )[a];
-              if (snapshot.hasError ||
-                  content == null ||
-                  content.trim().isEmpty) {
-                return TextButton(
-                  onPressed: () => setState(() => _translation = null),
-                  child: const Text('Translation unavailable. Try again'),
-                );
-              }
-              return TranslationExposure(
-                verse: _ref,
-                seen: _seen,
-                child: SelectableText(
-                  content,
-                  textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-                  textAlign: rtl ? TextAlign.right : TextAlign.left,
-                  style: TextStyle(
-                    fontSize: size + (rtl ? 3 : 0),
-                    height: rtl ? 1.75 : 1.55,
-                    color: p.text,
-                    fontFamily: rtl ? 'NotoNaskh' : 'Inter',
-                  ),
+          for (final (i, source) in _sources.indexed) ...[
+            if (i > 0) ...[
+              const Divider(height: 24),
+              Text(
+                source,
+                style: TextStyle(
+                  color: p.accent,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
                 ),
-              );
-            },
-          ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            _renderTranslation(source, p, size),
+          ],
       ],
+    );
+  }
+
+  Widget _renderTranslation(String source, AppPalette p, double size) {
+    final (s, a) = _at.verse;
+    final rtl = source.contains('Urdu');
+    return FutureBuilder(
+      // A source selected during recall needs no load until reveal.
+      // Attach the error listener in the same frame as the request.
+      key: ValueKey(source),
+      future: _translations.putIfAbsent(
+        source,
+        () => TranslationManager.loadSource(source),
+      ),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const LinearProgressIndicator();
+        }
+        final content = TranslationManager.getSurah(s, source: source)[a];
+        if (snapshot.hasError || content == null || content.trim().isEmpty) {
+          return TextButton(
+            onPressed: () => setState(() => _translations.remove(source)),
+            child: const Text('Translation unavailable. Try again'),
+          );
+        }
+        return TranslationExposure(
+          verse: _ref,
+          seen: _seen,
+          child: SelectableText(
+            content,
+            textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+            textAlign: rtl ? TextAlign.right : TextAlign.left,
+            style: TextStyle(
+              fontSize: size + (rtl ? 3 : 0),
+              height: rtl ? 1.75 : 1.55,
+              color: p.surfaceText,
+              fontFamily: rtl ? 'NotoNaskh' : 'Inter',
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -425,6 +526,9 @@ class _MushafCompanionState extends State<MushafCompanion> {
     final next = _at.step(1), previous = _at.step(-1);
     final page = MushafEdition.of(widget.mushaf).printedNumber(_at.page);
     final name = surahNameFromNumber(_at.verse.$1, widget.mushaf);
+    final small =
+        MediaQuery.sizeOf(context).height < 340 ||
+        MediaQuery.textScalerOf(context).scale(15) > 22;
     return GlassPanel(
       child: Padding(
         padding: const EdgeInsets.all(5),
@@ -437,7 +541,9 @@ class _MushafCompanionState extends State<MushafCompanion> {
             ),
             Expanded(
               child: Tooltip(
-                message: 'Open $_ref in Mushaf',
+                message: widget.textOnly
+                    ? 'Open $_ref in text reader'
+                    : 'Open $_ref in Mushaf',
                 child: InkWell(
                   borderRadius: BorderRadius.circular(22),
                   onTap: () => Navigator.pop(context, (
@@ -455,7 +561,7 @@ class _MushafCompanionState extends State<MushafCompanion> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '$_ref · $name',
+                              small ? _ref : '$_ref · $name',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -464,12 +570,13 @@ class _MushafCompanionState extends State<MushafCompanion> {
                                 fontSize: 15,
                               ),
                             ),
-                            Text(
-                              'Page $page',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: p.muted, fontSize: 12),
-                            ),
+                            if (!small)
+                              Text(
+                                'Page $page',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: p.muted, fontSize: 12),
+                              ),
                           ],
                         ),
                       ),
@@ -478,7 +585,7 @@ class _MushafCompanionState extends State<MushafCompanion> {
                 ),
               ),
             ),
-            IconButton(
+            IconButton.filledTonal(
               tooltip: 'Previous ayah',
               onPressed: previous == null ? null : () => _select(previous),
               icon: const Icon(Icons.chevron_right_rounded),
@@ -488,6 +595,43 @@ class _MushafCompanionState extends State<MushafCompanion> {
       ),
     );
   }
+}
+
+/// Each pane scrolls independently, even when both contain a long ayah.
+/// A changed reference creates a fresh controller at the start of its text.
+class _ReadingPane extends StatefulWidget {
+  const _ReadingPane({super.key, this.padding, required this.child});
+  final EdgeInsets? padding;
+  final Widget child;
+
+  @override
+  State<_ReadingPane> createState() => _ReadingPaneState();
+}
+
+class _ReadingPaneState extends State<_ReadingPane> {
+  final _scroll = ScrollController(keepScrollOffset: false);
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RawScrollbar(
+    controller: _scroll,
+    thumbVisibility: true,
+    thumbColor: AppPalette.of(context).accent.withValues(alpha: .72),
+    mainAxisMargin: 16,
+    crossAxisMargin: 4,
+    thickness: 3,
+    radius: const Radius.circular(6),
+    child: SingleChildScrollView(
+      controller: _scroll,
+      padding: widget.padding,
+      child: widget.child,
+    ),
+  );
 }
 
 class _CompanionScan extends StatefulWidget {
@@ -569,6 +713,8 @@ class _CompanionScanState extends State<_CompanionScan> {
           clipBehavior: Clip.antiAlias,
           child: Scrollbar(
             controller: _scroll,
+            thumbVisibility: true,
+            thickness: 3,
             child: SingleChildScrollView(
               controller: _scroll,
               child: SizedBox.fromSize(

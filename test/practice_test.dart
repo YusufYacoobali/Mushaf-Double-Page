@@ -183,6 +183,9 @@ void main() {
     expect(find.text('Reveal ayah').hitTestable(), findsOneWidget);
     await tap(tester, 'Reveal ayah');
     expect(find.text(long), findsOneWidget);
+    final start = tester.getTopLeft(find.text(long)).dy;
+    await tap(tester, 'More below');
+    expect(tester.getTopLeft(find.text(long)).dy, lessThan(start));
     expect(find.text('Remembered').hitTestable(), findsOneWidget);
     await tester.dragFrom(const Offset(200, 230), const Offset(0, -150));
     await tester.pumpAndSettle();

@@ -6,12 +6,15 @@ class ActivityCalendar extends StatelessWidget {
   const ActivityCalendar({
     super.key,
     required this.dates,
+    required this.logged,
+    required this.onSelect,
     required this.today,
     required this.month,
     required this.onMonthChanged,
   });
 
-  final Set<DateTime> dates;
+  final Set<DateTime> dates, logged;
+  final ValueChanged<DateTime>? onSelect;
   final DateTime today;
   final DateTime month;
   final ValueChanged<DateTime> onMonthChanged;
@@ -31,13 +34,18 @@ class ActivityCalendar extends StatelessWidget {
     ];
     final count = active.length;
     final heading = material.formatMonthYear(month);
+    final marked = logged
+        .where((date) => DateUtils.isSameMonth(date, month))
+        .length;
     final next = DateTime.utc(month.year, month.month + 1);
     final previous = DateTime.utc(month.year, month.month - 1);
     final smaller = MediaQuery.textScalerOf(context).scale(16) > 20;
     final compact = MediaQuery.sizeOf(context).height < 480;
     final todayInMonth = DateUtils.isSameMonth(today, month);
     final summary = count == 0
-        ? 'No activity recorded'
+        ? (marked == 0
+              ? 'No activity recorded'
+              : 'No reader or listening activity')
         : '$count active ${count == 1 ? 'day' : 'days'}';
     final titles = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -81,7 +89,8 @@ class ActivityCalendar extends StatelessWidget {
             Icons.chevron_left_rounded,
             'Previous month',
             previous,
-            dates.any((date) => date.isBefore(month)),
+            dates.any((date) => date.isBefore(month)) ||
+                logged.any((date) => date.isBefore(month)),
           ),
           (
             Icons.chevron_right_rounded,
@@ -151,24 +160,26 @@ class ActivityCalendar extends StatelessWidget {
               label: active.isEmpty
                   ? '$heading. $summary.'
                   : '$heading. Active dates, ${active.join(', ')}.',
-              excludeSemantics: true,
+              container: true,
               child: Column(
                 children: [
-                  Row(
-                    children: [
-                      for (int i = 0; i < 7; i++)
-                        Expanded(
-                          child: Text(
-                            material.narrowWeekdays[(start + i) % 7],
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xffbed4ca),
+                  ExcludeSemantics(
+                    child: Row(
+                      children: [
+                        for (int i = 0; i < 7; i++)
+                          Expanded(
+                            child: Text(
+                              material.narrowWeekdays[(start + i) % 7],
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xffbed4ca),
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 6),
                   for (int day = 1 - offset; day <= days; day += 7)
@@ -179,6 +190,7 @@ class ActivityCalendar extends StatelessWidget {
                             child: d < 1 || d > days
                                 ? const SizedBox.shrink()
                                 : _date(
+                                    context,
                                     d,
                                     active.contains(d),
                                     todayInMonth && d == today.day,
@@ -191,38 +203,113 @@ class ActivityCalendar extends StatelessWidget {
                 ],
               ),
             ),
+            if (!todayInMonth || marked > 0)
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (marked > 0)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 10, 0, 4),
+                      child: Text(
+                        '●   Passages logged on $marked ${marked == 1 ? 'day' : 'days'}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  if (!todayInMonth)
+                    TextButton(
+                      style: TextButton.styleFrom(foregroundColor: _gold),
+                      onPressed: () =>
+                          onMonthChanged(DateTime.utc(today.year, today.month)),
+                      child: const Text('Today'),
+                    ),
+                ],
+              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _date(int day, bool active, bool today, bool future, bool compact) {
-    final size = compact ? 28.0 : 33.0;
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 2),
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: active ? _gold : null,
-          border: today ? Border.all(color: Colors.white, width: 2) : null,
-        ),
-        alignment: Alignment.center,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            '$day',
-            style: TextStyle(
-              fontSize: 14,
-              height: 1,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-              color: active
-                  ? _ink
-                  : future
-                  ? const Color(0xff9bb6ac)
-                  : Colors.white,
+  Widget _date(
+    BuildContext context,
+    int number,
+    bool active,
+    bool current,
+    bool future,
+    bool compact,
+  ) {
+    final size = compact ? 29.0 : 34.0;
+    final date = DateTime.utc(month.year, month.month, number);
+    final hasLog = logged.contains(date);
+    final label = MaterialLocalizations.of(context).formatFullDate(date);
+    final enabled = onSelect != null && !future;
+    return Semantics(
+      label: [
+        label,
+        if (current) 'Today',
+        if (active) 'Active',
+        if (hasLog) 'Passages logged',
+      ].join(', '),
+      button: enabled,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? () => onSelect!(date) : null,
+        child: ExcludeSemantics(
+          child: Center(
+            child: Container(
+              alignment: Alignment.center,
+              margin: const EdgeInsets.symmetric(vertical: 3),
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: active ? _gold : (current ? _ink : null),
+                boxShadow: current
+                    ? const [BoxShadow(color: Colors.white, spreadRadius: 2)]
+                    : null,
+                border: current ? Border.all(color: _ink, width: 2) : null,
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(bottom: hasLog ? 4 : 0),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '$number',
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1,
+                          fontWeight: active
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: active
+                              ? _ink
+                              : future
+                              ? const Color(0xff9bb6ac)
+                              : Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (hasLog)
+                    Positioned(
+                      bottom: 0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: active ? _ink : Colors.white,
+                        ),
+                        child: const SizedBox.square(dimension: 4),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

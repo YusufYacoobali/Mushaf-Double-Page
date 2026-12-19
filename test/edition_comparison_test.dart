@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/components/edition_comparison.dart';
+import 'package:mushaf_two_page/components/edition_matcher.dart';
 import 'package:mushaf_two_page/logic/storage_manager.dart';
 import 'package:mushaf_two_page/models/mushaf_edition.dart';
 import 'package:mushaf_two_page/pages/mushaf_picker.dart';
@@ -24,6 +25,41 @@ void main() {
     await tester.tap(action);
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'match a printed copy, rotate and preview either edition without changing the reader',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        const MaterialApp(home: MushafPicker(selected: 'madani_1441h_15')),
+      );
+      await t.pumpAndSettle();
+      await tap(t, find.byTooltip('Match my printed Mushaf'));
+      expect(find.text('All 10 editions'), findsOneWidget);
+      expect(find.byKey(const ValueKey('match-madani')), findsNothing);
+      await tap(t, find.text('Indo-Pak'));
+      await tap(t, find.text('11'));
+      await tap(t, find.text('Yes'));
+      expect(find.textContaining('No exact match'), findsOneWidget);
+      await tap(t, find.text('15'));
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      expect(find.text('1 possible match'), findsOneWidget);
+      await tap(t, find.byKey(const ValueKey('match-indopak_tajweed_15')));
+      expect(find.text('Indo-Pak Colour Tajweed (15 lines)'), findsOneWidget);
+      await tap(t, find.text('Compare editions'));
+      await tap(t, find.byKey(const ValueKey('preview-madani_1441h_15')));
+      expect(find.text('Close'), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(find.textContaining('Download and use'), findsNothing);
+      await tap(t, find.text('Close'));
+      expect(await StorageManager.getMushaf(), 'madani_1441h_15');
+      expect(await StorageManager.getCurrentPage(), 85);
+      expect(t.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'compare against the active edition, zoom together and return without switching',
@@ -72,7 +108,19 @@ void main() {
       tester.view.physicalSize = const Size(844, 390);
       await tester.pumpAndSettle();
       expect(zoom.value.isIdentity(), isTrue);
+      expect(
+        tester.getSize(find.byType(InteractiveViewer).first).width,
+        greaterThan(350),
+      );
       expect(find.text('Indo-Pak Classic (16 lines)'), findsOneWidget);
+      await tap(tester, find.byTooltip('Zoom both pages'));
+      // Flinging towards a letterboxed edge must never hide the scans.
+      final viewer = find.byType(InteractiveViewer).first;
+      await tester.drag(viewer, const Offset(-900, 0));
+      await tester.pumpAndSettle();
+      final viewport = tester.getSize(viewer);
+      final middle = zoom.toScene(viewport.center(Offset.zero));
+      expect((middle.dx - viewport.width / 2).abs(), lessThan(20));
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Download and use · 235 MB'), findsOneWidget);
@@ -82,6 +130,27 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('keep appearance controls visible when the columns change', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(390, 844);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(const MaterialApp(home: Settings()));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Appearance'));
+    await t.pumpAndSettle();
+    t.view.physicalSize = const Size(844, 390);
+    await t.pumpAndSettle();
+    expect(find.text('Night').hitTestable(), findsOneWidget);
+    await t.ensureVisible(find.text('Quran reader'));
+    await t.pumpAndSettle();
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    expect(find.text('Fit text in portrait').hitTestable(), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
 
   testWidgets(
     'Day and Night preserve custom opacity and independent overrides',
@@ -146,6 +215,13 @@ void main() {
           expect(tester.takeException(), isNull);
         }
 
+        await show(const EditionMatcher());
+        await tap(tester, find.text('16'));
+        await tap(tester, find.text('Yes'));
+        expect(
+          find.byKey(const ValueKey('match-indopak_tajweed_16')),
+          findsOneWidget,
+        );
         await show(const Settings());
         await tap(tester, find.text('Night'));
         await tap(tester, find.text('Day'));

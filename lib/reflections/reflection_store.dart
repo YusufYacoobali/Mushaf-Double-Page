@@ -50,6 +50,23 @@ class Reflection {
       .replaceAll(_spaces, ' ')
       .trim();
 
+  /// Keep a match deep in a long reflection visible. Work on word
+  /// boundaries in the original text so diacritics and emoji stay intact.
+  String excerpt(String query) {
+    final term = _normalise(query);
+    if (term.isEmpty || body.length < 90) return body;
+    final offset = _normalise(body).indexOf(term);
+    if (offset < 40) return body;
+    final words = RegExp(r'[^\s-]+').allMatches(body);
+    int start = 0, position = 0;
+    for (final word in words) {
+      if (position > offset - 25) break;
+      start = word.start;
+      position += _normalise(word[0]!).length + 1;
+    }
+    return start == 0 ? body : '… ${body.substring(start)}';
+  }
+
   static List<Reflection> search(List<Reflection> entries, String query) {
     final term = _normalise(query);
     if (term.isEmpty) return entries;

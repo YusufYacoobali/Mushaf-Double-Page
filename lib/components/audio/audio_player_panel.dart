@@ -7,272 +7,363 @@ String _repeatLabel(AudioPlaybackPlan plan) {
   return '$count together';
 }
 
+const _cream = Color(0xfffffbf2);
+const _pale = Color(0xffe4eee9);
+
+ButtonStyle _playStyle() => FilledButton.styleFrom(
+  foregroundColor: _jade,
+  backgroundColor: _cream,
+  disabledForegroundColor: Colors.white,
+  disabledBackgroundColor: Colors.white24,
+  minimumSize: const Size(48, 48),
+  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+);
+
+String _repeatProgress(QuranAudioController controller) {
+  final plan = controller.plan!;
+  if (controller.currentOccurrence?.item != controller.currentItem) return '';
+  final number = controller.currentRepeat ?? 1;
+  final total = plan.repeatCount;
+  final label = plan.repeatMode == AudioRepeatMode.range ? 'Pass' : 'Repeat';
+  return total == 1 ? '' : ' · $label $number/${total ?? '∞'}';
+}
+
+bool _hasNext(QuranAudioController c) {
+  final item = c.currentItem;
+  final plan = c.plan;
+  if (item == null || plan == null) return false;
+  if (item.isIntroduction) return true;
+  final last = plan.effectiveSurahs.last;
+  final end = plan.sourceMode == AudioSourceMode.playlist
+      ? quranAyahCounts[last - 1]
+      : plan.effectiveToAyah;
+  return item.surah != last ||
+      item.ayah != end ||
+      (plan.repeatMode == AudioRepeatMode.range &&
+          (plan.infiniteRepeat ||
+              (c.currentRepeat ?? 1) < plan.visibleRepeatCount));
+}
+
+/// Transport always controls the live recording, even during draft edits.
+class _Transport extends StatelessWidget {
+  const _Transport(this.controller, {this.navigation = true});
+  final QuranAudioController controller;
+  final bool navigation;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final preparing = c.preparing && !c.paused;
+    final failed = c.phase == QuranPlaybackPhase.failed;
+    final label = preparing
+        ? c.statusLabel
+        : failed
+        ? 'Retry'
+        : c.paused
+        ? 'Resume'
+        : 'Pause';
+    final primary = FilledButton.icon(
+      onPressed: preparing
+          ? null
+          : failed
+          ? c.retry
+          : c.togglePlayPause,
+      style: _playStyle(),
+      icon: Icon(
+        preparing
+            ? Icons.hourglass_empty_rounded
+            : failed
+            ? Icons.refresh_rounded
+            : c.paused
+            ? Icons.play_arrow_rounded
+            : Icons.pause_rounded,
+      ),
+      label: Text(label, textAlign: TextAlign.center),
+    );
+    final stop = OutlinedButton(
+      onPressed: c.stop,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Colors.white,
+        side: const BorderSide(color: Colors.white54),
+        minimumSize: const Size(58, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      ),
+      child: const Text('Stop'),
+    );
+    final extra = navigation && !preparing && !failed && c.currentItem != null;
+    final replay = IconButton(
+      tooltip: c.isIntroduction ? 'Restart Bismillah' : 'Restart ayah',
+      color: _gold,
+      onPressed: () => c.seek(Duration.zero),
+      icon: const Icon(Icons.replay_rounded),
+    );
+    final next = IconButton(
+      tooltip: 'Next ayah',
+      color: _gold,
+      onPressed: c.seekNext,
+      icon: const Icon(Icons.skip_next_rounded),
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide =
+            box.maxWidth >= MediaQuery.textScalerOf(context).scale(278);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                if (extra && wide) replay,
+                Expanded(child: primary),
+                if (extra && wide && _hasNext(c))
+                  next
+                else
+                  const SizedBox(width: 8),
+                stop,
+              ],
+            ),
+            if (extra && !wide)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [replay, if (_hasNext(c)) next],
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _PlayerPanel extends StatelessWidget {
   const _PlayerPanel({
     required this.controller,
     required this.selection,
     required this.onRestore,
+    required this.onChooseReciter,
   });
   final QuranAudioController controller;
   final AudioPlaybackPlan selection;
   final ValueChanged<AudioPlaybackPlan> onRestore;
+  final VoidCallback onChooseReciter;
+
+  String _summary() {
+    final count = selection.uniqueAyahCount;
+    final plays = selection.repeatCount;
+    if (count == 1) {
+      return '1 ayah · ${plays == null ? 'Continuous' : '$plays×'}';
+    }
+    if (plays == null && selection.repeatMode == AudioRepeatMode.ayah) {
+      return 'Each ayah loops until you tap Next';
+    }
+    if (plays == null) return '$count ayahs · Loop the whole passage';
+    if (plays == 1) return '$count ayahs · Play once';
+    if (count <= 4 && selection.sourceMode == AudioSourceMode.range) {
+      final each = selection.repeatMode == AudioRepeatMode.ayah;
+      final order = [
+        for (int n = selection.fromAyah; n <= selection.toAyah; n++)
+          each ? '$n ×$plays' : '$n',
+      ].join(' → ');
+      return each ? order : '$order · $plays passes';
+    }
+    return '$count ayahs · ${_repeatLabel(selection)}';
+  }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: controller,
     builder: (context, _) {
-      final active = controller.plan;
+      final c = controller;
+      final active = c.plan;
       final same = active != null && AudioLibrary.same(selection, active);
-      final preparing = same && controller.preparing && !controller.paused;
-      final playing = same && controller.playing;
-      final resume = same && controller.paused;
-      final failed = same && controller.phase == QuranPlaybackPhase.failed;
-      final live = controller.hasActivePlayback;
+      final live = c.hasActivePlayback;
       final edited = live && !same;
-      final item = controller.currentItem;
-      final download = controller.downloadState;
-      final total = selection.uniqueAyahCount;
-      final label = preparing
-          ? controller.statusLabel
-          : failed
-          ? 'Retry'
-          : playing
-          ? 'Pause'
-          : resume
-          ? 'Resume'
-          : edited
-          ? 'Play selection'
-          : 'Play';
-      final p = AppPalette.of(context);
-      final primary = FilledButton.icon(
-        onPressed: preparing
-            ? null
-            : () {
-                if (failed) {
-                  controller.retry();
-                } else if (playing || resume) {
-                  controller.togglePlayPause();
-                } else {
-                  controller.playPlan(selection);
-                }
-              },
-        style: FilledButton.styleFrom(
-          foregroundColor: _jade,
-          backgroundColor: const Color(0xFFFFFBF2),
-          disabledForegroundColor: Colors.white,
-          disabledBackgroundColor: Colors.white24,
-          minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      final item = c.currentItem;
+      final showIndex =
+          live &&
+          item != null &&
+          !item.isIntroduction &&
+          c.currentOccurrence?.item == item &&
+          c.totalItems > 1;
+      final download = c.downloadState;
+      final failed = c.phase == QuranPlaybackPhase.failed;
+      final showDownload =
+          (same || live || download.active) && download.message.isNotEmpty;
+      final offline = showDownload
+          ? download.message
+                .replaceFirst(
+                  'Selection available offline',
+                  edited
+                      ? 'Current audio available offline'
+                      : 'Selection available offline',
+                )
+                .replaceFirst(
+                  '· 1 recording(s) unavailable',
+                  '· 1 recording unavailable',
+                )
+                .replaceFirst(
+                  'recording(s) unavailable',
+                  'recordings unavailable',
+                )
+          : 'Playback saves audio for offline use.';
+      final status = failed
+          ? c.error ?? 'Unable to play this recording'
+          : live && item != null
+          ? item.label
+          : _summary();
+      return Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: const LinearGradient(
+            colors: [Color(0xff132f2d), Color(0xff23584d)],
+            end: Alignment.bottomRight,
+          ),
         ),
-        icon: Icon(
-          preparing
-              ? Icons.hourglass_empty_rounded
-              : failed
-              ? Icons.refresh_rounded
-              : playing
-              ? Icons.pause_rounded
-              : Icons.play_arrow_rounded,
-        ),
-        label: Text(label, textAlign: TextAlign.center),
-      );
-      final stop = OutlinedButton.icon(
-        onPressed: controller.stop,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: Colors.white,
-          side: const BorderSide(color: Colors.white54),
-          minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        ),
-        icon: const Icon(Icons.stop_rounded, size: 20),
-        label: const Text('Stop'),
-      );
-      final status = live && item != null
-          ? '${item.label} · ${controller.statusLabel}'
-          : '${total == 1 ? '1 ayah' : '$total ayahs'} · ${_repeatLabel(selection)}';
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (controller.error != null) ...[
-            Text(
-              controller.error!,
-              style: TextStyle(
-                color: p.surfaceText,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            Wrap(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                if (edited)
-                  TextButton(
-                    onPressed: controller.retry,
-                    child: const Text('Retry'),
-                  ),
-                TextButton(
-                  onPressed: controller.seekNext,
+                Icon(
+                  failed
+                      ? Icons.error_outline_rounded
+                      : Icons.headphones_rounded,
+                  color: _gold,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
                   child: Text(
-                    controller.isIntroduction
-                        ? 'Continue without Bismillah'
-                        : 'Skip ayah',
+                    status,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
+                if (showIndex && !failed)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Text(
+                      '${c.currentIndex! + 1} / ${c.totalItems}',
+                      semanticsLabel:
+                          'Ayah ${c.currentIndex! + 1} of ${c.totalItems}',
+                      style: const TextStyle(color: _pale, fontSize: 13),
+                    ),
+                  ),
               ],
             ),
-          ],
-          if (controller.introductionNotice case final notice? when live)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(notice),
-            ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              gradient: const LinearGradient(
-                colors: [Color(0xff132f2d), Color(0xff23584d)],
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.headphones_rounded,
-                        color: _gold,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          status,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      const CustomPaint(
-                        size: Size(44, 24),
-                        painter: _SoundBars(),
-                      ),
-                    ],
+            if (live && !failed && item != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '${c.statusLabel} · ${active!.reciter.name}${_repeatProgress(c)}',
+                  style: const TextStyle(
+                    color: _gold,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
-                  if (edited && active != null)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: () => onRestore(active),
-                        style: TextButton.styleFrom(foregroundColor: _gold),
-                        child: const Text('Restore current audio'),
+                ),
+              ),
+            if (failed)
+              Wrap(
+                children: [
+                  TextButton(
+                    style: TextButton.styleFrom(foregroundColor: _gold),
+                    onPressed: onChooseReciter,
+                    child: const Text('Change reciter'),
+                  ),
+                  if (_hasNext(c))
+                    TextButton(
+                      style: TextButton.styleFrom(foregroundColor: _gold),
+                      onPressed: c.seekNext,
+                      child: Text(
+                        c.isIntroduction
+                            ? 'Continue without Bismillah'
+                            : 'Skip ayah',
                       ),
-                    )
-                  else
-                    const SizedBox(height: 10),
-                  if (!live)
-                    primary
-                  else
-                    LayoutBuilder(
-                      builder: (context, box) =>
-                          box.maxWidth <
-                              MediaQuery.textScalerOf(context).scale(246)
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                primary,
-                                const SizedBox(height: 6),
-                                stop,
-                              ],
-                            )
-                          : Row(
-                              children: [
-                                Expanded(child: primary),
-                                const SizedBox(width: 10),
-                                stop,
-                              ],
-                            ),
                     ),
-                  if (download.active) ...[
-                    const SizedBox(height: 10),
-                    LinearProgressIndicator(
-                      value: download.progress,
-                      color: _gold,
-                      backgroundColor: Colors.white24,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ],
-                  const SizedBox(height: 9),
-                  Row(
-                    children: [
-                      if (controller.offlineDownloading)
-                        IconButton(
-                          tooltip: 'Cancel saving offline',
-                          onPressed: controller.cancelDownload,
-                          icon: const Icon(
-                            Icons.cancel_outlined,
-                            color: _gold,
-                            size: 20,
-                          ),
-                        )
-                      else
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: Icon(
-                            same &&
-                                    download.message ==
-                                        'Selection available offline'
-                                ? Icons.offline_pin_outlined
-                                : Icons.download_rounded,
-                            color: _gold,
-                            size: 16,
-                          ),
-                        ),
-                      Expanded(
-                        child: Text(
-                          (same || download.active) &&
-                                  download.message.isNotEmpty
-                              ? download.message
-                              : 'Playback saves audio for offline use.',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xffe8eee9),
-                          ),
-                        ),
-                      ),
-                    ],
+                ],
+              ),
+            if (c.introductionNotice case final notice? when live)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(notice, style: const TextStyle(color: _pale)),
+              ),
+            if (!failed) const SizedBox(height: 10),
+            if (live)
+              _Transport(c)
+            else
+              FilledButton.icon(
+                onPressed: () => c.playPlan(selection),
+                style: _playStyle(),
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('Play'),
+              ),
+            if (edited && active != null)
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  TextButton(
+                    style: TextButton.styleFrom(foregroundColor: _pale),
+                    onPressed: () => onRestore(active),
+                    child: const Text('Discard edits'),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: _gold),
+                    onPressed: () => c.playPlan(selection),
+                    icon: const Icon(Icons.play_arrow_rounded, size: 19),
+                    label: const Text('Play selection'),
                   ),
                 ],
               ),
-            ),
-          ),
-        ],
+            if (download.active || !failed) ...[
+              if (!edited && !download.active) const SizedBox(height: 9),
+              Row(
+                children: [
+                  Icon(
+                    offline.endsWith('available offline')
+                        ? Icons.offline_pin_outlined
+                        : Icons.download_rounded,
+                    color: _gold,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          offline,
+                          style: const TextStyle(fontSize: 12, color: _pale),
+                        ),
+                        if (download.active && download.progress != null) ...[
+                          const SizedBox(height: 4),
+                          LinearProgressIndicator(
+                            value: download.progress,
+                            color: _gold,
+                            backgroundColor: Colors.white24,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (c.offlineDownloading)
+                    Tooltip(
+                      message: 'Cancel saving offline',
+                      child: TextButton(
+                        onPressed: c.cancelDownload,
+                        style: TextButton.styleFrom(foregroundColor: _gold),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
       );
     },
   );
-}
-
-class _SoundBars extends CustomPainter {
-  const _SoundBars();
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = _gold
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 2;
-    const heights = [3, 6, 12, 7, 17, 9, 6, 12, 7, 5, 3];
-    for (final (i, h) in heights.indexed) {
-      final x = i * 4.0;
-      canvas.drawLine(
-        Offset(x, (size.height - h) / 2),
-        Offset(x, (size.height + h) / 2),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_SoundBars oldDelegate) => false;
 }

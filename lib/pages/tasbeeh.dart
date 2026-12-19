@@ -37,174 +37,304 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
 
   void _count() => _store.increment();
 
-  Future<void> _confirm(Dhikr dhikr, {bool deleting = false}) async {
-    final count = _store.countFor(dhikr.id);
+  Future<void> _confirm(Dhikr dhikr) async {
     final confirmed = await showDialog<bool>(
       context: context,
       animationStyle: AppMotion.style(context),
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: Text(deleting ? 'Delete custom dhikr?' : 'Reset this count?'),
-        content: Text(
-          deleting
-              ? 'This removes ${dhikr.label} and its saved count of $count.'
-              : 'Reset ${dhikr.label} from $count to zero? Your other counts will stay the same.',
-        ),
+        title: const Text('Reset this count?'),
+        content: _confirmation(dhikr, deleting: false),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
           ),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(ctx).colorScheme.error,
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(deleting ? 'Delete' : 'Reset'),
+            child: const Text('Reset'),
           ),
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
-    if (deleting) {
-      _store.removeCustom(dhikr.id);
-    } else if (_store.selected.id == dhikr.id) {
+    if (confirmed == true && mounted && _store.selected.id == dhikr.id) {
       _store.reset();
     }
   }
 
-  Future<void> _edit([Dhikr? dhikr]) async {
-    final result = await showDialog<String>(
-      context: context,
-      animationStyle: AppMotion.style(context),
-      builder: (_) => _DhikrEditor(initial: dhikr?.label),
+  Widget _confirmation(Dhikr dhikr, {required bool deleting}) {
+    final p = AppPalette.of(context);
+    final count = _store.countFor(dhikr.id);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: p.surfaceRaised,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  dhikr.label,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 17,
+                    fontFamilyFallback: ['NotoNaskh'],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  deleting ? 'Saved count · $count' : 'Count · $count → 0',
+                  style: TextStyle(
+                    color: p.accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          deleting
+              ? 'This removes the phrase and its saved count.'
+              : 'Your other counts will stay the same.',
+          style: const TextStyle(height: 1.4),
+        ),
+      ],
     );
-    if (result == null || !mounted) return;
-    if (dhikr == null) {
-      _store.addCustom(result);
-    } else {
-      _store.renameCustom(dhikr.id, result);
-    }
   }
 
   Future<void> _sheet({required bool manage}) {
-    final palette = AppPalette.of(context);
+    final p = AppPalette.of(context);
+    final compact = MediaQuery.sizeOf(context).height < 500;
+    Dhikr? selected;
+    bool editing = false, deleting = false;
     return showModalBottomSheet<void>(
       context: context,
       sheetAnimationStyle: AppMotion.style(context),
       useSafeArea: true,
       isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: palette.surface,
+      showDragHandle: !compact,
+      backgroundColor: p.surface,
       builder: (ctx) => SafeArea(
         top: false,
-        child: ListenableBuilder(
-          listenable: _store,
-          builder: (ctx, _) {
-            final items = _store.dhikrs
-                .where((d) => !manage || d.custom)
-                .toList();
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-              child: Column(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            compact ? 12 : 0,
+            16,
+            MediaQuery.viewInsetsOf(ctx).bottom + 12,
+          ),
+          child: StatefulBuilder(
+            builder: (ctx, update) {
+              void clear() => update(() {
+                editing = deleting = false;
+                selected = null;
+              });
+              void edit([Dhikr? d]) => update(() {
+                selected = d;
+                editing = true;
+              });
+              if (editing) {
+                return _DhikrEditor(
+                  initial: selected,
+                  existing: _store.dhikrs,
+                  cancel: clear,
+                  submit: (name) {
+                    if (selected == null) {
+                      _store.addCustom(name);
+                      Navigator.pop(ctx);
+                    } else {
+                      _store.renameCustom(selected!.id, name);
+                      clear();
+                    }
+                  },
+                );
+              }
+              if (deleting) {
+                return SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Delete custom dhikr?',
+                        style: TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      _confirmation(selected!, deleting: true),
+                      const SizedBox(height: 20),
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          TextButton(
+                            onPressed: clear,
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Theme.of(ctx).colorScheme.error,
+                              foregroundColor: Theme.of(
+                                ctx,
+                              ).colorScheme.onError,
+                            ),
+                            onPressed: () {
+                              _store.removeCustom(selected!.id);
+                              clear();
+                            },
+                            child: const Text('Delete'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              }
+              final items = _store.dhikrs.where((d) => !manage || d.custom);
+              return Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          manage ? 'Custom dhikr' : 'Choose your dhikr',
-                          style: TextStyle(
-                            color: palette.surfaceText,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 21,
-                            letterSpacing: -.5,
-                          ),
-                        ),
-                      ),
-                      const CloseButton(),
-                    ],
-                  ),
-                  if (manage && items.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(4, 6, 8, 14),
-                      child: Text(
-                        'Add a phrase in any language. Each dhikr keeps its own count on this device.',
-                        style: TextStyle(height: 1.45),
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  LayoutBuilder(
-                    builder: (context, box) {
-                      final two =
-                          box.maxWidth >= 550 &&
-                          MediaQuery.textScalerOf(context).scale(16) < 21;
-                      final width = two
-                          ? (box.maxWidth - 10) / 2
-                          : box.maxWidth;
-                      return Wrap(
-                        spacing: 10,
-                        runSpacing: 8,
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (final d in items)
-                            SizedBox(
-                              width: width,
-                              child: manage
-                                  ? _customRow(palette, d)
-                                  : _choice(ctx, palette, d),
-                            ),
-                          SizedBox(
-                            width: width,
-                            child: ListTile(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(18),
-                              ),
-                              leading: Icon(
-                                Icons.add_rounded,
-                                color: palette.accent,
-                              ),
-                              title: Text(
-                                manage ? 'Add custom dhikr' : 'Custom dhikr',
-                                style: TextStyle(
-                                  color: palette.accent,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 15,
+                          Row(
+                            children: [
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  manage ? 'Custom dhikr' : 'Choose your dhikr',
+                                  style: TextStyle(
+                                    color: p.surfaceText,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 21,
+                                    letterSpacing: -.5,
+                                  ),
                                 ),
                               ),
-                              onTap: () {
-                                if (!manage) Navigator.pop(ctx);
-                                _edit();
-                              },
-                            ),
+                              if (!manage && items.any((d) => d.custom))
+                                IconButton(
+                                  tooltip: 'Edit saved phrases',
+                                  onPressed: () => update(() => manage = true),
+                                  icon: const Icon(Icons.edit_note_rounded),
+                                ),
+                              const CloseButton(),
+                            ],
                           ),
+                          if (manage)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 6, 8, 12),
+                              child: Text(
+                                items.isEmpty
+                                    ? 'Add a phrase in any language. Each dhikr keeps its own count on this device.'
+                                    : 'Tap a phrase to count. Renaming keeps its saved count.',
+                                style: const TextStyle(height: 1.4),
+                              ),
+                            ),
+                          const SizedBox(height: 6),
+                          LayoutBuilder(
+                            builder: (context, box) {
+                              final two =
+                                  box.maxWidth >= 550 &&
+                                  MediaQuery.textScalerOf(context).scale(16) <
+                                      21 &&
+                                  items.length > 1;
+                              final width = two
+                                  ? (box.maxWidth - 10) / 2
+                                  : box.maxWidth;
+                              return Wrap(
+                                spacing: 10,
+                                runSpacing: 8,
+                                children: [
+                                  for (final d in items)
+                                    SizedBox(
+                                      width: width,
+                                      child: manage
+                                          ? _customRow(
+                                              ctx,
+                                              p,
+                                              d,
+                                              () => edit(d),
+                                              () => update(() {
+                                                selected = d;
+                                                deleting = true;
+                                              }),
+                                            )
+                                          : _choice(ctx, p, d),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 8),
                         ],
-                      );
-                    },
+                      ),
+                    ),
+                  ),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    tileColor: p.accentSoft,
+                    leading: Icon(Icons.add_rounded, color: p.accent),
+                    title: Text(
+                      manage ? 'Add custom dhikr' : 'Custom dhikr',
+                      style: TextStyle(
+                        color: p.accent,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                      ),
+                    ),
+                    onTap: edit,
                   ),
                 ],
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
   }
 
-  Widget _customRow(AppPalette p, Dhikr d) {
+  Widget _customRow(
+    BuildContext ctx,
+    AppPalette p,
+    Dhikr d,
+    VoidCallback rename,
+    VoidCallback remove,
+  ) {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
           tooltip: 'Rename ${d.label}',
           icon: const Icon(Icons.edit_outlined, size: 21),
-          onPressed: () => _edit(d),
+          onPressed: rename,
         ),
         IconButton(
           tooltip: 'Delete ${d.label}',
-          icon: const Icon(Icons.delete_outline, size: 21),
-          onPressed: () => _confirm(d, deleting: true),
+          icon: Icon(
+            Icons.delete_outline,
+            size: 21,
+            color: Theme.of(ctx).colorScheme.error,
+          ),
+          onPressed: remove,
         ),
       ],
     );
@@ -213,7 +343,12 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
     return Material(
       color: p.surfaceRaised,
       borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
+        onTap: () {
+          _store.select(d.id);
+          Navigator.pop(ctx);
+        },
         contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
         title: Text(
           d.label,
@@ -272,7 +407,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 85),
                 child: Text(
-                  '$count',
+                  'Count $count',
                   semanticsLabel: 'Count $count',
                   style: TextStyle(
                     color: accent,
@@ -470,6 +605,19 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                   final hint = Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (MediaQuery.textScalerOf(context).scale(16) > 20 ||
+                          _store.display.length > 8) ...[
+                        Text(
+                          'Count ${_store.count}',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 18,
+                            color: p.text,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                      ],
                       Text(
                         'Tap anywhere to count',
                         textAlign: TextAlign.center,
@@ -532,8 +680,16 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
 }
 
 class _DhikrEditor extends StatefulWidget {
-  const _DhikrEditor({this.initial});
-  final String? initial;
+  const _DhikrEditor({
+    required this.initial,
+    required this.existing,
+    required this.submit,
+    required this.cancel,
+  });
+  final Dhikr? initial;
+  final List<Dhikr> existing;
+  final ValueChanged<String> submit;
+  final VoidCallback cancel;
 
   @override
   State<_DhikrEditor> createState() => _DhikrEditorState();
@@ -541,7 +697,7 @@ class _DhikrEditor extends StatefulWidget {
 
 class _DhikrEditorState extends State<_DhikrEditor> {
   late final TextEditingController input = TextEditingController(
-    text: widget.initial,
+    text: widget.initial?.label,
   );
 
   @override
@@ -550,42 +706,84 @@ class _DhikrEditorState extends State<_DhikrEditor> {
     super.dispose();
   }
 
-  void save() {
-    final label = input.text.trim();
-    if (label.isNotEmpty) Navigator.pop(context, label);
+  bool _duplicate(String name) => widget.existing.any(
+    (d) =>
+        d.id != widget.initial?.id &&
+        d.label.toLowerCase() == name.toLowerCase(),
+  );
+
+  void _save() {
+    final name = input.text.trim();
+    if (name.isNotEmpty && !_duplicate(name)) widget.submit(name);
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: Text(widget.initial == null ? 'Custom dhikr' : 'Rename dhikr'),
-    insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-    content: SizedBox(
-      width: 320,
-      child: TextField(
-        controller: input,
-        autofocus: true,
-        maxLength: 80,
-        maxLines: 2,
-        minLines: 1,
-        textInputAction: TextInputAction.done,
-        onSubmitted: (_) => save(),
-        style: const TextStyle(fontFamilyFallback: ['NotoNaskh']),
-        decoration: const InputDecoration(labelText: 'Dhikr name'),
-      ),
+  Widget build(BuildContext context) => SingleChildScrollView(
+    child: ValueListenableBuilder(
+      valueListenable: input,
+      builder: (context, value, _) {
+        final name = value.text.trim();
+        final duplicate = _duplicate(name);
+        final allowed = name.isNotEmpty && !duplicate;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.initial == null ? 'Add custom dhikr' : 'Rename dhikr',
+              style: const TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -.5,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              widget.initial == null
+                  ? 'Save a phrase in any language and start counting.'
+                  : 'Your saved count will stay the same.',
+            ),
+            const SizedBox(height: 22),
+            TextField(
+              controller: input,
+              autofocus: true,
+              maxLength: 80,
+              maxLines: 2,
+              minLines: 1,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _save(),
+              style: const TextStyle(fontFamilyFallback: ['NotoNaskh']),
+              decoration: InputDecoration(
+                labelText: 'Dhikr name',
+                counterText: '',
+                errorMaxLines: 3,
+                errorText: duplicate
+                    ? 'This phrase already has a counter. Choose a different name.'
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              children: [
+                Text(
+                  '${value.text.characters.length}/80',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                TextButton(
+                  onPressed: widget.cancel,
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: allowed ? _save : null,
+                  child: const Text('Save'),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      ValueListenableBuilder(
-        valueListenable: input,
-        builder: (context, value, _) => FilledButton(
-          onPressed: value.text.trim().isEmpty ? null : save,
-          child: const Text('Save'),
-        ),
-      ),
-    ],
   );
 }

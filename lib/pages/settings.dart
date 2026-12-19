@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
@@ -43,6 +44,47 @@ class _SettingsState extends State<Settings> {
   String selectedMushaf = 'indopak_tajweed';
   bool _loaded = false;
 
+  final _appearanceKey = GlobalKey();
+  final _glassKey = GlobalKey();
+  final _readerKey = GlobalKey();
+  final _helpKey = GlobalKey();
+  GlobalKey? _section;
+  bool? _wide;
+
+  // The columns reorder at phone width. Remember the nearest section
+  // instead of treating the same number of pixels as the same setting.
+  bool _rememberSection(ScrollEndNotification notification) {
+    if (notification.depth != 0) return false;
+    final pixels = notification.metrics.pixels;
+    var nearest = pixels;
+    _section = null;
+    for (final key in [_appearanceKey, _glassKey, _readerKey, _helpKey]) {
+      final box = key.currentContext?.findRenderObject();
+      if (box == null || !box.attached) continue;
+      final viewport = RenderAbstractViewport.of(box);
+      final top = viewport.getOffsetToReveal(box, 0).offset;
+      final distance = (top - pixels).abs();
+      if (distance < nearest) {
+        nearest = distance;
+        _section = key;
+      }
+    }
+    return false;
+  }
+
+  void _restoreSection(bool wide) {
+    if (_wide == wide) return;
+    _wide = wide;
+    final section = _section;
+    if (section == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = section.currentContext;
+      if (mounted && target != null && wide == _wide) {
+        Scrollable.ensureVisible(target);
+      }
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -72,16 +114,17 @@ class _SettingsState extends State<Settings> {
     });
   }
 
-  Future<void> _updateDarkMode(bool value) async {
-    await StorageManager.saveDarkMode(value);
-    if (!mounted) return;
-    setState(() => isDarkMode = value);
-  }
-
-  Future<void> _updateAppDarkMode(bool value) async {
-    await StorageManager.saveAppDarkMode(value);
-    if (!mounted) return;
-    setState(() => isAppDarkMode = value);
+  Future<void> _journey(AppPalette palette) async {
+    final point = await Navigator.push<(int, int)>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            Theme(data: palette.toThemeData(), child: const ProgressPage()),
+      ),
+    );
+    if (mounted && point != null) {
+      Navigator.pop(context, StudyTarget(point.$1, point.$2));
+    }
   }
 
   Future<void> _updateAyahHighlighting(bool value) async {
@@ -161,6 +204,7 @@ class _SettingsState extends State<Settings> {
   Widget _buildScaffold(BuildContext context) {
     final p = AppPalette.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 700;
+    _restoreSection(wide);
     final largeText = MediaQuery.textScalerOf(context).scale(14) >= 24;
     final ink = p.isDark ? const Color(0xFF93D5C0) : const Color(0xFF155748);
     void open(Widget page) => Navigator.push<void>(
@@ -170,39 +214,44 @@ class _SettingsState extends State<Settings> {
       ),
     );
 
-    Widget group(String? title, List<Widget> rows, {bool first = false}) =>
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (title != null)
-              Padding(
-                padding: EdgeInsets.fromLTRB(16, first ? 4 : 22, 12, 9),
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 16,
-                      letterSpacing: -.2,
-                      fontWeight: FontWeight.w700,
-                      color: ink,
-                    ),
-                  ),
+    Widget group(
+      String? title,
+      List<Widget> rows, {
+      bool first = false,
+      Key? key,
+    }) => Column(
+      key: key,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, first ? 4 : 22, 12, 9),
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 16,
+                  letterSpacing: -.2,
+                  fontWeight: FontWeight.w700,
+                  color: ink,
                 ),
               ),
-            GlassPanel(
-              floating: true,
-              child: Column(
-                children: [
-                  for (var i = 0; i < rows.length; i++) ...[
-                    if (i != 0) Divider(indent: largeText ? 16 : 65),
-                    rows[i],
-                  ],
-                ],
-              ),
             ),
-          ],
-        );
+          ),
+        GlassPanel(
+          floating: true,
+          child: Column(
+            children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i != 0) Divider(indent: largeText ? 16 : 65),
+                rows[i],
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
 
     Widget row(
       IconData icon,
@@ -277,7 +326,7 @@ class _SettingsState extends State<Settings> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.only(bottom: 16),
+          padding: EdgeInsets.only(bottom: wide ? 4 : 16),
           child: Text(
             'السلام عليكم ورحمة الله وبركاته',
             textDirection: TextDirection.rtl,
@@ -291,13 +340,6 @@ class _SettingsState extends State<Settings> {
           ),
         ),
         _editionCard(p, ink),
-        if (selectedMushaf == MushafEdition.classicId)
-          TextButton(
-            onPressed: () => _pickMushaf(p),
-            child: const Text(
-              'Switch to Madani 1441H with matching Quran pages',
-            ),
-          ),
         const SizedBox(height: 14),
         group(null, [
           if (widget.readerMushaf != null)
@@ -310,7 +352,7 @@ class _SettingsState extends State<Settings> {
           row(
             Icons.insights_rounded,
             'Your Quran Journey',
-            onTap: () => open(const ProgressPage()),
+            onTap: () => _journey(p),
           ),
           row(
             Icons.touch_app_outlined,
@@ -320,31 +362,41 @@ class _SettingsState extends State<Settings> {
         ]),
       ],
     );
-    final appearance = group('Appearance', [
-      _looks(p, ink),
-      row(
-        Icons.nights_stay_rounded,
-        'Dark Mode',
-        value: isAppDarkMode,
-        change: _updateAppDarkMode,
-      ),
-      row(
-        Icons.auto_stories_outlined,
-        'Mushaf Dark Mode',
-        value: isDarkMode,
-        change: _updateDarkMode,
-      ),
-      row(
-        Icons.contrast_rounded,
-        'White reader background',
-        value: readerWhiteBackground,
-        change: (value) async {
-          await StorageManager.saveReaderWhiteBackground(value);
-          if (mounted) setState(() => readerWhiteBackground = value);
-        },
-      ),
-      _glassSetting(context, p),
-    ], first: wide);
+    final appearance = group(
+      'Appearance',
+      [
+        _looks(p, ink),
+        row(
+          Icons.nights_stay_rounded,
+          'Dark Mode',
+          value: isAppDarkMode,
+          hint: 'Menus and controls',
+          change: (value) => _appearanceChange([
+            StorageManager.saveAppDarkMode(value),
+          ], () => isAppDarkMode = value),
+        ),
+        row(
+          Icons.auto_stories_outlined,
+          'Mushaf Dark Mode',
+          value: isDarkMode,
+          hint: 'Light text on dark pages',
+          change: (value) => _appearanceChange([
+            StorageManager.saveDarkMode(value),
+          ], () => isDarkMode = value),
+        ),
+        row(
+          Icons.contrast_rounded,
+          'White reader background',
+          value: readerWhiteBackground,
+          change: (value) => _appearanceChange([
+            StorageManager.saveReaderWhiteBackground(value),
+          ], () => readerWhiteBackground = value),
+        ),
+        KeyedSubtree(key: _glassKey, child: _glassSetting(context, p)),
+      ],
+      first: wide,
+      key: _appearanceKey,
+    );
     final reader = group('Quran reader', [
       row(
         Icons.swipe_rounded,
@@ -376,20 +428,21 @@ class _SettingsState extends State<Settings> {
           if (mounted) setState(() => controlsArrowOnly = value);
         },
       ),
-    ]);
+    ], key: _readerKey);
     final help = group('Help', [
-      row(
-        Icons.bookmark_rounded,
-        'Bookmarks',
-        hint:
-            'Open Saved to keep reading positions across Mushafs. Long-press a position to move or rename it.',
+      Padding(
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+        child: Text(
+          'In Saved, long-press a reading position to move or rename it. Positions work across Mushafs.',
+          style: TextStyle(fontSize: 14, height: 1.45, color: p.surfaceText),
+        ),
       ),
       row(
         Icons.star_rounded,
         'Rate the app',
         onTap: () => AppReview.requestFromUser(),
       ),
-    ]);
+    ], key: _helpKey);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -398,42 +451,39 @@ class _SettingsState extends State<Settings> {
         'Settings',
         onBack: () => Navigator.pop(context, true),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        child: wide
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: Column(children: [shortcuts, reader])),
-                  const SizedBox(width: 18),
-                  Expanded(child: Column(children: [appearance, help])),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [shortcuts, appearance, reader, help],
-              ),
+      body: NotificationListener<ScrollEndNotification>(
+        onNotification: _rememberSection,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          child: wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: Column(children: [shortcuts, reader])),
+                    const SizedBox(width: 18),
+                    Expanded(child: Column(children: [appearance, help])),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [shortcuts, appearance, reader, help],
+                ),
+        ),
       ),
     );
   }
 
-  Future<void> _applyLook(bool night) async {
-    // Presets change only these three existing controls. Users can still
-    // adjust each one independently and keep their chosen glass opacity.
+  Future<void> _appearanceChange(
+    List<Future<void>> writes,
+    VoidCallback apply,
+  ) async {
     try {
-      await Future.wait([
-        StorageManager.saveAppDarkMode(night),
-        StorageManager.saveDarkMode(night),
-        StorageManager.saveReaderWhiteBackground(!night),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        isAppDarkMode = night;
-        isDarkMode = night;
-        readerWhiteBackground = !night;
-      });
+      await Future.wait(writes);
+      if (mounted) setState(apply);
     } catch (_) {
       if (!mounted) return;
+      // Presets use three existing keys. Show exactly what the device kept
+      // if it accepted only part of the change.
       await _loadStates();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -445,7 +495,22 @@ class _SettingsState extends State<Settings> {
     }
   }
 
+  Future<void> _applyLook(bool night) => _appearanceChange(
+    [
+      StorageManager.saveAppDarkMode(night),
+      StorageManager.saveDarkMode(night),
+      StorageManager.saveReaderWhiteBackground(!night),
+    ],
+    () {
+      isAppDarkMode = night;
+      isDarkMode = night;
+      readerWhiteBackground = !night;
+    },
+  );
+
   Widget _looks(AppPalette p, Color ink) {
+    final custom =
+        isAppDarkMode != isDarkMode || readerWhiteBackground == isDarkMode;
     Widget button(bool night) {
       final selected =
           isDarkMode == night &&
@@ -481,7 +546,9 @@ class _SettingsState extends State<Settings> {
       child: Column(
         children: [
           Text(
-            'Set the app, pages and margins together.',
+            custom
+                ? 'Custom · Set app, pages and margins together'
+                : 'Set app, pages and margins together',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: p.text.withValues(alpha: .82),
@@ -559,7 +626,15 @@ class _SettingsState extends State<Settings> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        image,
+                        ColoredBox(
+                          color: readerWhiteBackground
+                              ? Colors.white
+                              : Colors.black,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: image,
+                          ),
+                        ),
                         Center(
                           child: GlassPanel(
                             key: const ValueKey('reader-glass-preview'),
@@ -705,6 +780,17 @@ class _SettingsState extends State<Settings> {
                           color: p.text.withValues(alpha: .77),
                         ),
                       ),
+                      if (edition.legacy) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Switch to Madani 1441H',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: ink,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

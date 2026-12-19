@@ -77,4 +77,37 @@ void main() {
       );
     }
   }
+  testWidgets(
+    'expanded reminder retains the full source after the invitation disappears',
+    (tester) async {
+      var closed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppPalette.emerald.toThemeData(),
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (ctx, update) => closed
+                  ? const SizedBox.shrink()
+                  : DailyReadingCard(
+                      streak: 1,
+                      compact: true,
+                      collapsed: true,
+                      onClose: () => update(() => closed = true),
+                    ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text(quranRecitationHadith), findsNothing);
+      await tester.tap(find.text('Daily reminder'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 12));
+      expect(closed, isTrue);
+      expect(find.text(quranRecitationHadith), findsOneWidget);
+      expect(find.text(quranRecitationHadithAttribution), findsOneWidget);
+      await tester.tap(find.byTooltip('Dismiss welcome'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+    },
+  );
 }

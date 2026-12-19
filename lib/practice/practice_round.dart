@@ -7,6 +7,7 @@ import '../parallels/verse_parallels.dart';
 import '../components/glass.dart';
 import '../utils/app_palette.dart';
 import '../utils/quran_arabic_style.dart';
+import 'cue_drill.dart';
 import 'practice_progress.dart';
 import 'recall_cover.dart';
 
@@ -26,15 +27,17 @@ class PracticeRound extends StatefulWidget {
     required this.onAssess,
     required this.reviewCount,
     this.following,
+    this.cues,
   });
 
   final int surah, initialIndex;
   final String name, script, fontSize;
   final List<int> ayahs;
+  final Map<int, RecitationCue>? cues;
   final Map<int, String> verses;
   final bool reviewing;
   final PracticePassage? following;
-  final Future<bool> Function(int ayah, bool again) onAssess;
+  final Future<bool> Function(int ayah, bool again, bool retrying) onAssess;
   final int Function() reviewCount;
 
   @override
@@ -44,29 +47,37 @@ class PracticeRound extends StatefulWidget {
 class _PracticeRoundState extends State<PracticeRound> {
   final _scroll = ScrollController();
   final _arabic = GlobalKey();
+  late List<int> _items = widget.ayahs;
   late int _index = widget.initialIndex;
+  bool _retrying = false;
+  bool get _testing => widget.cues != null;
+  final _previousText = GlobalKey();
+  final _missed = <int>[];
+  final _moreBelow = ValueNotifier<bool>(false);
+
   bool _busy = false;
   bool _revealed = false;
   bool _previous = false;
-  int _missed = 0;
   int _words = 0;
 
   @override
   void dispose() {
     _scroll.dispose();
+    _moreBelow.dispose();
     super.dispose();
   }
 
   Future<void> _assess(bool again) async {
     if (!_revealed || _busy) return;
     setState(() => _busy = true);
-    final saved = await widget.onAssess(widget.ayahs[_index], again);
+    final current = _items[_index];
+    final saved = await widget.onAssess(current, again, _retrying);
     if (!mounted) return;
     setState(() {
       _busy = false;
       if (saved) {
         _index++;
-        if (again) _missed++;
+        if (again) _missed.add(current);
         _previous = false;
         _revealed = false;
         _words = 0;
@@ -75,25 +86,44 @@ class _PracticeRoundState extends State<PracticeRound> {
     if (saved && _scroll.hasClients) _scroll.jumpTo(0);
   }
 
+  void _retryMissed() {
+    if (_missed.isEmpty || _busy) return;
+    setState(() {
+      _items = _testing
+          ? shuffledStarts(_missed, retry: true)
+          : List.of(_missed);
+      _missed.clear();
+      _index = 0;
+      _retrying = true;
+    });
+  }
+
+  void _showText(GlobalKey key, {bool end = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final text = key.currentContext;
+      if (!mounted || text == null || !_scroll.hasClients) return;
+      final tall = text.size!.height > _scroll.position.viewportDimension;
+      Scrollable.ensureVisible(text, alignment: tall ? (end ? 1 : 0) : .35);
+    });
+  }
+
   void _hint(int wordCount) {
     if (_busy || _revealed || _words >= wordCount - 1) return;
     setState(() {
       _previous = false;
       _words++;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final text = _arabic.currentContext;
-      if (!mounted || _revealed || text == null || !_scroll.hasClients) return;
-      // Short screens scroll the controls with the hint. Keep the new word
-      // in view even when the ayah itself is longer than a screen.
-      final tall = text.size!.height > _scroll.position.viewportDimension;
-      Scrollable.ensureVisible(text, alignment: tall ? 1 : .25);
-    });
+    _showText(_arabic, end: true);
   }
 
   Widget _summary(BuildContext context) {
     final remaining = widget.reviewCount();
-    final answered = _index - widget.initialIndex;
+    final answered = _index - (_retrying ? 0 : widget.initialIndex);
+    final previous = remaining - _missed.length;
+    final missed = _missed
+        .take(5)
+        .map((ayah) => '${widget.surah}:$ayah')
+        .join('  ·  ');
     final next = widget.following;
     final intro = RecallCover(
       child: Padding(
@@ -107,8 +137,8 @@ class _PracticeRoundState extends State<PracticeRound> {
               size: 36,
             ),
             const SizedBox(height: 12),
-            const Text(
-              'Practice complete',
+            Text(
+              _testing ? 'Cue round complete' : 'Practice complete',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 23, fontWeight: FontWeight.w600),
             ),
@@ -120,9 +150,17 @@ class _PracticeRoundState extends State<PracticeRound> {
             ),
             const SizedBox(height: 10),
             Text(
-              '${answered - _missed} of $answered remembered this round',
+              '${answered - _missed.length} of $answered remembered this round',
               textAlign: TextAlign.center,
             ),
+            if (_missed.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Try again\n$missed${_missed.length > 5 ? '  +${_missed.length - 5}' : ''}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: RecallCover.gold),
+              ),
+            ],
           ],
         ),
       ),
@@ -130,7 +168,30 @@ class _PracticeRoundState extends State<PracticeRound> {
     final actions = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (remaining > 0)
+        if (_missed.isNotEmpty)
+          FilledButton.icon(
+            onPressed: _retryMissed,
+            icon: const Icon(Icons.replay_rounded),
+            label: Text(
+              _missed.length == 1
+                  ? 'Retry 1 ${_testing ? 'cue' : 'ayah'}'
+                  : 'Retry ${_missed.length} ${_testing ? 'cues' : 'ayahs'}',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        if (previous > 0) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Text(
+              _missed.isEmpty
+                  ? 'Saved earlier in ${widget.name}'
+                  : '$previous more saved in ${widget.name}',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppPalette.of(context).text),
+            ),
+          ),
+        ],
+        if (remaining > 0 && _missed.isEmpty)
           FilledButton(
             onPressed: () => Navigator.pop(context, PracticeNext.review),
             child: Text(
@@ -177,7 +238,8 @@ class _PracticeRoundState extends State<PracticeRound> {
 
   Widget _practice(BuildContext context) {
     final palette = AppPalette.of(context);
-    final ayah = widget.ayahs[_index];
+    final ayah = _items[_index];
+    final cue = widget.cues?[ayah];
     final text = widget.verses[ayah]!;
     final ends = wordEnds(text);
     final visibleText = _revealed
@@ -186,7 +248,29 @@ class _PracticeRoundState extends State<PracticeRound> {
         ? ''
         : text.substring(0, ends[_words - 1]);
     final previousText = ayah > 1 ? widget.verses[ayah - 1] : null;
-    final hidden = visibleText.isEmpty && !_previous;
+    final hidden = visibleText.isEmpty && !_previous && cue == null;
+    final displayed = _previous ? ayah - 1 : ayah;
+    final labelStyle = TextStyle(
+      color: hidden ? RecallCover.gold : palette.accent,
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+    );
+    final cueStyle = QuranArabicStyle.ayah(
+      script: widget.script,
+      fontSize: widget.fontSize,
+      color: palette.surfaceText,
+      sizeBoost: 4,
+    );
+    final showCue = cue != null && !_revealed;
+    final ref = '${widget.surah}:$displayed';
+    final heading = showCue
+        ? cue.showReference
+              ? 'Cue · ${widget.surah}:${cue.last}'
+              : 'Recite the next ayah'
+        : _previous
+        ? 'Previous ayah · $ref'
+        : '${widget.name} · $ref';
+
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 26),
       child: Column(
@@ -195,32 +279,37 @@ class _PracticeRoundState extends State<PracticeRound> {
           Semantics(
             liveRegion: true,
             child: Text(
-              '${widget.name} · ${widget.surah}:$ayah',
+              heading,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: hidden ? RecallCover.gold : palette.accent,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
+              style: labelStyle,
             ),
           ),
-          const SizedBox(height: 22),
+          SizedBox(height: hidden ? 22 : 12),
+          if (cue != null && !_revealed) ...[
+            if (cue.showReference)
+              Text(
+                'This cue repeats. Recite what follows here.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: palette.surfaceMuted),
+              ),
+            for (var i = cue.first; i <= cue.last; i++) ...[
+              if (i > cue.first) Divider(color: palette.border, height: 18),
+              Text(
+                widget.verses[i]!,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.center,
+                style: cueStyle,
+              ),
+            ],
+            if (_words > 0) Divider(color: palette.border, height: 20),
+          ],
           if (_previous && previousText != null) ...[
             Text(
-              'Previous ayah · ${widget.surah}:${ayah - 1}',
-              style: TextStyle(color: palette.surfaceMuted),
-              textAlign: TextAlign.center,
-            ),
-            Text(
               previousText,
+              key: _previousText,
               textDirection: TextDirection.rtl,
               textAlign: TextAlign.center,
-              style: QuranArabicStyle.ayah(
-                script: widget.script,
-                fontSize: widget.fontSize,
-                color: palette.surfaceText,
-                sizeBoost: 4,
-              ),
+              style: cueStyle,
             ),
           ] else if (hidden) ...[
             Center(
@@ -245,10 +334,12 @@ class _PracticeRoundState extends State<PracticeRound> {
                 color: RecallCover.ivory,
               ),
             ),
-          ] else ...[
+          ] else if (visibleText.isNotEmpty) ...[
             if (!_revealed)
               Text(
-                'Hint · $_words of ${ends.length} words',
+                _testing
+                    ? 'Next ayah · $_words of ${ends.length} words'
+                    : 'Hint · $_words of ${ends.length} words',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: palette.surfaceMuted),
               ),
@@ -275,7 +366,14 @@ class _PracticeRoundState extends State<PracticeRound> {
     );
     final card = hidden
         ? RecallCover(child: content)
-        : GlassPanel(child: content);
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              color: palette.surfaceRaised,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: palette.border),
+            ),
+            child: content,
+          );
     final controls = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -289,7 +387,13 @@ class _PracticeRoundState extends State<PracticeRound> {
               });
               if (_scroll.hasClients) _scroll.jumpTo(0);
             },
-            child: const Text('Hide ayah'),
+            child: Text(
+              _testing
+                  ? 'Back to cue'
+                  : _revealed
+                  ? 'Hide ayah'
+                  : 'Hide hint',
+            ),
           ),
         if (_revealed) ...[
           FilledButton(
@@ -310,12 +414,16 @@ class _PracticeRoundState extends State<PracticeRound> {
               });
               if (_scroll.hasClients) _scroll.jumpTo(0);
             },
-            child: const Text('Reveal ayah'),
+            child: Text(
+              _testing ? 'Reveal next ayah' : 'Reveal ayah',
+              textAlign: TextAlign.center,
+            ),
           ),
-          if (previousText != null && _words == 0)
+          if (!_testing && previousText != null && _words == 0)
             TextButton(
               onPressed: () {
                 setState(() => _previous = !_previous);
+                if (_previous) _showText(_previousText, end: true);
                 if (_scroll.hasClients) _scroll.jumpTo(0);
               },
               child: Text(
@@ -336,17 +444,70 @@ class _PracticeRoundState extends State<PracticeRound> {
     final progress = Column(
       children: [
         Text(
-          '${_index + 1} of ${widget.ayahs.length}',
+          _previous
+              ? 'Continue with ${widget.surah}:$ayah'
+              : _testing
+              ? '${widget.name} · Cue ${_index + 1} of ${_items.length}'
+              : '${_index + 1} of ${_items.length}',
           style: TextStyle(fontWeight: FontWeight.w600, color: palette.text),
         ),
         const SizedBox(height: 10),
         LinearProgressIndicator(
-          value: _index / widget.ayahs.length,
-          semanticsLabel: 'Ayahs reviewed',
+          value: _index / _items.length,
+          semanticsLabel: _testing ? 'Cues reviewed' : 'Ayahs reviewed',
           borderRadius: BorderRadius.circular(12),
           backgroundColor: palette.border,
         ),
         const SizedBox(height: 18),
+      ],
+    );
+    Widget readingArea(Widget child) =>
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (notification) {
+            if (notification.depth == 0) {
+              _moreBelow.value = notification.metrics.extentAfter > 1;
+            }
+            return false;
+          },
+          child: NotificationListener<ScrollUpdateNotification>(
+            onNotification: (notification) {
+              if (notification.depth == 0) {
+                _moreBelow.value = notification.metrics.extentAfter > 1;
+              }
+              return false;
+            },
+            child: Scrollbar(
+              controller: _scroll,
+              thumbVisibility: true,
+              child: SingleChildScrollView(controller: _scroll, child: child),
+            ),
+          ),
+        );
+    final actions = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_revealed || _previous || _testing)
+          ValueListenableBuilder<bool>(
+            valueListenable: _moreBelow,
+            builder: (_, more, _) => more
+                ? TextButton.icon(
+                    onPressed: () {
+                      if (!_scroll.hasClients) return;
+                      final pos = _scroll.position;
+                      _scroll.jumpTo(
+                        (_scroll.offset + pos.viewportDimension * .7).clamp(
+                          0,
+                          pos.maxScrollExtent,
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                    label: const Text('More below'),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        controls,
       ],
     );
     return AbsorbPointer(
@@ -364,17 +525,14 @@ class _PracticeRoundState extends State<PracticeRound> {
               return Row(
                 children: [
                   Expanded(
-                    child: SingleChildScrollView(
-                      controller: _scroll,
-                      child: Column(children: [progress, card]),
-                    ),
+                    child: readingArea(Column(children: [progress, card])),
                   ),
                   const SizedBox(width: 18),
                   SizedBox(
                     width: 210,
                     child: SingleChildScrollView(
                       primary: false,
-                      child: controls,
+                      child: actions,
                     ),
                   ),
                 ],
@@ -399,14 +557,17 @@ class _PracticeRoundState extends State<PracticeRound> {
                 progress,
                 Expanded(
                   child: Center(
-                    child: SingleChildScrollView(
-                      controller: _scroll,
-                      child: card,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Flexible(child: readingArea(card)),
+                        const SizedBox(height: 16),
+                        actions,
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                controls,
               ],
             );
           },
@@ -425,9 +586,13 @@ class _PracticeRoundState extends State<PracticeRound> {
           backgroundColor: Colors.transparent,
           appBar: glassAppBar(
             context,
-            widget.reviewing ? 'Review' : 'Practice',
+            _testing
+                ? 'Continue from a cue'
+                : widget.reviewing || _retrying
+                ? 'Review'
+                : 'Practice',
           ),
-          body: _index == widget.ayahs.length
+          body: _index == _items.length
               ? _summary(context)
               : _practice(context),
         ),

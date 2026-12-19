@@ -69,6 +69,13 @@ void main() {
             final window = turn.viewport(reveal: reveal);
             expect(window.top, inInclusiveRange(0, window.bottom));
             expect(window.bottom, lessThanOrEqualTo(1));
+            if (!reveal) {
+              final last = regions
+                  .expand((region) => region.rects)
+                  .map((rect) => rect.bottom)
+                  .reduce((a, b) => a > b ? a : b);
+              expect(window.bottom, greaterThanOrEqualTo(last), reason: reason);
+            }
             for (final boundary in [window.top, window.bottom]) {
               expect(
                 regions
@@ -204,7 +211,7 @@ void main() {
     (tester) async {
       (int, int, int)? target;
       await open(tester, onResult: (result) => target = result);
-      expect(find.text('Ends at 2:13'), findsOneWidget);
+      expect(find.text('Split ayah · 2:13'), findsOneWidget);
       expect(find.byKey(ValueKey(scan(3).path)), findsOneWidget);
       expect(find.byKey(ValueKey(scan(4).path)), findsNothing);
       expect(find.text('Continues 2:13'), findsNothing);
@@ -290,8 +297,11 @@ void main() {
         TurnReview(edition, await SharedPreferences.getInstance()).read(),
         [3],
       );
-      await tap(tester, find.byTooltip('Previous turn'));
-      expect(find.byKey(ValueKey(scan(4).path)), findsOneWidget);
+      expect(find.text('Saved turn 1 of 1'), findsOneWidget);
+      expect(find.byKey(ValueKey(scan(3).path)), findsOneWidget);
+      expect(find.byKey(ValueKey(scan(4).path)), findsNothing);
+      await tap(tester, find.text('Saved for review'));
+      expect(find.textContaining('Saved turn '), findsNothing);
     },
   );
 
@@ -345,4 +355,25 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('Indo-Pak cue leaves its catchword outside the viewport', () {
+    final window = PageTurn(edition, 3).viewport(reveal: false);
+    expect(window.bottom, greaterThan(.939));
+    expect(window.bottom, lessThan(.96));
+  });
+
+  testWidgets('empty saved view starts a normal turn from a printed number', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(find.text('Choose page').hitTestable(), findsOneWidget);
+    await tap(tester, find.byTooltip('Saved turns'));
+    await tap(tester, find.text('Choose page'));
+    await tester.enterText(find.byType(TextField), '۶');
+    await tap(tester, find.text('Practise'));
+    expect(find.byKey(ValueKey(scan(5).path)), findsOneWidget);
+    expect(find.textContaining('Saved turn '), findsNothing);
+    await tap(tester, find.text('Reveal next page'));
+    expect(find.text('Read in context').hitTestable(), findsOneWidget);
+  });
 }

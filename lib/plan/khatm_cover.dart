@@ -77,26 +77,34 @@ class KhatmHeading extends StatelessWidget {
     required this.label,
     required this.title,
     required this.detail,
-    this.read,
+    this.plan,
     this.group,
   });
 
   final String label, title, detail;
-  final int? read;
+  final KhatmPlan? plan;
   final GroupPlan? group;
 
   @override
   Widget build(BuildContext context) {
     const gold = Color(0xFFE8CA93);
-    final progress = read;
+    final progress = plan;
+    final compact = progress != null && MediaQuery.sizeOf(context).height < 460;
+    final count = progress?.readAyahs.toString() ?? '';
+    final total = count.length == 4
+        ? '${count[0]},${count.substring(1)}'
+        : count;
     return Material(
       borderRadius: BorderRadius.circular(26),
       clipBehavior: Clip.antiAlias,
       child: KhatmCover(
         compact: true,
         child: Padding(
-          padding: EdgeInsets.all(
-            MediaQuery.sizeOf(context).height < 460 ? 16 : 22,
+          padding: EdgeInsets.symmetric(
+            horizontal: MediaQuery.sizeOf(context).height < 460 ? 16 : 22,
+            vertical: compact
+                ? 11
+                : (MediaQuery.sizeOf(context).height < 460 ? 16 : 22),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -110,7 +118,7 @@ class KhatmHeading extends StatelessWidget {
                   letterSpacing: 1.6,
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: compact ? 4 : 10),
               Text(
                 title,
                 style: const TextStyle(
@@ -148,12 +156,22 @@ class KhatmHeading extends StatelessWidget {
                 ),
               ],
               if (progress != null) ...[
-                const SizedBox(height: 18),
+                SizedBox(height: compact ? 7 : 12),
+                Text(
+                  '$total of 6,236 ayahs read',
+                  style: const TextStyle(
+                    color: gold,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 6),
                 Semantics(
                   label: 'Khatm progress',
-                  value: '$progress of ${KhatmDivision.quarters} quarters read',
+                  value:
+                      '${progress.read} of ${KhatmDivision.quarters} quarters complete',
                   child: TweenAnimationBuilder<double>(
-                    tween: Tween(end: progress.toDouble()),
+                    tween: Tween(end: progress.quarterProgress),
                     duration: AppMotion.duration(context),
                     curve: AppMotion.curve,
                     builder: (context, value, _) => CustomPaint(
@@ -171,7 +189,7 @@ class KhatmHeading extends StatelessWidget {
   }
 }
 
-/// One segment per juz. A partial segment is filled to the exact quarter.
+/// One segment per juz. A partial segment is filled by ayah within its quarter.
 class _JuzTrack extends CustomPainter {
   const _JuzTrack(this.progress);
   final double progress;

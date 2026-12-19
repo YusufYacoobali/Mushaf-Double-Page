@@ -50,6 +50,47 @@ void main() {
     await docs.delete(recursive: true);
   });
 
+  testWidgets(
+    'Classic recovery offers the matching installed edition and keeps both positions on cancel',
+    (t) async {
+      await t.runAsync(() async {
+        writeTestMushaf(docs, 'indopak_tajweed');
+        writeTestMushaf(docs, id);
+      });
+      SharedPreferences.setMockInitialValues({
+        'mushaf': 'madani',
+        'indopak_tajweed_version3': 1,
+        '${id}_version3': 1,
+        'CurrentPage1_madani': 102,
+        'CurrentPage1_$id': 55,
+      });
+      await t.pumpWidget(
+        MaterialApp(
+          home: MushafPicker(
+            selected: null,
+            readerMushaf: 'madani',
+            repairEdition: MushafEdition.of('madani'),
+            onOpened: () => fail('Opened before confirming'),
+          ),
+        ),
+      );
+      final offline = find.textContaining('Continue offline with Madani 1441H');
+      await waitForWidget(t, offline);
+      await t.ensureVisible(offline);
+      await t.tap(offline);
+      await t.pumpAndSettle();
+      expect(find.text('Resume 1441H on page 52'), findsOneWidget);
+      expect(find.textContaining('Classic page 99'), findsOneWidget);
+      expect(find.text('Use this Mushaf'), findsOneWidget);
+      await t.ensureVisible(find.text('Cancel'));
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(await StorageManager.getMushaf(), 'madani');
+      expect(await StorageManager.getCurrentPage(), 102);
+      expect(await StorageManager.saved1441Page(), 55);
+    },
+  );
+
   test(
     'a valid backup after an interrupted swap opens without a download',
     () async {

@@ -89,7 +89,11 @@ void main() {
       }
 
       await show(AppPalette.blackDark);
-      await filter('Family');
+      await t.tap(find.text('Topics'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Family'));
+      await t.tap(find.text('Family'));
+      await t.pumpAndSettle();
       expect(find.text('The straight path'), findsNothing);
       await t.tap(find.byTooltip('Add Mercy for parents to favourites'));
       await t.pumpAndSettle();
@@ -214,6 +218,18 @@ void main() {
         t.widget<EditableText>(find.text(text)).textDirection,
         TextDirection.ltr,
       );
+      for (final label in ['Hide translation', 'Show translation']) {
+        final control = find.byTooltip(label);
+        await t.ensureVisible(control);
+        await t.pumpAndSettle();
+        await t.tap(control);
+        await t.pumpAndSettle();
+        expect(
+          find.text(text),
+          label.startsWith('Hide') ? findsNothing : findsOneWidget,
+        );
+        expect(find.text('Arabic fixture 5'), findsOneWidget);
+      }
       t.view.physicalSize = const Size(844, 390);
       await t.pumpAndSettle();
       for (final action in ['Next dua', 'Previous dua']) {
