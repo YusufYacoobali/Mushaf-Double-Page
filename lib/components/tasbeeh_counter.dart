@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../utils/app_motion.dart';
 
@@ -24,8 +26,8 @@ class TasbeehCounter extends StatelessWidget {
           IconData icon,
           VoidCallback? tap,
         ) {
-          final width = (62 * scale).clamp(48.0, double.infinity);
-          final height = (56 * scale).clamp(64.0, double.infinity);
+          final width = (76 * scale).clamp(54.0, double.infinity);
+          final height = (83 * scale).clamp(48.0, 68.0);
           return Positioned(
             left: x * scale - (width - 62 * scale) / 2,
             top: 181 * scale - (height - 56 * scale) / 2,
@@ -34,29 +36,49 @@ class TasbeehCounter extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               excludeFromSemantics: true,
-              onTap: tap,
+              // Check the count at tap time. The first count and an undo
+              // can both land before the next frame refreshes the buttons.
+              onTap: tap ?? () {},
               child: Column(
                 children: [
                   Expanded(
-                    child: IconButton(
-                      tooltip: label,
-                      onPressed: tap,
-                      style: IconButton.styleFrom(
-                        backgroundColor: const Color(0xffe9e1d0),
-                        foregroundColor: const Color(0xff3d3831),
-                        padding: EdgeInsets.zero,
-                        side: const BorderSide(color: Color(0xffac9873)),
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: IconButton(
+                          tooltip: label,
+                          onPressed: value == '00000' ? null : tap,
+                          style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xfff5ead1),
+                            foregroundColor: const Color(0xff352b20),
+                            disabledBackgroundColor: const Color(0xffa69b88),
+                            disabledForegroundColor: const Color(0xff473f34),
+                            shape: const CircleBorder(),
+                            padding: EdgeInsets.zero,
+                            side: const BorderSide(color: Color(0xffac9873)),
+                          ),
+                          icon: Icon(
+                            icon,
+                            size: (21 * scale).clamp(18.0, 24.0),
+                          ),
+                        ),
                       ),
-                      icon: Icon(icon, size: 21 * scale),
                     ),
                   ),
                   SizedBox(height: 3 * scale),
-                  Text(
-                    label,
-                    textScaler: TextScaler.noScaling,
-                    style: TextStyle(
-                      fontSize: 10 * scale,
-                      color: const Color(0xffd0c4af),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: height * .34),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          height: 1.15,
+                          color: Color(0xfffaf3e6),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -130,7 +152,10 @@ class TasbeehCounter extends StatelessWidget {
                         onTap: onCount,
                         enableFeedback: false,
                         excludeFromSemantics: true,
-                        child: const SizedBox.expand(),
+                        child: const CustomPaint(
+                          painter: _Engraving(),
+                          child: SizedBox.expand(),
+                        ),
                       ),
                     ),
                   ),
@@ -142,6 +167,42 @@ class TasbeehCounter extends StatelessWidget {
       },
     ),
   );
+}
+
+/// Shallow two-tone relief on the physical counting button.
+class _Engraving extends CustomPainter {
+  const _Engraving();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(size.width / 178);
+    final petal = Path()
+      ..moveTo(0, 6)
+      ..lineTo(-12, 25)
+      ..lineTo(0, 49)
+      ..lineTo(12, 25)
+      ..close();
+    for (final color in [const Color(0xafffffff), const Color(0x88947b4e)]) {
+      canvas.save();
+      if (color == const Color(0xafffffff)) canvas.translate(0, 1.6);
+      final pen = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 1.5
+        ..color = color;
+      canvas.drawCircle(Offset.zero, 79, pen);
+      canvas.drawCircle(Offset.zero, 4, pen);
+      for (var i = 0; i < 8; i++) {
+        canvas.drawPath(petal, pen);
+        canvas.rotate(math.pi / 4);
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Engraving oldDelegate) => false;
 }
 
 class _CounterShell extends CustomPainter {
@@ -159,14 +220,14 @@ class _CounterShell extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 340, size.height / 460);
     final body = _body();
-    canvas.drawShadow(body, const Color(0xff241b10), 14, true);
+    canvas.drawShadow(body, const Color(0xad241b10), 11, true);
     canvas.drawPath(
       body,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xfffffcf1), Color(0xffc7b999), Color(0xffeee6d7)],
+          colors: [Color(0xfffffcf1), Color(0xffc6a56c), Color(0xffeee2c2)],
         ).createShader(const Rect.fromLTWH(0, 0, 340, 460)),
     );
     canvas.drawPath(
@@ -186,7 +247,7 @@ class _CounterShell extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xff454440), Color(0xff292a28), Color(0xff1d1e1d)],
+          colors: [Color(0xff484440), Color(0xff262421), Color(0xff100f0e)],
         ).createShader(const Rect.fromLTWH(0, 0, 340, 460)),
     );
     canvas.drawPath(
@@ -201,7 +262,7 @@ class _CounterShell extends CustomPainter {
       const Rect.fromLTWH(47, 52, 246, 112),
       const Radius.circular(16),
     );
-    canvas.drawRRect(recess, Paint()..color = const Color(0xff181a18));
+    canvas.drawRRect(recess, Paint()..color = const Color(0xff161412));
     canvas.drawRRect(
       recess,
       Paint()
@@ -218,7 +279,7 @@ class _CounterShell extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xff9eaa90), Color(0xffc1c7aa)],
+          colors: [Color(0xffc3b79e), Color(0xffe2d7bc)],
         ).createShader(const Rect.fromLTWH(57, 63, 226, 90)),
     );
     canvas.drawRRect(
@@ -229,7 +290,7 @@ class _CounterShell extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
-        ..color = const Color(0x66383e2c),
+        ..color = const Color(0x6654442c),
     );
   }
 
@@ -261,8 +322,14 @@ class SevenSegmentDisplay extends CustomPainter {
     final height = (digitWidth * 1.85).clamp(0.0, size.height);
     final unit = height / 2;
     final thickness = height * .085;
+    var significant = false;
     for (var i = 0; i < value.length; i++) {
       final number = int.tryParse(value[i]) ?? 0;
+      // Keep the final zero fully visible when the counter is empty.
+      significant = significant || number != 0 || i == value.length - 1;
+      final ink = significant
+          ? const Color(0xff211c17)
+          : const Color(0x70211c17);
       final x = i * width + (width - digitWidth) / 2;
       final y = (size.height - height) / 2;
       final w = digitWidth;
@@ -308,8 +375,8 @@ class SevenSegmentDisplay extends CustomPainter {
           ),
           Paint()
             ..color = _digits[number] & (1 << n) != 0
-                ? const Color(0xff28332b)
-                : const Color(0x1228332b),
+                ? ink
+                : const Color(0x12211c17),
         );
       }
     }
