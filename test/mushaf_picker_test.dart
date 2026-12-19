@@ -103,6 +103,105 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'sample zoom supports panning, reset and rotation without switching editions',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppPalette.blackDark.toThemeData(),
+          home: const MushafPicker(selected: 'indopak_tajweed'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('mushaf-madani_1441h_15')));
+      await tester.pumpAndSettle();
+      final viewer = find.byType(InteractiveViewer);
+      final zoom = tester
+          .widget<InteractiveViewer>(viewer)
+          .transformationController!;
+      Future<void> tapZoom(String label) async {
+        final button = find.byTooltip(label);
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      final center = tester.getSize(viewer).center(Offset.zero);
+      expect(zoom.value.isIdentity(), isTrue);
+      await tapZoom('Zoom sample');
+      expect(zoom.value.getMaxScaleOnAxis(), 2);
+      expect(zoom.toScene(center), center);
+      await tester.timedDrag(
+        viewer,
+        const Offset(60, 0),
+        const Duration(milliseconds: 500),
+      );
+      await tester.pumpAndSettle();
+      expect(zoom.toScene(center).dx, lessThan(center.dx));
+      await tapZoom('Reset sample zoom');
+      expect(zoom.value.isIdentity(), isTrue);
+      await tapZoom('Zoom sample');
+      tester.view.physicalSize = const Size(844, 390);
+      await tester.pumpAndSettle();
+      expect(zoom.value.isIdentity(), isTrue);
+
+      await tapZoom('Zoom sample');
+      final size = tester.getSize(viewer);
+      final page = MushafEdition.of('madani_1441h_15');
+      // Landscape zoom should fill the dialog width. Large drags should
+      // stay within the page instead of revealing empty space on the sides.
+      expect(
+        zoom.value.getMaxScaleOnAxis() * size.height * page.aspectRatio,
+        closeTo(size.width, .01),
+      );
+      await tester.timedDrag(
+        viewer,
+        const Offset(160, 0),
+        const Duration(milliseconds: 500),
+      );
+      await tester.pumpAndSettle();
+      final middle = size.center(Offset.zero);
+      expect(zoom.toScene(middle).dx, closeTo(middle.dx, .01));
+      await tester.timedDrag(
+        viewer,
+        const Offset(0, -70),
+        const Duration(milliseconds: 500),
+      );
+      await tester.pumpAndSettle();
+      expect(zoom.toScene(middle).dy, greaterThan(middle.dy + 1));
+      await tapZoom('Reset sample zoom');
+      expect(zoom.value.isIdentity(), isTrue);
+
+      final point = tester.getCenter(viewer);
+      final first = await tester.startGesture(point - const Offset(30, 0));
+      final second = await tester.startGesture(point + const Offset(30, 0));
+      await tester.pump();
+      await first.moveBy(const Offset(-24, 0));
+      await second.moveBy(const Offset(24, 0));
+      await tester.pump(const Duration(milliseconds: 50));
+      await first.moveBy(const Offset(-24, 0));
+      await second.moveBy(const Offset(24, 0));
+      await tester.pump(const Duration(milliseconds: 50));
+      await first.up();
+      await second.up();
+      await tester.pumpAndSettle();
+      expect(zoom.value.getMaxScaleOnAxis(), greaterThan(1.1));
+      await tapZoom('Reset sample zoom');
+      expect(zoom.value.isIdentity(), isTrue);
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsNothing);
+      expect(await StorageManager.getMushaf(), 'indopak_tajweed');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('only an inactive download can be removed after confirmation', (
     tester,
   ) async {

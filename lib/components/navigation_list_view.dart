@@ -103,6 +103,18 @@ class _NavigationListViewState extends State<NavigationListView> {
                     0.0,
                     (total - constraints.maxHeight).clamp(0.0, double.infinity),
                   );
+          // On short screens, prefer a whole first/last row to a sliver
+          // above or below the centred row.
+          final end = total - constraints.maxHeight;
+          if (initialOffset < extents.first &&
+              before + extents[index] + NavigationListView.listPadding.top <=
+                  constraints.maxHeight) {
+            initialOffset = 0;
+          } else if (end > 0 &&
+              end - initialOffset < extents.last &&
+              before >= end) {
+            initialOffset = end;
+          }
         }
         _scroll ??= ScrollController(initialScrollOffset: initialOffset);
         return ScrollConfiguration(
@@ -110,7 +122,6 @@ class _NavigationListViewState extends State<NavigationListView> {
           child: RawScrollbar(
             controller: _scroll,
             thumbVisibility: true,
-            trackVisibility: true,
             interactive: true,
             scrollbarOrientation: ScrollbarOrientation.right,
             thickness: 7,
@@ -119,8 +130,6 @@ class _NavigationListViewState extends State<NavigationListView> {
             crossAxisMargin: 4,
             mainAxisMargin: 8,
             thumbColor: palette.accent,
-            trackColor: palette.accentSoft,
-            trackBorderColor: Colors.transparent,
             child: ListView.builder(
               key: PageStorageKey(widget.storageKey),
               controller: _scroll,

@@ -618,11 +618,91 @@ class _PreviewDialog extends StatefulWidget {
   State<_PreviewDialog> createState() => _PreviewDialogState();
 }
 
+// Keep the whole dialog width available when zooming a narrow scan in
+// landscape. Prevent panning a zoomed page into the empty letterbox margins.
+class _PreviewZoom extends TransformationController {
+  _PreviewZoom(this.aspectRatio);
+
+  final double aspectRatio;
+  final viewport = GlobalKey();
+
+  void toggle() {
+    final size = viewport.currentContext?.size;
+    if (size == null) return;
+    if (value.getMaxScaleOnAxis() > 1.001) {
+      value = Matrix4.identity();
+      return;
+    }
+    final scale = (size.aspectRatio / aspectRatio).clamp(2.0, 5.0);
+    final shift = size.center(Offset.zero) * (1 - scale);
+    value = Matrix4.identity()
+      ..translateByDouble(shift.dx, shift.dy, 0, 1)
+      ..scaleByDouble(scale, scale, 1, 1);
+  }
+
+  // A vertical drag recognizer on the surrounding scroll view can win
+  // before InteractiveViewer starts panning. Only intercept that drag when
+  // zoomed in. The dialog can still be scrolled by dragging outside the scan.
+  void panVertical(DragUpdateDetails drag) {
+    final offset = value.getTranslation();
+    value = value.clone()
+      ..setTranslationRaw(offset.x, offset.y + drag.delta.dy, 0);
+  }
+
+  @override
+  set value(Matrix4 next) {
+    final scale = next.getMaxScaleOnAxis();
+    final size = scale > 1 ? viewport.currentContext?.size : null;
+    if (size == null) {
+      super.value = next;
+      return;
+    }
+    final page = applyBoxFit(
+      BoxFit.contain,
+      Size(aspectRatio, 1),
+      size,
+    ).destination;
+    double bound(double offset, double extent, double painted) {
+      final center = extent * (1 - scale) / 2;
+      final limit = ((painted * scale - extent) / 2).clamp(
+        0.0,
+        double.infinity,
+      );
+      return offset.clamp(center - limit, center + limit);
+    }
+
+    final offset = next.getTranslation();
+    super.value = next.clone()
+      ..setTranslationRaw(
+        bound(offset.x, size.width, page.width),
+        bound(offset.y, size.height, page.height),
+        0,
+      );
+  }
+}
+
 class _PreviewDialogState extends State<_PreviewDialog> {
   MushafDownloadProgress? _progress;
   String? _error;
   bool _cancelling = false;
   bool _resume = true;
+
+  late final _zoom = _PreviewZoom(widget.edition.aspectRatio);
+  Size? _screen;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final size = MediaQuery.sizeOf(context);
+    if (size != _screen) _zoom.value = Matrix4.identity();
+    _screen = size;
+  }
+
+  @override
+  void dispose() {
+    _zoom.dispose();
+    super.dispose();
+  }
 
   Future<void> _use() async {
     if (_progress != null) return;
@@ -746,14 +826,42 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    edition.title,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: palette.surfaceText,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          edition.title,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: palette.surfaceText,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      ValueListenableBuilder<Matrix4>(
+                        valueListenable: _zoom,
+                        builder: (_, matrix, _) {
+                          final enlarged = matrix.getMaxScaleOnAxis() > 1.001;
+                          return IconButton.filledTonal(
+                            style: IconButton.styleFrom(
+                              foregroundColor: palette.accent,
+                              backgroundColor: palette.accentSoft,
+                            ),
+                            onPressed: _zoom.toggle,
+                            tooltip: enlarged
+                                ? 'Reset sample zoom'
+                                : 'Zoom sample',
+                            icon: Icon(
+                              enlarged
+                                  ? Icons.zoom_out_map_rounded
+                                  : Icons.zoom_in_rounded,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 14),
                   SizedBox(
@@ -761,12 +869,23 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                         (MediaQuery.sizeOf(context).height *
                                 (widget.offer ? .36 : .52))
                             .clamp(150, 540),
-                    child: InteractiveViewer(
-                      maxScale: 5,
-                      child: Image.asset(
-                        edition.preview,
-                        fit: BoxFit.contain,
-                        semanticLabel: 'Page preview',
+                    child: ValueListenableBuilder<Matrix4>(
+                      valueListenable: _zoom,
+                      builder: (_, matrix, viewer) => GestureDetector(
+                        onVerticalDragUpdate: matrix.getMaxScaleOnAxis() > 1.001
+                            ? _zoom.panVertical
+                            : null,
+                        child: viewer,
+                      ),
+                      child: InteractiveViewer(
+                        key: _zoom.viewport,
+                        transformationController: _zoom,
+                        maxScale: 5,
+                        child: Image.asset(
+                          edition.preview,
+                          fit: BoxFit.contain,
+                          semanticLabel: 'Page preview. Pinch to zoom.',
+                        ),
                       ),
                     ),
                   ),

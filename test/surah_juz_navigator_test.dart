@@ -97,6 +97,102 @@ void main() {
     });
   }
 
+  for (final (edition, start, surahPage, verse, quarterPage, file) in [
+    ('madani_1441h_15', 45, 2, '2:272', 46, 49),
+    ('indopak_classic_11', 89, 3, '2:274', 90, 98),
+  ]) {
+    testWidgets(
+      'printed pages and Juz subdivisions match $edition, taps use file pages',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final jumps = <(int, int)>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppPalette.emerald.toThemeData(),
+            home: const Scaffold(),
+          ),
+        );
+        SurahJuzNavigator.show(
+          context: tester.element(find.byType(Scaffold)),
+          mushaf: edition,
+          currentLogicalPage: start,
+          currentSurah: 2,
+          onJumpToPage: (_) => fail('Lost surah'),
+          onJumpToSurah: (s, p) => jumps.add((s, p)),
+        );
+        await tester.pumpAndSettle();
+        final surah = find.widgetWithText(NavTile, 'Al-Baqarah');
+        expect(
+          find.descendant(of: surah, matching: find.text('Starts')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: surah, matching: find.text('p. $surahPage')),
+          findsOneWidget,
+        );
+        expect(find.byType(TextField), findsNothing);
+        expect(find.textContaining('Go to'), findsNothing);
+        tester.view.physicalSize = const Size(844, 390);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Juz'));
+        await tester.pumpAndSettle();
+        expect(find.text('Al-Baqarah · 2:253'), findsOneWidget);
+        final toggle = find.byTooltip('Show quarters of Juz 3');
+        await tester.ensureVisible(toggle);
+        await tester.pumpAndSettle();
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        final quarter = find.widgetWithText(NavTile, '¼ Juz');
+        expect(
+          find.descendant(
+            of: quarter,
+            matching: find.text('Al-Baqarah · $verse'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: quarter, matching: find.text('p. $quarterPage')),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(quarter);
+        await tester.pumpAndSettle();
+        await tester.tap(quarter);
+        await tester.pumpAndSettle();
+        expect(jumps, [(2, file)]);
+        expect(panel, findsNothing);
+      },
+    );
+  }
+
+  testWidgets('large text keeps the printed page on a narrow panel', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await openPanel(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('p. 1'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('p. 1')).dy,
+      greaterThan(tester.getTopLeft(find.text('The Opening')).dy),
+    );
+    await tester.tap(find.text('Juz'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Show quarters of Juz 1'));
+    await tester.pumpAndSettle();
+    final row = find.widgetWithText(NavTile, '¼ Juz');
+    expect(
+      find.descendant(of: row, matching: find.textContaining('p. ')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'only the chevron expands quarters and the child supplies its surah',
     (tester) async {

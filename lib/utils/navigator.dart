@@ -5,6 +5,7 @@ import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:mushaf_two_page/utils/surah_list.dart';
 import 'juz_list.dart';
 import 'app_motion.dart';
+import 'page_ayah_index.dart';
 import 'surah_mapper.dart';
 import 'juz_mapper.dart';
 import 'reader_layout.dart';
@@ -158,10 +159,16 @@ class _Panel extends StatefulWidget {
 
 class _PanelState extends State<_Panel> {
   int _index = 0;
+  // Defer measuring all Juz and quarter references until the tab opens.
+  bool _showJuz = false;
   final _scrollPositions = PageStorageBucket();
 
   void _selectTab(int index) {
-    if (index != _index) setState(() => _index = index);
+    if (index == _index) return;
+    setState(() {
+      _index = index;
+      if (index == 1) _showJuz = true;
+    });
   }
 
   @override
@@ -176,6 +183,13 @@ class _PanelState extends State<_Panel> {
       widget.mushaf,
     ).where((j) => j.start <= widget.currentLogicalPage);
     final currentJuz = juz.isEmpty ? null : juz.last.juz;
+    final segments = PageAyahIndex.segmentsForPage(
+      widget.currentLogicalPage,
+      mushaf: widget.mushaf,
+    );
+    final segment =
+        segments.where((s) => s.first == currentSurah).firstOrNull ??
+        segments.firstOrNull;
 
     return GlassPanel(
       readerOverlay: true,
@@ -202,13 +216,19 @@ class _PanelState extends State<_Panel> {
                         currentSurah: currentSurah,
                         onJumpToSurah: widget.onJumpToSurah,
                       ),
-                      JuzList(
-                        key: const ValueKey("juz"),
-                        onJump: widget.onJumpToPage,
-                        mushaf: widget.mushaf,
-                        currentJuz: currentJuz,
-                        onJumpToSurah: widget.onJumpToSurah,
-                      ),
+                      if (!_showJuz)
+                        const SizedBox.shrink()
+                      else
+                        JuzList(
+                          key: const ValueKey("juz"),
+                          onJump: widget.onJumpToPage,
+                          mushaf: widget.mushaf,
+                          currentJuz: currentJuz,
+                          currentVerse: segment == null
+                              ? null
+                              : (segment.first, segment[1]),
+                          onJumpToSurah: widget.onJumpToSurah,
+                        ),
                     ],
                   ),
                 ),
@@ -237,7 +257,7 @@ class _BottomSelector extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 24),
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
-        color: palette.accentSoft,
+        color: palette.surfaceRaised.withValues(alpha: .86),
         borderRadius: BorderRadius.circular(30),
       ),
       child: LayoutBuilder(
@@ -256,7 +276,7 @@ class _BottomSelector extends StatelessWidget {
                   width: segmentWidth,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: palette.surface,
+                    color: palette.accentSoft,
                     borderRadius: BorderRadius.circular(22),
                     boxShadow: [
                       BoxShadow(
@@ -296,11 +316,16 @@ class _BottomSelector extends StatelessWidget {
             child: SizedBox(
               height: 44,
               child: Center(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    color: selected ? palette.accent : palette.muted,
-                    fontWeight: FontWeight.w600,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    text,
+                    style: TextStyle(
+                      color: selected
+                          ? palette.surfaceText
+                          : palette.surfaceMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
