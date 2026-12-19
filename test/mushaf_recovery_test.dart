@@ -417,6 +417,41 @@ void main() {
     await t.pumpAndSettle();
   });
 
+  for (final classicAvailable in [true, false]) {
+    testWidgets(
+      classicAvailable
+          ? 'deferred upgrade keeps Classic when a cancelled transfer finishes'
+          : 'deferred upgrade still recovers a missing Classic from local 1441H',
+      (t) async {
+        SharedPreferences.setMockInitialValues({
+          'mushaf': 'madani',
+          'CurrentPage1_madani': 300,
+          'madani_version3': 2,
+          '${id}_version3': 1,
+        });
+        await StorageManager.deferMadaniUpgrade();
+        await t.runAsync(() async {
+          if (classicAvailable) writeTestMushaf(docs, 'madani');
+          writeTestMushaf(docs, id);
+        });
+        await t.pumpWidget(const MaterialApp(home: LoadingScreen()));
+        await waitForWidget(t, find.byType(MyPDFViewer));
+        expect(find.text('Keep reading offline'), findsNothing);
+        expect(
+          await StorageManager.getMushaf(),
+          classicAvailable ? 'madani' : id,
+        );
+        expect(await StorageManager.getCurrentPage(), 300);
+        expect(
+          await StorageManager.saved1441Page(),
+          classicAvailable ? null : 300,
+        );
+        await t.pumpWidget(const SizedBox());
+        await t.pumpAndSettle();
+      },
+    );
+  }
+
   testWidgets(
     'a broken replacement never removes Classic or forces a download',
     (t) async {

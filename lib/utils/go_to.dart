@@ -214,6 +214,12 @@ class _GoToDialogState extends State<GoToDialog> {
   }
 
   int _number(TextEditingController field) {
+    // A malformed paste must invalidate the destination. Returning the
+    // previous field value would leave Go active for a different verse.
+    if (!_digits.hasMatch(field.text) ||
+        field.text.length > (field == _page ? 4 : 3)) {
+      return 0;
+    }
     final digits = field.text.replaceAllMapped(
       RegExp('[٠-٩۰-۹]'),
       (match) => (match[0]!.codeUnitAt(0) & 15).toString(),
@@ -261,13 +267,14 @@ class _GoToDialogState extends State<GoToDialog> {
         color: p.surfaceText,
         fontWeight: FontWeight.w600,
         fontSize: 18,
+        fontFamilyFallback: const ['NotoNaskh'],
       ),
       onTap: () => field.selection = TextSelection(
         baseOffset: 0,
         extentOffset: field.text.length,
       ),
       inputFormatters: [
-        TextInputFormatter.withFunction((oldValue, newValue) {
+        TextInputFormatter.withFunction((_, newValue) {
           final text = newValue.text.replaceAll(_bidi, '').trim();
           if (text != newValue.text) {
             newValue = TextEditingValue(
@@ -275,16 +282,12 @@ class _GoToDialogState extends State<GoToDialog> {
               selection: TextSelection.collapsed(offset: text.length),
             );
           }
-          if (text.length <= (isPage ? 4 : 3) && _digits.hasMatch(text)) {
-            return newValue;
-          }
-          if (!isPage && _reference.hasMatch(text)) return newValue;
-          return oldValue;
+          return newValue;
         }),
       ],
       onChanged: (text) => setState(() {
         _leaf = null;
-        final verse = _reference.firstMatch(text);
+        final verse = isPage ? null : _reference.firstMatch(text);
         if (verse != null) {
           _surah.text = verse[1]!;
           _ayah.text = verse[2]!;
@@ -316,7 +319,7 @@ class _GoToDialogState extends State<GoToDialog> {
     tooltip: 'Page in another edition',
     color: p.surfaceRaised,
     elevation: 0,
-    constraints: const BoxConstraints(minWidth: 270, maxWidth: 350),
+    constraints: const BoxConstraints(minWidth: 270, maxWidth: 354),
     initialValue: _source,
     onSelected: _chooseEdition,
     shape: RoundedRectangleBorder(
@@ -333,30 +336,27 @@ class _GoToDialogState extends State<GoToDialog> {
           value: source,
           child: Row(
             children: [
-              Icon(
-                source == _source
-                    ? Icons.check_rounded
-                    : Icons.menu_book_outlined,
-                size: 18,
-                color: p.accent,
-              ),
-              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   source.title,
                   style: TextStyle(
+                    color: p.surfaceText,
                     fontWeight: source == _source
                         ? FontWeight.bold
                         : FontWeight.w500,
                   ),
                 ),
               ),
+              if (source == _source) ...[
+                const SizedBox(width: 8),
+                Icon(Icons.check_circle_rounded, size: 20, color: p.accent),
+              ],
             ],
           ),
         ),
     ],
     child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
           Icon(Icons.swap_horiz_rounded, color: p.accent),
@@ -366,7 +366,7 @@ class _GoToDialogState extends State<GoToDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _source == edition ? 'Page in another edition' : 'Page from',
+                  'Page numbering',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     color: p.surfaceText,
@@ -393,7 +393,7 @@ class _GoToDialogState extends State<GoToDialog> {
     final foreign = _byPage && _source != edition;
     final many = passage.destinations.length > 1;
     final title = _byPage
-        ? '${passage.continued ? "Continues" : surahNameFromNumber(passage.firstSurah, _source.id)} · ${passage.reference}'
+        ? '${surahNameFromNumber(passage.firstSurah, _source.id)} · ${passage.reference}'
         : '${surahNameFromNumber(target.surah!, edition.id)} · ${passage.reference} · p. $printed';
     final color = p.isDark ? const Color(0xffbcead8) : const Color(0xff17483e);
     return Semantics(
@@ -412,10 +412,15 @@ class _GoToDialogState extends State<GoToDialog> {
               textAlign: TextAlign.center,
               style: TextStyle(fontWeight: FontWeight.w700, color: color),
             ),
+            if (passage.continued && _byPage)
+              Text(
+                'Begins mid-ayah',
+                style: TextStyle(color: p.surfaceMuted, fontSize: 13),
+              ),
             if (foreign) ...[
               const SizedBox(height: 4),
               Text(
-                'In your ${edition.title}',
+                'Your copy · ${edition.title}',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: p.surfaceText, fontSize: 13),
               ),
@@ -438,6 +443,7 @@ class _GoToDialogState extends State<GoToDialog> {
                       showCheckmark: false,
                       selected: target.page == option.page,
                       backgroundColor: p.surfaceRaised,
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
                       selectedColor: p.accent,
                       side: BorderSide.none,
                       labelStyle: TextStyle(
@@ -525,6 +531,14 @@ class _GoToDialogState extends State<GoToDialog> {
       children: [
         SegmentedButton<bool>(
           showSelectedIcon: false,
+          style: SegmentedButton.styleFrom(
+            backgroundColor: p.surfaceRaised,
+            foregroundColor: p.surfaceText,
+            selectedBackgroundColor: const Color(0xff17483e),
+            selectedForegroundColor: Colors.white,
+            side: BorderSide(color: p.border),
+            minimumSize: const Size(48, 46),
+          ),
           segments: const [
             ButtonSegment(value: false, label: Text('Ayah')),
             ButtonSegment(value: true, label: Text('Page')),
@@ -608,46 +622,49 @@ class _GoToDialogState extends State<GoToDialog> {
         floating: true,
         readerOverlay: true,
         radius: 28,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Go to',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        color: p.surfaceText,
+        child: ColoredBox(
+          color: p.surface.withValues(alpha: .82),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Go to',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: p.surfaceText,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Cancel',
-                    icon: Icon(Icons.close_rounded, color: p.surfaceMuted),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-              LayoutBuilder(
-                builder: (context, box) {
-                  if (!wide || box.maxWidth < 515) {
-                    return Column(children: [controls, destination]);
-                  }
-                  return Row(
-                    children: [
-                      Expanded(child: controls),
-                      const SizedBox(width: 22),
-                      Expanded(child: destination),
-                    ],
-                  );
-                },
-              ),
-            ],
+                    IconButton(
+                      tooltip: 'Cancel',
+                      icon: Icon(Icons.close_rounded, color: p.surfaceMuted),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+                LayoutBuilder(
+                  builder: (context, box) {
+                    if (!wide || box.maxWidth < 515) {
+                      return Column(children: [controls, destination]);
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: controls),
+                        const SizedBox(width: 22),
+                        Expanded(child: destination),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),

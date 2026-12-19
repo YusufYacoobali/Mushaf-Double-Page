@@ -266,31 +266,41 @@ class StalePlan implements Exception {
 }
 
 /// Confirmations are numbered assignments, not reader identities. The
-/// convention and count stay fixed while any of them are marked complete.
+/// Once shared, keep the same division even before the first confirmation
+/// or after undoing the last one. Only starting a new group releases it.
 class GroupPlan extends KhatmDivision {
   const GroupPlan({required super.portions, required super.madani})
     : checked = const {},
       mine = null,
+      assigned = false,
       assert(portions >= 2 && portions <= 30);
 
-  GroupPlan._(int readers, bool madani, Set<int> marked, this.mine)
-    : checked = Set.unmodifiable(marked),
+  GroupPlan._(
+    int readers,
+    bool madani,
+    Set<int> marked,
+    this.mine,
+    this.assigned,
+  ) : checked = Set.unmodifiable(marked),
       super(portions: readers, madani: madani);
 
   static const _key = 'group_khatm_v1';
   final Set<int> checked;
   final int? mine;
+  final bool assigned;
+
+  GroupPlan assign() => GroupPlan._(portions, madani, checked, mine, true);
 
   GroupPlan pin(int? number) {
     if (number != null) RangeError.checkValueInInterval(number, 1, portions);
-    return GroupPlan._(portions, madani, checked, number);
+    return GroupPlan._(portions, madani, checked, number, assigned);
   }
 
   GroupPlan toggle(int number) {
     RangeError.checkValueInInterval(number, 1, portions);
     final marks = {...checked};
     if (!marks.add(number)) marks.remove(number);
-    return GroupPlan._(portions, madani, marks, mine);
+    return GroupPlan._(portions, madani, marks, mine, true);
   }
 
   /// A missing group can start with the default division. Editors must
@@ -321,6 +331,7 @@ class GroupPlan extends KhatmDivision {
           madani,
           marks.cast<int>().toSet(),
           pin is int && pin >= 1 && pin <= n ? pin : null,
+          marks.isNotEmpty || record['assigned'] == true,
         );
       }
     } on FormatException {
@@ -340,6 +351,7 @@ class GroupPlan extends KhatmDivision {
           'madani': madani,
           'checked': checked.toList()..sort(),
           if (mine != null) 'mine': mine,
+          if (assigned) 'assigned': true,
         }),
       ),
     );

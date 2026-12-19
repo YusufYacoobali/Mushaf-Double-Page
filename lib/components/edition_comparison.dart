@@ -54,50 +54,80 @@ class _EditionComparisonState extends State<EditionComparison> {
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
-      constraints: BoxConstraints(
-        maxWidth: 520,
-        maxHeight: MediaQuery.sizeOf(context).height * .85,
-      ),
+      constraints: const BoxConstraints(maxWidth: 520),
       builder: (context) => SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+        child: ConstrainedBox(
+          // Resolve against the new window when rotating with the list open.
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .81,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  'Compare with',
-                  style: Theme.of(context).textTheme.titleLarge,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          'Compare with',
+                          style: TextStyle(
+                            color: palette.surfaceText,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const CloseButton(),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              for (final choice in choices)
-                ListTile(
-                  key: ValueKey('compare-${choice.id}'),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  selected: choice == _other,
-                  selectedTileColor: palette.accentSoft,
-                  leading: ClipRRect(
-                    borderRadius: BorderRadius.circular(5),
-                    child: Image.asset(
-                      choice.preview,
-                      width: 36,
-                      height: 42,
-                      fit: BoxFit.cover,
-                      cacheWidth: 152,
-                      excludeFromSemantics: true,
+              Flexible(
+                child: Scrollbar(
+                  thumbVisibility: true,
+                  child: SingleChildScrollView(
+                    primary: true,
+                    padding: const EdgeInsets.fromLTRB(8, 0, 12, 12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final choice in choices)
+                          ListTile(
+                            key: ValueKey('compare-${choice.id}'),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            selected: choice == _other,
+                            selectedTileColor: palette.accentSoft,
+                            leading: ClipRRect(
+                              borderRadius: BorderRadius.circular(5),
+                              child: Image.asset(
+                                choice.preview,
+                                width: 36,
+                                height: 42,
+                                fit: BoxFit.cover,
+                                cacheWidth: 152,
+                                excludeFromSemantics: true,
+                              ),
+                            ),
+                            subtitle: choice.id == widget.current
+                                ? const Text('In use')
+                                : null,
+                            title: Text(choice.title),
+                            trailing: choice == _other
+                                ? const Icon(Icons.check_circle_rounded)
+                                : null,
+                            onTap: () => Navigator.pop(context, choice),
+                          ),
+                      ],
                     ),
                   ),
-                  title: Text(choice.title),
-                  trailing: choice == _other
-                      ? const Icon(Icons.check_circle_rounded)
-                      : null,
-                  onTap: () => Navigator.pop(context, choice),
                 ),
+              ),
             ],
           ),
         ),
@@ -166,12 +196,17 @@ class _EditionComparisonState extends State<EditionComparison> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: Text(
-                      'Pinch to zoom both samples. They may show different passages.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppPalette.of(context).text,
+                    child: ValueListenableBuilder<Matrix4>(
+                      valueListenable: _zoom,
+                      builder: (context, matrix, _) => Text(
+                        matrix.getMaxScaleOnAxis() > 1.001
+                            ? 'Drag either sample to move both. Passages may differ.'
+                            : 'Pinch to zoom both samples. Passages may differ.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppPalette.of(context).text,
+                        ),
                       ),
                     ),
                   ),

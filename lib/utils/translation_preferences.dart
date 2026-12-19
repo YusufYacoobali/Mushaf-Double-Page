@@ -1,5 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'preference_write.dart';
+
 class TranslationPreferencesData {
   final List<String> translations;
   final List<String> tafseers;
@@ -37,15 +39,22 @@ class TranslationPreferences {
     );
   }
 
-  static Future<void> save(TranslationPreferencesData value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await Future.wait([
-      prefs.setStringList(_translationsKey, value.translations),
-      prefs.setStringList(_tafseersKey, value.tafseers),
-      prefs.setBool(_showArabicKey, value.showArabic),
-      prefs.setString(_fontSizeKey, value.fontSize),
-      prefs.setString(_arabicScriptKey, value.arabicScript),
-    ]);
+  static Future<bool> save(TranslationPreferencesData value) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return await writePreference(
+        prefs,
+        () async => (await Future.wait([
+          prefs.setStringList(_translationsKey, value.translations),
+          prefs.setStringList(_tafseersKey, value.tafseers),
+          prefs.setBool(_showArabicKey, value.showArabic),
+          prefs.setString(_fontSizeKey, value.fontSize),
+          prefs.setString(_arabicScriptKey, value.arabicScript),
+        ])).every((saved) => saved),
+      );
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<void> saveSourceSelections({

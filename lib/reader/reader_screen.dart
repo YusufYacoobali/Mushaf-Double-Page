@@ -41,6 +41,7 @@ import '../utils/audio_preferences.dart';
 import '../utils/audio_vertical_follower.dart';
 import '../utils/ayah_rect_index.dart';
 import '../utils/cache.dart';
+import '../utils/go_to.dart';
 import '../utils/ios_device_idiom.dart';
 import '../utils/juz_quarters.dart';
 import '../utils/ios_display_regions.dart';
@@ -95,6 +96,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   final _audioPageFollower = AudioPageFollower();
   late final AudioVerticalFollower _audioVerticalFollower;
   final _readerDockKey = GlobalKey();
+  final _medallion = GlobalKey();
   final _readerDockGeometryKey = GlobalKey();
   bool get _readerVisible =>
       mounted &&
@@ -394,6 +396,45 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     }
   }
 
+  // Use the page's existing background tap detector so pinches and page
+  // turns can start on the running head without an overlay stealing them.
+  void _onMarginTap(Offset position) {
+    final mark = _medallion.currentContext?.findRenderObject();
+    if (mark is RenderBox &&
+        mark.attached &&
+        mark.hasSize &&
+        mark.size.contains(mark.globalToLocal(position))) {
+      _jumpFromMargin();
+    } else {
+      _onScreenTap();
+    }
+  }
+
+  Future<void> _jumpFromMargin() async {
+    if (!_readerVisible || !_paging!.settled) return;
+    _hideScrollbarTimer?.cancel();
+    final selected = _selPage == _logicalPage;
+    final target = await GoToDialog(
+      mushaf: _mushaf,
+      page: _logicalPage,
+      surah: selected ? _selSurah : null,
+      currentAyah: selected ? _selAyah : null,
+    ).open(context);
+    if (!mounted) return;
+    if (target != null) {
+      if (target.surah != null && target.ayah != null) {
+        _readTarget(
+          StudyTarget(target.surah!, target.ayah!, page: target.page),
+        );
+      } else {
+        _jumpToReadingPage(target.page);
+      }
+    }
+    if (_selPage == null && !_audioWasActive && _isScrollbarVisible) {
+      _startHideScrollbarTimer();
+    }
+  }
+
   void _audioChanged() {
     if (mounted && _ready) {
       final audio = _audio;
@@ -685,6 +726,8 @@ class _MyPDFViewerState extends State<MyPDFViewer>
                       !_portionNotice &&
                       _dailyWelcome == null)
                     ReaderLocation(
+                      pageKey: _medallion,
+                      onJump: _jumpFromMargin,
                       layout: layout,
                       scale: _pageScalePortrait,
                       edition: _edition,
@@ -716,6 +759,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
                       highlightColor: palette.accent.withValues(alpha: .26),
                       onTap: _onPageTap,
                       onBackgroundTap: _onScreenTap,
+                      onMarginTap: _onMarginTap,
                       onFocus: (page) => _didCommitPage(
                         page,
                         surah: PageAyahIndex.surahsOnPage(

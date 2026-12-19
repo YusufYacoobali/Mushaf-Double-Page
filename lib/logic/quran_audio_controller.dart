@@ -631,6 +631,9 @@ class QuranAudioController extends ChangeNotifier {
   }
 
   Future<String> _prepare(_QueueEntry entry, {required bool urgent}) {
+    // A recording's URL and cache directory must belong to the same reciter,
+    // even if another playback plan replaces this one during recovery.
+    final plan = entry.cursor.plan;
     if (entry.preparation != null &&
         urgent &&
         !entry.urgentPreparation &&
@@ -641,14 +644,14 @@ class QuranAudioController extends ChangeNotifier {
       // The repository deduplicates physical recording identity within a session.
       unawaited(
         _repository
-            .recording(_plan!.reciter, entry.item, _token, urgent: true)
+            .recording(plan.reciter, entry.item, _token, urgent: true)
             .then<void>((_) {}, onError: (Object _) {}),
       );
     }
     if (entry.preparation == null) entry.urgentPreparation = urgent;
     return entry.preparation ??= () async {
       if (_legacyPreparer != null) {
-        final sources = await _legacyPreparer(_plan!);
+        final sources = await _legacyPreparer(plan);
         if (sources.isEmpty) throw StateError('No test recording supplied');
         final source = sources[entry.cursor.index.clamp(0, sources.length - 1)];
         if (source is! UriAudioSource) {
@@ -657,7 +660,7 @@ class QuranAudioController extends ChangeNotifier {
         return source.uri.toString();
       }
       final generation = _session, revision = _revision;
-      final reciter = _plan!.reciter;
+      final reciter = plan.reciter;
       final path = await _repository.recording(
         reciter,
         entry.item,
@@ -734,14 +737,32 @@ class QuranAudioController extends ChangeNotifier {
     return true;
   }
 
-  Future<void> _repair(_QueueEntry entry) async {
+  Future<bool> _repair(_QueueEntry entry, int generation, int revision) async {
     _offline.interruptForRepair();
-    await _repository.invalidate(_plan!.reciter, entry.item);
+    if (!_valid(generation, revision)) return false;
+    try {
+      await _repository.invalidate(entry.cursor.plan.reciter, entry.item);
+    } catch (_) {
+      // A locked or read-only cache must not spin in the retry loop before
+      // the next download attempt can be counted.
+      if (_valid(generation, revision)) {
+        _fail(
+          entry,
+          const AudioFailure(
+            AudioFailureKind.corrupt,
+            'Couldn’t replace the saved recording. Please try again.',
+          ),
+        );
+      }
+      return false;
+    }
+    if (!_valid(generation, revision)) return false;
     _deferredFailures.remove(entry.item.recordingId);
     entry.preparation = null;
     entry.path = null;
     entry.source = null;
     entry.pcmRetryPosition = null;
+    return true;
   }
 
   Future<bool> _readyEntry(
@@ -770,7 +791,8 @@ class QuranAudioController extends ChangeNotifier {
           if (!_valid(generation, revision)) return false;
           if (failure.kind == AudioFailureKind.decoder ||
               failure.kind == AudioFailureKind.corrupt) {
-            await _repair(entry);
+            final repaired = await _repair(entry, generation, revision);
+            if (!repaired || !_valid(generation, revision)) return false;
           }
           entry.failure = null;
         }
@@ -959,6 +981,7 @@ class QuranAudioController extends ChangeNotifier {
 
   void _fail(_QueueEntry entry, AudioFailure problem) {
     _failed = _waiting = entry;
+    entry.failure = problem;
     failure = problem;
     _error = '${entry.item.label}: ${problem.message}';
     _metadata(entry);
@@ -1278,8 +1301,8 @@ class QuranAudioController extends ChangeNotifier {
     await _backend.pause();
     if (!_valid(generation, revision)) return;
     if (invalidate) {
-      await _repair(entry);
-      if (!_valid(generation, revision)) return;
+      final repaired = await _repair(entry, generation, revision);
+      if (!repaired || !_valid(generation, revision)) return;
       if (entry.item.isIntroduction && _alternative(entry)) {
         position = Duration.zero;
       }
@@ -1411,19 +1434,25 @@ class QuranAudioController extends ChangeNotifier {
   Future<void> togglePlayPause() => playing ? pause() : play();
   Future<void> retry() async {
     final entry = _failed;
-    if (!_active || entry == null) return;
-    entry.attempts = 0;
-    entry.decoderRestarts = 0;
+    if (!_active || _installing || entry == null) return;
+    // Reserve this attempt before awaiting I/O. Stop, navigation or a new
+    // selection invalidates it, and repeated Retry taps share one repair.
+    final generation = _session, revision = ++_revision;
+    _fillRevision = null;
+    _installing = true;
     if (entry.failure?.kind == AudioFailureKind.decoder ||
         entry.failure?.kind == AudioFailureKind.corrupt) {
-      await _repair(entry);
+      final repaired = await _repair(entry, generation, revision);
+      if (!repaired || !_valid(generation, revision) || _failed != entry) {
+        return;
+      }
     }
+    entry.attempts = 0;
+    entry.decoderRestarts = 0;
     entry.failure = null;
     entry.preparation = null;
     failure = null;
     _error = null;
-    final generation = _session, revision = ++_revision;
-    _fillRevision = null;
     await _install(entry, generation, revision);
     if (_valid(generation, revision)) _kickFill();
   }

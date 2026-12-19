@@ -15,72 +15,124 @@ Future<void> showTurnText(BuildContext context, PageTurn turn) async {
     sheetAnimationStyle: AppMotion.style(context),
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (context) => SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Pages ${turn.printed}–${turn.printed + 1}',
-                    style: Theme.of(context).textTheme.titleLarge,
+    constraints: const BoxConstraints(maxWidth: 820),
+    builder: (context) {
+      final palette = AppPalette.of(context);
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Pages ${turn.printed}–${turn.printed + 1}',
+                      style: TextStyle(
+                        fontSize: 20,
+                        color: palette.surfaceText,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close text',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: FutureBuilder(
+                    future: verses,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return const Text('Arabic text unavailable.');
+                      }
+                      final data = snapshot.data;
+                      if (data == null) return const LinearProgressIndicator();
+                      final style = QuranArabicStyle.ayah(
+                        script: data.script,
+                        fontSize: data.fontSize,
+                        color: palette.surfaceText,
+                        sizeBoost: 3,
+                      );
+                      final sections = [
+                        for (final verse in data.ayahs)
+                          _section(verse, palette, style),
+                      ];
+                      if (sections.length == 1) return sections.single;
+                      return LayoutBuilder(
+                        builder: (context, box) {
+                          if (box.maxWidth >=
+                              MediaQuery.textScalerOf(context).scale(610)) {
+                            return Row(
+                              textDirection: TextDirection.rtl,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: sections.first),
+                                const SizedBox(width: 12),
+                                Expanded(child: sections.last),
+                              ],
+                            );
+                          }
+                          return Column(
+                            children: [
+                              sections.first,
+                              const SizedBox(height: 12),
+                              sections.last,
+                            ],
+                          );
+                        },
+                      );
+                    },
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Close text',
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
-            ),
-            FutureBuilder(
-              future: verses,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Text('Arabic text unavailable.');
-                }
-                final data = snapshot.data;
-                if (data == null) return const LinearProgressIndicator();
-                final p = AppPalette.of(context);
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final ayah in data.ayahs) ...[
-                      const SizedBox(height: 16),
-                      Text(
-                        ayah.label,
-                        style: TextStyle(
-                          color: p.accent,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      SelectableText(
-                        ayah.text,
-                        textDirection: TextDirection.rtl,
-                        style: QuranArabicStyle.ayah(
-                          script: data.script,
-                          fontSize: data.fontSize,
-                          color: p.surfaceText,
-                        ),
-                      ),
-                    ],
-                  ],
-                );
-              },
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 
 typedef _Ayah = ({String label, String text});
+
+Widget _section(_Ayah verse, AppPalette palette, TextStyle style) =>
+    DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.surfaceRaised,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              verse.label,
+              style: TextStyle(
+                color: palette.accent,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            SelectableText(
+              verse.text,
+              textDirection: TextDirection.rtl,
+              style: style,
+            ),
+          ],
+        ),
+      ),
+    );
 
 Future<({String script, String fontSize, List<_Ayah> ayahs})> _load(
   PageTurn turn,
@@ -93,7 +145,7 @@ Future<({String script, String fontSize, List<_Ayah> ayahs})> _load(
       source: prefs.script,
     );
     final text = surah[verse.ayah];
-    if (text == null || text.isEmpty) throw StateError('Missing ayah');
+    if (text == null || text.trim().isEmpty) throw StateError('Missing ayah');
     final side = turn.continues
         ? 'Across both pages'
         : verse == turn.ending

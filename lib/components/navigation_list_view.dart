@@ -122,7 +122,7 @@ class _NavigationListViewState extends State<NavigationListView> {
           child: RawScrollbar(
             controller: _scroll,
             thumbVisibility: true,
-            trackVisibility: true,
+
             interactive: true,
             scrollbarOrientation: ScrollbarOrientation.right,
             thickness: 7,
@@ -131,8 +131,7 @@ class _NavigationListViewState extends State<NavigationListView> {
             crossAxisMargin: 4,
             mainAxisMargin: 8,
             thumbColor: palette.accent,
-            trackColor: palette.accentSoft.withValues(alpha: .40),
-            trackBorderColor: Colors.transparent,
+
             child: ListView.builder(
               key: PageStorageKey(widget.storageKey),
               controller: _scroll,

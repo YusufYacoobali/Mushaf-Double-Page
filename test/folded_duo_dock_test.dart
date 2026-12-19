@@ -7,6 +7,7 @@ import 'package:mushaf_two_page/components/reader_dock.dart';
 import 'package:mushaf_two_page/components/glass.dart';
 import 'package:mushaf_two_page/main.dart';
 import 'package:mushaf_two_page/logic/quran_audio_controller.dart';
+import 'package:mushaf_two_page/models/quran_audio.dart';
 import 'audio_test_fixtures.dart';
 import 'package:mushaf_two_page/utils/ayah_rect_index.dart';
 import 'package:mushaf_two_page/utils/reader_geometry_probe.dart';
@@ -125,6 +126,40 @@ void main() {
   const size = Size(466, 678);
   const padding = EdgeInsets.only(right: 84, bottom: 34);
   const strip = Rect.fromLTRB(382, 0, 466, 644);
+  testWidgets(
+    'Play ayah honours the saved reciter after stopping a plan',
+    (tester) async {
+      final audio = QuranAudioController.forTesting(
+        player: FakePlayer(),
+        repository: ControlledRepository(),
+      );
+      addTearDown(audio.dispose);
+      final source = await openReader(
+        tester,
+        false,
+        restoreSelection: true,
+        audio: audio,
+      );
+      await fold(tester, source);
+      await audio.playPlan(plan(surah: 1, from: 1, to: 2));
+      await tester.pump();
+      await audio.stop();
+      await tester.pumpAndSettle();
+      expect(audio.plan!.reciter.id, quranReciters.first.id);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('audio_selection_configured', true);
+      await prefs.setString('audio_reciter', quranReciters[1].id);
+      await tester.tap(find.byTooltip('Play ayah'));
+      await tester.pumpAndSettle();
+      expect(audio.plan!.reciter.id, quranReciters[1].id);
+      expect(audio.currentAyah, 1);
+      expect(audio.audible, isTrue);
+      await audio.stop();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
   test(
     'closed cover uses the largest clear interval without moving the page',
     () {

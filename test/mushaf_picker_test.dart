@@ -7,6 +7,9 @@ import 'package:mushaf_two_page/logic/storage_manager.dart';
 import 'package:mushaf_two_page/models/mushaf_edition.dart';
 import 'package:mushaf_two_page/pages/mushaf_picker.dart';
 import 'package:mushaf_two_page/pages/settings.dart';
+import 'package:mushaf_two_page/pages/study_tools.dart';
+import 'package:mushaf_two_page/pages/tasbeeh.dart';
+import 'package:mushaf_two_page/progress/progress_page.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:mushaf_two_page/utils/page_ayah_index.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,6 +32,72 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(PageAyahIndex.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'Settings can visit each shortcut, rotate and come back to the same page',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        const MaterialApp(
+          home: Settings(readerMushaf: 'indopak_tajweed', readerPage: 14),
+        ),
+      );
+      await t.pumpAndSettle();
+      for (final item in {
+        'Study tools': StudyTools,
+        'Tasbeeh': TasbeehPage,
+        'Your Quran Journey': ProgressPage,
+      }.entries) {
+        await t.ensureVisible(find.text(item.key));
+        await t.pumpAndSettle();
+        await t.tap(find.text(item.key));
+        await t.pumpAndSettle();
+        expect(find.byType(item.value), findsOneWidget);
+        t.view.physicalSize = t.view.physicalSize.flipped;
+        await t.pumpAndSettle();
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+        expect(find.text('Reading page 11'), findsOneWidget);
+      }
+    },
+  );
+
+  testWidgets(
+    'an active copy missing from disk can be repaired from Settings',
+    (t) async {
+      final docs = Directory.systemTemp.createTempSync('active-copy');
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (_) async => docs.path,
+      );
+      addTearDown(() {
+        t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        );
+        docs.deleteSync(recursive: true);
+      });
+      await t.pumpWidget(
+        const MaterialApp(
+          home: MushafPicker(
+            selected: 'indopak_tajweed',
+            readerMushaf: 'indopak_tajweed',
+          ),
+        ),
+      );
+      await pumpUntil(t, find.text('Needs repair'));
+      await t.tap(find.text('Needs repair'));
+      await t.pumpAndSettle();
+      expect(find.text('Repair · 86 MB'), findsOneWidget);
+      expect(find.text('Remove download'), findsNothing);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(docs.listSync(), isEmpty);
+    },
+  );
 
   testWidgets('Settings opens the catalogue and previews without downloading', (
     tester,

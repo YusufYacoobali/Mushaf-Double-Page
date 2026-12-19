@@ -15,6 +15,9 @@ class QuranPageCache {
     if (!_cache.containsKey(path)) {
       _cache[path] = Image.file(
         File(path),
+        // Stable until this file is replaced. A new key discards a failed
+        // image stream even if Settings repaired the copy at the same path.
+        key: UniqueKey(),
         fit: BoxFit.contain,
         errorBuilder: (context, error, stackTrace) => ColoredBox(
           color: const Color(0xfffaf7f0),

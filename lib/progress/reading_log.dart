@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -106,9 +107,31 @@ class ReadingLog {
     return result;
   }
 
-  static Future<ReadingLog> load({bool refresh = false}) async {
+  // Queue the comparison, the write and any rollback as a unit. A reopened
+  // sheet must not read the optimistic cache while a write is still pending.
+  static Future<void>? _pending;
+
+  static Future<ReadingLog> _access(
+    Future<ReadingLog> Function() action,
+  ) async {
+    final previous = _pending;
+    final done = Completer<void>();
+    _pending = done.future;
+    try {
+      if (previous != null) await previous;
+      return await action();
+    } finally {
+      if (identical(_pending, done.future)) _pending = null;
+      done.complete();
+    }
+  }
+
+  static Future<ReadingLog> load({bool refresh = false}) => _access(() async {
     final prefs = await SharedPreferences.getInstance();
-    if (refresh || identical(_failedWrite, prefs)) await prefs.reload();
+    if (refresh || identical(_failedWrite, prefs)) {
+      await prefs.reload();
+      _failedWrite = null;
+    }
     final raw = prefs.get(key);
     if (raw == null) return ReadingLog._(null, []);
     if (raw is String) {
@@ -118,30 +141,34 @@ class ReadingLog {
       }
     }
     throw const FormatException('Invalid reading log');
-  }
+  });
 
   /// The editor only closes after the platform acknowledges this exact change.
   /// A second, stale editor must not clobber a newer log.
-  Future<ReadingLog> save(Passage? entry, {Passage? replacing}) async {
-    final next = entries.toList();
-    if (replacing == null) {
-      next.add(entry!);
-    } else if (entry == null) {
-      next.removeAt(next.indexOf(replacing));
-    } else {
-      next[next.indexOf(replacing)] = entry;
-    }
-    final prefs = await SharedPreferences.getInstance();
-    if (identical(_failedWrite, prefs)) await prefs.reload();
-    if (prefs.get(key) != _source) throw StateError('Reading log changed');
-    final encoded = jsonEncode(next.map((e) => e._encode()).toList());
-    var saved = false;
-    try {
-      saved = await writePreference(prefs, () => prefs.setString(key, encoded));
-      if (!saved) throw StateError('Reading log save failed');
-      return ReadingLog._(encoded, next);
-    } finally {
-      _failedWrite = saved ? null : prefs;
-    }
-  }
+  Future<ReadingLog> save(Passage? entry, {Passage? replacing}) =>
+      _access(() async {
+        final next = entries.toList();
+        if (replacing == null) {
+          next.add(entry!);
+        } else if (entry == null) {
+          next.removeAt(next.indexOf(replacing));
+        } else {
+          next[next.indexOf(replacing)] = entry;
+        }
+        final prefs = await SharedPreferences.getInstance();
+        if (identical(_failedWrite, prefs)) await prefs.reload();
+        if (prefs.get(key) != _source) throw StateError('Reading log changed');
+        final encoded = jsonEncode(next.map((e) => e._encode()).toList());
+        var saved = false;
+        try {
+          saved = await writePreference(
+            prefs,
+            () => prefs.setString(key, encoded),
+          );
+          if (!saved) throw StateError('Reading log save failed');
+          return ReadingLog._(encoded, next);
+        } finally {
+          _failedWrite = saved ? null : prefs;
+        }
+      });
 }

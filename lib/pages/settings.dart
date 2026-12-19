@@ -127,12 +127,6 @@ class _SettingsState extends State<Settings> {
     }
   }
 
-  Future<void> _updateAyahHighlighting(bool value) async {
-    await StorageManager.saveAyahHighlightingEnabled(value);
-    if (!mounted) return;
-    setState(() => ayahHighlightingEnabled = value);
-  }
-
   Future<void> _study(AppPalette palette) async {
     final edition = selectedMushaf;
     await PageAyahIndex.ensureLoaded(edition);
@@ -346,7 +340,7 @@ class _SettingsState extends State<Settings> {
             row(
               Icons.grid_view_rounded,
               'Study tools',
-              hint: 'Khatm, memorisation, reflections and duas',
+              hint: 'Khatm, Hifdh, duas and more',
               onTap: () => _study(p),
             ),
           row(
@@ -371,7 +365,7 @@ class _SettingsState extends State<Settings> {
           'Dark Mode',
           value: isAppDarkMode,
           hint: 'Menus and controls',
-          change: (value) => _appearanceChange([
+          change: (value) => _saveSettings([
             StorageManager.saveAppDarkMode(value),
           ], () => isAppDarkMode = value),
         ),
@@ -380,15 +374,16 @@ class _SettingsState extends State<Settings> {
           'Mushaf Dark Mode',
           value: isDarkMode,
           hint: 'Light text on dark pages',
-          change: (value) => _appearanceChange([
+          change: (value) => _saveSettings([
             StorageManager.saveDarkMode(value),
           ], () => isDarkMode = value),
         ),
         row(
           Icons.contrast_rounded,
-          'White reader background',
+          'White margins',
+          hint: 'Outside the printed page',
           value: readerWhiteBackground,
-          change: (value) => _appearanceChange([
+          change: (value) => _saveSettings([
             StorageManager.saveReaderWhiteBackground(value),
           ], () => readerWhiteBackground = value),
         ),
@@ -402,38 +397,46 @@ class _SettingsState extends State<Settings> {
         Icons.swipe_rounded,
         'Fit text in portrait',
         hint: fitPortraitText
-            ? 'Swipe from an edge to see margin symbols or from the middle to turn pages.'
+            ? 'Swipe from the edge for margins or the middle to turn pages.'
             : 'Show the full page with its margins.',
         value: fitPortraitText,
-        change: (value) async {
-          await StorageManager.saveFitPortraitText(value);
-          if (mounted) setState(() => fitPortraitText = value);
-        },
+        change: (value) => _saveSettings(
+          [StorageManager.saveFitPortraitText(value)],
+          () => fitPortraitText = value,
+          reader: true,
+        ),
       ),
       row(
         Icons.highlight_alt_rounded,
         'Ayah highlighting',
         value: ayahHighlightingEnabled,
-        change: _updateAyahHighlighting,
+        change: (value) => _saveSettings(
+          [StorageManager.saveAyahHighlightingEnabled(value)],
+          () => ayahHighlightingEnabled = value,
+          reader: true,
+        ),
       ),
       row(
         Icons.expand_less_rounded,
         'Open controls with arrow only',
-        hint: ayahHighlightingEnabled
-            ? 'Tap an ayah to highlight it without opening the controls.'
-            : 'Use the arrow to show the reader controls.',
+        hint: controlsArrowOnly
+            ? ayahHighlightingEnabled
+                  ? 'Tap an ayah to highlight it. Use the arrow for controls.'
+                  : 'Only the arrow opens the controls.'
+            : 'Tap the page or use the arrow to show controls.',
         value: controlsArrowOnly,
-        change: (value) async {
-          await StorageManager.saveControlsArrowOnly(value);
-          if (mounted) setState(() => controlsArrowOnly = value);
-        },
+        change: (value) => _saveSettings(
+          [StorageManager.saveControlsArrowOnly(value)],
+          () => controlsArrowOnly = value,
+          reader: true,
+        ),
       ),
     ], key: _readerKey);
     final help = group('Help', [
       Padding(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
         child: Text(
-          'In Saved, long-press a reading position to move or rename it. Positions work across Mushafs.',
+          'Reading positions follow you across editions. In Saved, tap Move here to update a position or the pencil to rename it.',
           style: TextStyle(fontSize: 14, height: 1.45, color: p.surfaceText),
         ),
       ),
@@ -473,10 +476,11 @@ class _SettingsState extends State<Settings> {
     );
   }
 
-  Future<void> _appearanceChange(
+  Future<void> _saveSettings(
     List<Future<void>> writes,
-    VoidCallback apply,
-  ) async {
+    VoidCallback apply, {
+    bool reader = false,
+  }) async {
     try {
       await Future.wait(writes);
       if (mounted) setState(apply);
@@ -487,15 +491,19 @@ class _SettingsState extends State<Settings> {
       await _loadStates();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not save all appearance settings.'),
+          SnackBar(
+            content: Text(
+              reader
+                  ? 'Could not save that reader setting.'
+                  : 'Could not save all appearance settings.',
+            ),
           ),
         );
       }
     }
   }
 
-  Future<void> _applyLook(bool night) => _appearanceChange(
+  Future<void> _applyLook(bool night) => _saveSettings(
     [
       StorageManager.saveAppDarkMode(night),
       StorageManager.saveDarkMode(night),
@@ -547,8 +555,8 @@ class _SettingsState extends State<Settings> {
         children: [
           Text(
             custom
-                ? 'Custom · Set app, pages and margins together'
-                : 'Set app, pages and margins together',
+                ? 'Custom colours · Choose a preset below'
+                : 'App, pages and margins',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: p.text.withValues(alpha: .82),
@@ -708,6 +716,12 @@ class _SettingsState extends State<Settings> {
 
   Widget _editionCard(AppPalette p, Color ink) {
     final edition = MushafEdition.of(selectedMushaf);
+    final page = widget.readerPage;
+    final showPage =
+        selectedMushaf == widget.readerMushaf &&
+        page != null &&
+        page >= edition.firstAyahPage &&
+        page <= edition.lastAyahPage;
     Widget preview = Image.asset(
       edition.preview,
       width: 58,
@@ -729,7 +743,7 @@ class _SettingsState extends State<Settings> {
         child: InkWell(
           onTap: () => _pickMushaf(p),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 13, 18),
+            padding: const EdgeInsets.fromLTRB(16, 12, 13, 12),
             child: Row(
               children: [
                 if (MediaQuery.textScalerOf(context).scale(14) < 24) ...[
@@ -780,6 +794,18 @@ class _SettingsState extends State<Settings> {
                           color: p.text.withValues(alpha: .77),
                         ),
                       ),
+                      if (showPage && !edition.legacy)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Reading page ${edition.printedNumber(page)}',
+                            style: TextStyle(
+                              color: p.accent,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
                       if (edition.legacy) ...[
                         const SizedBox(height: 6),
                         Text(

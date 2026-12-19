@@ -236,6 +236,31 @@ void main() {
       );
       // The reference pin sets a new position within the same page.
       await page(114, 2);
+      // Browsing a later ayah, studying it, and adjusting display settings
+      // must not silently move the pin or use the previous ayah.
+      final pinned = preferences.getString('text_reader_location_v2');
+      await tap(find.byTooltip('Study tools'));
+      final browsing = t.widget<StudyTools>(find.byType(StudyTools));
+      expect((browsing.surah, browsing.ayah), (114, 2));
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await tap(find.byTooltip('Go to ayah or printed page'));
+      expect(
+        t
+            .widget<TextField>(find.byKey(const ValueKey('go-to-ayah')))
+            .controller!
+            .text,
+        '2',
+      );
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await tap(find.byTooltip('Translation settings'));
+      await tap(find.text('Large'));
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(preferences.getString('font_size'), 'Large');
+      expect(preferences.getString('text_reader_location_v2'), pinned);
+      expect(find.byTooltip('Resume from 114:2').hitTestable(), findsOneWidget);
       await tap(find.byTooltip('Resume from 114:2'));
       expect(find.text('Reading position saved at 114:2'), findsOneWidget);
       await t.pageBack();
@@ -253,6 +278,20 @@ void main() {
       expect(await StorageManager.saved1441Page(), 349);
       expect(await StorageManager.needsWelcome(returning: false), isTrue);
       expect(dir!.listSync().whereType<Directory>(), isEmpty);
+
+      final savedPin = preferences.getString('text_reader_location_v2');
+      final chapter = find.byTooltip('Collapse An-Nas');
+      await t.scrollUntilVisible(
+        chapter,
+        -120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+      await tap(chapter);
+      await tap(find.byTooltip('Translation settings'));
+      await tap(find.text('Medium'));
+      await tap(find.text('Done'));
+      expect(preferences.getString('text_reader_location_v2'), savedPin);
 
       // A printed-page reader can look up a verse and return to the same
       // portion. Following another verse beyond its end drops the marker.
@@ -273,6 +312,41 @@ void main() {
         expect((target.surah, target.ayah), (1, number));
         expect(target.through, number == 1 ? (1, 3) : null);
       }
+
+      // One translation covers both visible leaves of a split ayah. A
+      // bookmark or a return to print must use the one the reader selected.
+      const eleven = 'indopak_classic_11';
+      await t.runAsync(() => PageAyahIndex.ensureLoaded(eleven));
+      t.view.physicalSize = const Size(844, 390);
+      int? bookmarked;
+      var attempts = 0;
+      final selected = TranslationModal.show(
+        t.element(find.byType(WelcomePage)),
+        logicalPage: 100,
+        pagesPerView: 2,
+        mushaf: eleven,
+        focusSurah: 2,
+        focusAyah: 282,
+        focusPage: 101,
+        onToggleAyahBookmark: (_, _, page, add) async {
+          expect(add, isTrue);
+          if (++attempts == 1) return false;
+          bookmarked = page;
+          return true;
+        },
+      );
+      await t.pumpAndSettle();
+      await tap(find.byTooltip('Bookmark 2:282'));
+      expect(bookmarked, isNull);
+      await tap(find.byTooltip('Bookmark 2:282'));
+      expect(find.byTooltip('Remove bookmark for 2:282'), findsOneWidget);
+      expect(bookmarked, 101);
+      await tap(find.byTooltip('Study tools'));
+      expect(t.widget<StudyTools>(find.byType(StudyTools)).scanPage, 101);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await tap(find.byTooltip('Open 2:282 in Mushaf'));
+      expect((await selected)!.page, 101);
     },
   );
 }

@@ -163,8 +163,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(translation[8]!), findsOneWidget);
     expect(find.text(urdu[8]!), findsOneWidget);
+    await tester.tap(find.byTooltip('Choose translation'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Swap translation order'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text(urdu[8]!)).dy,
+      lessThan(tester.getTopLeft(find.text(translation[8]!)).dy),
+    );
+    // Confirming an unchanged pair must not hide a revealed answer.
+    await tester.tap(find.byTooltip('Choose translation'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text(translation[8]!), findsOneWidget);
+    scale.value = 2;
+    await tester.pumpAndSettle();
+    ScrollPosition meaning() => Scrollable.of(
+      tester.element(find.byTooltip('Choose translation')),
+    ).position;
+    expect(meaning().maxScrollExtent, greaterThan(80));
+    meaning().jumpTo(80);
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(meaning().pixels, closeTo(80, 1));
     await tester.tap(find.byTooltip('Next ayah'));
     await tester.pumpAndSettle();
+    expect(meaning().pixels, 0);
     expect(find.text(translation[9]!), findsNothing);
     expect(find.text('Reveal translation'), findsOneWidget);
     for (final size in [const Size(320, 568), const Size(568, 280)]) {

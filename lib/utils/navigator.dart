@@ -174,6 +174,9 @@ class _Panel extends StatefulWidget {
 
 class _PanelState extends State<_Panel> {
   int _index = 0;
+  // The second tab measures every quarter. Defer that work until the first
+  // visit, then keep both tabs alive so their scroll positions survive.
+  bool _showJuz = false;
   final _scrollPositions = PageStorageBucket();
 
   Future<void> _goTo(int? surah) async {
@@ -201,7 +204,11 @@ class _PanelState extends State<_Panel> {
   }
 
   void _selectTab(int index) {
-    if (index != _index) setState(() => _index = index);
+    if (index == _index) return;
+    setState(() {
+      _index = index;
+      if (index == 1) _showJuz = true;
+    });
   }
 
   @override
@@ -237,7 +244,9 @@ class _PanelState extends State<_Panel> {
         : (segment.first, ayah);
     final edition = MushafEdition.of(widget.mushaf);
     var currentJuz = juz.isEmpty ? null : juz.last.juz;
-    if (focus != null && widget.currentAyah != null) {
+    // In some layouts a new juz begins halfway down the page. Use the
+    // verse shown in the header even when no highlight is active.
+    if (focus != null) {
       final starts = edition.isMadani ? madaniJuzQuarters : indopakJuzQuarters;
       currentJuz =
           starts.lastIndexWhere(
@@ -247,10 +256,13 @@ class _PanelState extends State<_Panel> {
           ) +
           1;
     }
-    final p = AppPalette.of(context);
     final location = focus == null
         ? null
         : '${focus.$1}:${focus.$2} · p. ${edition.printedNumber(widget.currentLogicalPage)}';
+    // Keep partial lines of enlarged text clear of the two fixed controls.
+    final enlarged = MediaQuery.textScalerOf(context).scale(16) > 19;
+    final compact = MediaQuery.sizeOf(context).height <= 440;
+    final listGap = enlarged ? (compact ? 16.0 : 8.0) : 0.0;
 
     return GlassPanel(
       readerOverlay: true,
@@ -272,17 +284,17 @@ class _PanelState extends State<_Panel> {
                         message: 'Go to ayah or page',
                         child: FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: p.surfaceRaised,
-                            foregroundColor: p.surfaceText,
+                            backgroundColor: const Color(0xff17483e),
+                            foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(horizontal: 12),
-                            minimumSize: const Size(0, 44),
+                            minimumSize: const Size(0, 48),
                           ),
                           onPressed: () => _goTo(currentSurah),
                           child: Row(
                             children: [
                               Icon(
-                                Icons.pin_outlined,
-                                color: p.accent,
+                                Icons.near_me_outlined,
+                                color: const Color(0xffefd398),
                                 size: 22,
                               ),
                               const SizedBox(width: 8),
@@ -310,7 +322,7 @@ class _PanelState extends State<_Panel> {
                                                 'Current location $location',
                                             style: TextStyle(
                                               fontWeight: FontWeight.w600,
-                                              color: p.accent,
+                                              color: const Color(0xffefd398),
                                               fontSize: 12,
                                             ),
                                           ),
@@ -322,7 +334,7 @@ class _PanelState extends State<_Panel> {
                               const SizedBox(width: 6),
                               Icon(
                                 Icons.arrow_forward_rounded,
-                                color: p.accent,
+                                color: const Color(0xffefd398),
                                 size: 19,
                               ),
                             ],
@@ -338,6 +350,7 @@ class _PanelState extends State<_Panel> {
                   ],
                 ),
               ),
+              SizedBox(height: listGap),
               Expanded(
                 child: PageStorage(
                   bucket: _scrollPositions,
@@ -349,23 +362,26 @@ class _PanelState extends State<_Panel> {
                         widget.onJumpToPage,
                         mushaf: widget.mushaf,
                         onJump: widget.onJumpToPage,
-                        currentSurah: currentSurah,
+                        currentSurah: focus?.$1 ?? currentSurah,
                         onJumpToSurah: widget.onJumpToSurah,
                       ),
-                      JuzList(
-                        key: const ValueKey("juz"),
-                        onJump: widget.onJumpToPage,
-                        mushaf: widget.mushaf,
-                        currentJuz: currentJuz,
-                        currentVerse: focus,
-                        onJumpToAyah: widget.onJumpToAyah,
-                        onJumpToSurah: widget.onJumpToSurah,
-                      ),
+                      if (!_showJuz)
+                        const SizedBox.shrink()
+                      else
+                        JuzList(
+                          key: const ValueKey("juz"),
+                          onJump: widget.onJumpToPage,
+                          mushaf: widget.mushaf,
+                          currentJuz: currentJuz,
+                          currentVerse: focus,
+                          onJumpToAyah: widget.onJumpToAyah,
+                          onJumpToSurah: widget.onJumpToSurah,
+                        ),
                     ],
                   ),
                 ),
               ),
-
+              SizedBox(height: listGap),
               _BottomSelector(index: _index, onTap: _selectTab),
             ],
           ),
@@ -389,7 +405,7 @@ class _BottomSelector extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 24),
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
-        color: palette.accentSoft,
+        color: palette.surfaceRaised.withValues(alpha: .86),
         borderRadius: BorderRadius.circular(30),
       ),
       child: LayoutBuilder(
@@ -408,7 +424,7 @@ class _BottomSelector extends StatelessWidget {
                   width: segmentWidth,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: palette.surface,
+                    color: palette.accentSoft,
                     borderRadius: BorderRadius.circular(22),
                     boxShadow: [
                       BoxShadow(
@@ -453,7 +469,9 @@ class _BottomSelector extends StatelessWidget {
                   child: Text(
                     text,
                     style: TextStyle(
-                      color: selected ? palette.accent : palette.muted,
+                      color: selected
+                          ? palette.surfaceText
+                          : palette.surfaceMuted,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

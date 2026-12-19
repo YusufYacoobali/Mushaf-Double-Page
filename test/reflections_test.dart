@@ -182,7 +182,7 @@ void main() {
       expect(find.text('Al-Baqarah · 2:255'), findsOneWidget);
       expect(
         tester
-            .widget<TextButton>(find.widgetWithText(TextButton, 'Save'))
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save'))
             .onPressed,
         isNull,
       );
@@ -349,4 +349,53 @@ void main() {
     await tap(tester, find.text('Open 2:255'));
     expect(opened, (2, 255));
   });
+
+  test('highlighting preserves Arabic marks, punctuation, and emoji', () async {
+    const original = 'First ✨ مُلاحَظَة ١٢. A reminder.';
+    await ReflectionStore.save(3, 8, original);
+    final entry = (await ReflectionStore.all()).single;
+    final excerpt = entry.excerpt('ملاحظة 12');
+    expect(excerpt.match, 'مُلاحَظَة ١٢.');
+    expect(excerpt.before + excerpt.match + excerpt.after, original);
+    expect(entry.excerpt('3:8').match, isEmpty);
+    await ReflectionStore.save(3, 8, '${'a\n' * 9}Last line');
+    expect((await ReflectionStore.get(3, 8))!.excerpt('last').before, '… ');
+  });
+
+  testWidgets(
+    'an active search survives rotation and clears after deleting the last result',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      await ReflectionStore.save(2, 255, 'One short phrase to remember.');
+      await launch(t);
+      await tap(t, find.text('Journal'));
+      await t.enterText(find.byType(TextField), 'phrase');
+      await t.pumpAndSettle();
+      final note = find.text('One short phrase to remember.');
+      final span = t.widget<Text>(note).textSpan! as TextSpan;
+      expect((span.children!.first as TextSpan).text, 'phrase');
+      for (final size in [const Size(844, 390), const Size(390, 844)]) {
+        t.view.physicalSize = size;
+        await t.pumpAndSettle();
+        expect(find.text('phrase'), findsOneWidget);
+        expect(find.text('Al-Baqarah · 2:255'), findsNWidgets(2));
+        expect(
+          t.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+          isTrue,
+        );
+      }
+      await tap(t, find.byTooltip('Edit reflection on 2:255'));
+      await tap(t, find.byTooltip('Delete reflection'));
+      await tap(t, find.text('Delete'));
+      expect(find.byType(TextField), findsNothing);
+      await tap(t, find.text('New reflection'));
+      await t.enterText(find.byType(TextField), 'Fresh note');
+      await t.pump();
+      await tap(t, find.text('Save'));
+      expect(find.text('Fresh note'), findsOneWidget);
+      expect(find.text('No matching reflections'), findsNothing);
+    },
+  );
 }

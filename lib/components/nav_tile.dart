@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
 
 class NavTile extends StatelessWidget {
-  static double _badgeWidth(BuildContext context) {
+  /// Measure once when computing scroll extents for the entire list.
+  static Size badgeSize(BuildContext context) {
     final painter = TextPainter(
       text: TextSpan(
         text: '114',
@@ -14,9 +15,12 @@ class NavTile extends StatelessWidget {
       textDirection: TextDirection.ltr,
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
-    final width = (painter.width + 12).clamp(42.0, double.infinity);
+    final size = Size(
+      math.max(42, painter.width + 12),
+      math.max(42, painter.height + 12),
+    );
     painter.dispose();
-    return width;
+    return size;
   }
 
   final int number;
@@ -50,22 +54,27 @@ class NavTile extends StatelessWidget {
     this.showStart = false,
   });
 
-  static double _verticalInset(BuildContext context) =>
-      MediaQuery.sizeOf(context).height <= 440 ? 4 : 10;
+  // Equal row heights with a 42px badge or a 48px expansion button.
+  static double _verticalInset(BuildContext context, bool hasButton) =>
+      (MediaQuery.sizeOf(context).height <= 440 ? 4.0 : 10.0) -
+      (hasButton ? 3.0 : 0.0);
 
   static double extentFor(
     BuildContext context,
     double width,
     String title, {
     String? englishTitle,
-    double trailingWidth = 16,
+    Size? badge,
+    bool hasButton = false,
     int? printedPage,
   }) {
     final theme = Theme.of(context);
-    trailingWidth = _pageWidth(context, printedPage) ?? trailingWidth;
+    final badgeDimensions = badge ?? badgeSize(context);
+    final trailingWidth =
+        _pageWidth(context, printedPage) ?? (hasButton ? 48.0 : 16.0);
     // Row padding/border, number badge, gap and trailing icon.
     final textWidth =
-        (width - 24 - _badgeWidth(context) - 12 - 8 - trailingWidth - 2).clamp(
+        (width - 24 - badgeDimensions.width - 12 - 8 - trailingWidth - 2).clamp(
           1.0,
           double.infinity,
         );
@@ -88,18 +97,12 @@ class NavTile extends StatelessWidget {
         (englishTitle == null
             ? 0
             : height(englishTitle, theme.textTheme.bodySmall));
-    final badgeHeight =
-        (height(
-                  '114',
-                  theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ) +
-                12)
-            .clamp(42.0, double.infinity);
     return 10 +
-        2 * _verticalInset(context) +
-        (textHeight > badgeHeight ? textHeight : badgeHeight);
+        2 * _verticalInset(context, hasButton) +
+        math.max(
+          textHeight,
+          math.max(badgeDimensions.height, hasButton ? 48 : 16),
+        );
   }
 
   @override
@@ -117,7 +120,7 @@ class NavTile extends StatelessWidget {
         child: Material(
           color: selected
               ? const Color(0xff17483e)
-              : palette.surfaceRaised.withValues(alpha: .8),
+              : palette.surfaceRaised.withValues(alpha: .94),
           borderRadius: BorderRadius.circular(19),
           child: InkWell(
             borderRadius: BorderRadius.circular(19),
@@ -125,7 +128,7 @@ class NavTile extends StatelessWidget {
             child: Container(
               padding: EdgeInsets.symmetric(
                 horizontal: 12,
-                vertical: _verticalInset(context),
+                vertical: _verticalInset(context, trailing != null),
               ),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(19),
@@ -140,7 +143,7 @@ class NavTile extends StatelessWidget {
                   CustomPaint(
                     painter: _NumberFrame(badgeColor),
                     child: Container(
-                      width: _badgeWidth(context),
+                      width: badgeSize(context).width,
                       constraints: const BoxConstraints(minHeight: 42),
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       alignment: Alignment.center,

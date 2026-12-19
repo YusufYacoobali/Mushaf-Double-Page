@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mushaf_two_page/components/nav_tile.dart';
 import 'package:mushaf_two_page/models/mushaf_edition.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:mushaf_two_page/utils/navigator.dart';
@@ -321,4 +322,55 @@ void main() {
       expect(jump, (2, verse));
     });
   }
+
+  testWidgets(
+    'Juz follows the header verse on a shared page even without a highlight',
+    (t) async {
+      // Shamarly file 38 contains 2:251-257. Juz 3 starts at 2:253.
+      for (final (highlight, expected) in <(int?, int)>[(null, 2), (253, 3)]) {
+        await openPanel(
+          t,
+          edition: 'madani_shamarly_15',
+          currentPage: 38,
+          currentAyah: highlight,
+        );
+        expect(find.textContaining('2:${highlight ?? 251}'), findsOneWidget);
+        await tap(t, find.text('Juz'));
+        expect(
+          t
+              .widget<NavTile>(find.widgetWithText(NavTile, 'Juz $expected'))
+              .selected,
+          isTrue,
+        );
+        await tap(t, find.byTooltip('Close navigation'));
+      }
+    },
+  );
+
+  testWidgets(
+    'invalid pastes disable the old jump and back keeps the expanded Juz',
+    (t) async {
+      await openPanel(t, currentAyah: 255);
+      await tap(t, find.text('Juz'));
+      await tap(t, find.byTooltip('Show quarters of Juz 3'));
+      await tap(t, dialog);
+      await t.enterText(ayah, '2:255-257');
+      await t.pumpAndSettle();
+      expect(find.textContaining('from 1 to 286'), findsOneWidget);
+      await tap(t, go);
+      expect(find.byType(GoToDialog), findsOneWidget);
+      await tap(t, find.text('Page'));
+      await t.enterText(page, '99999');
+      await t.pumpAndSettle();
+      expect(find.textContaining('Enter a printed page'), findsOneWidget);
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Hide quarters of Juz 3'), findsOneWidget);
+      await tap(t, dialog);
+      expect(t.widget<TextField>(ayah).controller!.text, '255');
+      expect(t.takeException(), isNull);
+    },
+  );
 }

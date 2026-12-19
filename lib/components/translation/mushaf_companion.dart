@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -136,6 +137,10 @@ class _MushafCompanionState extends State<MushafCompanion> {
   late bool _text = widget.textOnly;
   bool _recall = false;
   bool _revealed = false;
+  // The two panes move between a Row and a Column on rotation. Reparent
+  // their scrollables together with their selection and loaded text.
+  final _originalPane = GlobalKey();
+  final _meaningPane = GlobalKey();
 
   Future<void> _load() async {
     final id = widget.mushaf;
@@ -166,75 +171,96 @@ class _MushafCompanionState extends State<MushafCompanion> {
 
   Future<void> _changeSources() async {
     final choice = await chooseCompanionSources(context, _sources);
-    if (!mounted || choice == null) return;
+    if (!mounted || choice == null || listEquals(choice, _sources)) return;
     setState(() {
       _sources = choice;
-      _revealed = false;
     });
   }
+
+  final _lessonBar = GlobalKey();
+
+  Widget _lessonControls() => LessonBar(
+    key: _lessonBar,
+    here: (mushaf: _at.mushaf, page: _at.page, verse: _at.verse),
+    onOpen: (stop) {
+      final next = CompanionPosition.at(
+        widget.mushaf,
+        stop.verse,
+        leaf: stop.mushaf == widget.mushaf ? stop.page : null,
+      );
+      if (next != null) _select(next);
+    },
+  );
 
   @override
   Widget build(BuildContext context) => AdaptiveSurface(
     maxWidth: 1160,
-    child: Builder(
-      builder: (ctx) => Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: glassAppBar(
-          ctx,
-          widget.lesson ? 'Follow a lesson' : 'Mushaf & meaning',
-          actions: [
-            if (!widget.textOnly)
-              IconButton(
-                tooltip: _text ? 'Show printed page' : 'Show full Arabic text',
-                icon: Icon(
-                  _text ? Icons.menu_book_outlined : Icons.text_fields_rounded,
-                ),
-                onPressed: () => setState(() => _text = !_text),
-              ),
-          ],
-        ),
-        body: FutureBuilder(
-          future: _ready,
-          builder: (context, snap) {
-            if (snap.hasError) {
-              return Center(
-                child: TextButton.icon(
-                  onPressed: () => setState(() => _ready = _load()),
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('Could not open this page. Try again'),
-                ),
-              );
-            }
-            if (snap.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (!widget.lesson) return _body(context);
-            return Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                  child: LessonBar(
-                    here: (
-                      mushaf: _at.mushaf,
-                      page: _at.page,
-                      verse: _at.verse,
+    child: FutureBuilder<void>(
+      future: _ready,
+      builder: (context, snap) {
+        final window = MediaQuery.sizeOf(context);
+        final ready =
+            !snap.hasError && snap.connectionState == ConnectionState.done;
+        // On short screens put the lesson controls in the title row. Retain
+        // the same LessonBar (including the teacher’s edition) across turns.
+        final inline =
+            ready &&
+            widget.lesson &&
+            window.height < 520 &&
+            window.width >= 500;
+        return Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: glassAppBar(
+            context,
+            widget.lesson ? 'Follow a lesson' : 'Mushaf & meaning',
+            titleContent: inline
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: _lessonControls(),
                     ),
-                    onOpen: (stop) {
-                      final next = CompanionPosition.at(
-                        widget.mushaf,
-                        stop.verse,
-                        leaf: stop.mushaf == widget.mushaf ? stop.page : null,
-                      );
-                      if (next != null) _select(next);
-                    },
+                  )
+                : null,
+            actions: [
+              if (!widget.textOnly)
+                IconButton(
+                  tooltip: _text
+                      ? 'Show printed page'
+                      : 'Show full Arabic text',
+                  icon: Icon(
+                    _text
+                        ? Icons.menu_book_outlined
+                        : Icons.text_fields_rounded,
                   ),
+                  onPressed: () => setState(() => _text = !_text),
                 ),
-                Expanded(child: _body(context)),
-              ],
-            );
-          },
-        ),
-      ),
+            ],
+          ),
+          body: snap.hasError
+              ? Center(
+                  child: TextButton.icon(
+                    onPressed: () => setState(() {
+                      _ready = _load();
+                    }),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Could not open this page. Try again'),
+                  ),
+                )
+              : !ready
+              ? const Center(child: CircularProgressIndicator())
+              : Column(
+                  children: [
+                    if (widget.lesson && !inline)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                        child: _lessonControls(),
+                      ),
+                    Expanded(child: _body(context)),
+                  ],
+                ),
+        );
+      },
     ),
   );
 
@@ -244,16 +270,20 @@ class _MushafCompanionState extends State<MushafCompanion> {
     final window = MediaQuery.sizeOf(context);
     final wide =
         window.width >= 630 || (window.width >= 500 && window.height < 420);
-    final original = _text
-        ? _fullText(p)
-        : _CompanionScan(
-            at: _at,
-            path: '${_dir.path}/${widget.mushaf}/$page.webp',
-            inverted: _inverted,
-            onSelect: _select,
-            onUnavailable: () => setState(() => _text = true),
-          );
+    final original = KeyedSubtree(
+      key: _originalPane,
+      child: _text
+          ? _fullText(p)
+          : _CompanionScan(
+              at: _at,
+              path: '${_dir.path}/${widget.mushaf}/$page.webp',
+              inverted: _inverted,
+              onSelect: _select,
+              onUnavailable: () => setState(() => _text = true),
+            ),
+    );
     final translation = Material(
+      key: _meaningPane,
       color: p.surfaceRaised,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
@@ -551,36 +581,46 @@ class _MushafCompanionState extends State<MushafCompanion> {
                     _at.verse.$2,
                     _at.page,
                   )),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.menu_book_rounded, color: p.accent, size: 20),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              small ? _ref : '$_ref · $name',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: p.text,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                              ),
-                            ),
-                            if (!small)
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.menu_book_rounded,
+                          color: p.accent,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
                               Text(
-                                'Page $page',
+                                small ? _ref : '$_ref · $name',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: p.muted, fontSize: 12),
+                                style: TextStyle(
+                                  color: p.text,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
                               ),
-                          ],
+                              if (!small)
+                                Text(
+                                  'Page $page',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: p.muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

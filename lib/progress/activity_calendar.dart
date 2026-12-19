@@ -59,7 +59,7 @@ class ActivityCalendar extends StatelessWidget {
             color: Color(0xfffffbf2),
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 5),
         Row(
           children: [
             const DecoratedBox(
@@ -71,7 +71,7 @@ class ActivityCalendar extends StatelessWidget {
               child: Text(
                 summary,
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 14,
                   color: _gold,
                   fontWeight: FontWeight.w500,
                 ),
@@ -203,16 +203,18 @@ class ActivityCalendar extends StatelessWidget {
                 ],
               ),
             ),
-            if (!todayInMonth || marked > 0)
+            if (!todayInMonth || marked > 0 || onSelect != null)
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  if (marked > 0)
+                  if (marked > 0 || onSelect != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(6, 10, 0, 4),
                       child: Text(
-                        '●   Passages logged on $marked ${marked == 1 ? 'day' : 'days'}',
+                        marked > 0
+                            ? '●   Passages logged on $marked ${marked == 1 ? 'day' : 'days'}'
+                            : 'Tap a date to log your reading',
                         style: const TextStyle(
                           fontSize: 13,
                           color: Colors.white,
@@ -242,7 +244,7 @@ class ActivityCalendar extends StatelessWidget {
     bool future,
     bool compact,
   ) {
-    final size = compact ? 29.0 : 34.0;
+    final size = compact ? 30.0 : 35.0;
     final date = DateTime.utc(month.year, month.month, number);
     final hasLog = logged.contains(date);
     final label = MaterialLocalizations.of(context).formatFullDate(date);
@@ -277,7 +279,7 @@ class ActivityCalendar extends StatelessWidget {
                 alignment: Alignment.center,
                 children: [
                   Padding(
-                    padding: EdgeInsets.only(bottom: hasLog ? 4 : 0),
+                    padding: EdgeInsets.only(bottom: hasLog ? 7 : 0),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(

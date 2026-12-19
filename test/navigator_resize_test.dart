@@ -55,6 +55,11 @@ void main() {
       }
       expect(panel.width, lessThanOrEqualTo(size.width));
       expect(panel.right, size.width);
+      final list = tester.getRect(find.byType(RawScrollbar));
+      final jump = tester.getRect(find.byType(FilledButton));
+      final tabs = tester.getRect(find.text('Surah'));
+      expect(list.top - jump.bottom, greaterThanOrEqualTo(8));
+      expect(tabs.top - list.bottom, greaterThanOrEqualTo(8));
       final selected = find.byWidgetPredicate(
         (w) => w is NavTile && w.selected && w.number == 98,
       );

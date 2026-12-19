@@ -55,6 +55,39 @@ void main() {
     expect(find.text('Try again'), findsNothing);
   });
 
+  testWidgets(
+    'the current calendar follows midnight and resume without moving a past month',
+    (tester) async {
+      var now = DateTime(2026, 12, 31, 23, 59, 30);
+      await JourneyStore.recordDay(now: now);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppPalette.emerald.toThemeData(),
+          home: ProgressPage(now: () => now),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('December 2026'), findsOneWidget);
+      now = DateTime(2027, 1, 1);
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpAndSettle();
+      expect(find.text('January 2027'), findsOneWidget);
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pumpAndSettle();
+      expect(find.text('December 2026'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      now = DateTime(2027, 2, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('December 2026'), findsOneWidget);
+      await tester.ensureVisible(find.text('Today'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Today'));
+      await tester.pumpAndSettle();
+      expect(find.text('February 2027'), findsOneWidget);
+    },
+  );
+
   test('calendar uses exact civil days and rejects rollover dates', () async {
     SharedPreferences.setMockInitialValues({
       JourneyStore.storageKey: jsonEncode({

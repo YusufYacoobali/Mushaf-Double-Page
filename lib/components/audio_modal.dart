@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../logic/quran_audio_controller.dart';
 import '../models/quran_audio.dart';
+import '../practice/recall_cover.dart';
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 import '../utils/audio_library.dart';
@@ -639,18 +640,39 @@ class _Options extends StatelessWidget {
                             vertical: 6,
                             horizontal: 4,
                           ),
-                          child: Text(
-                            label,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: index == selected && !underline
-                                  ? Colors.white
-                                  : p.surfaceText,
-                              fontSize: 13,
-                              fontWeight: index == selected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (underline &&
+                                  MediaQuery.textScalerOf(context).scale(16) <=
+                                      20) ...[
+                                Icon(
+                                  index == 0
+                                      ? Icons.repeat_rounded
+                                      : Icons.repeat_one_rounded,
+                                  size: 18,
+                                  color: index == selected
+                                      ? (p.isDark ? _gold : _jade)
+                                      : p.surfaceMuted,
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  label,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: index == selected && !underline
+                                        ? Colors.white
+                                        : p.surfaceText,
+                                    fontSize: 13,
+                                    fontWeight: index == selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),

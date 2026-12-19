@@ -98,12 +98,12 @@ class _PracticeRoundState extends State<PracticeRound> {
     });
   }
 
-  void _showText(GlobalKey key, {bool end = false}) {
+  void _showText(GlobalKey key) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final text = key.currentContext;
       if (!mounted || text == null || !_scroll.hasClients) return;
       final tall = text.size!.height > _scroll.position.viewportDimension;
-      Scrollable.ensureVisible(text, alignment: tall ? (end ? 1 : 0) : .35);
+      Scrollable.ensureVisible(text, alignment: tall ? 1 : .35);
     });
   }
 
@@ -113,7 +113,7 @@ class _PracticeRoundState extends State<PracticeRound> {
       _previous = false;
       _words++;
     });
-    _showText(_arabic, end: true);
+    _showText(_arabic);
   }
 
   Widget _summary(BuildContext context) {
@@ -156,7 +156,7 @@ class _PracticeRoundState extends State<PracticeRound> {
             if (_missed.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
-                'Try again\n$missed${_missed.length > 5 ? '  +${_missed.length - 5}' : ''}',
+                'Saved for review\n$missed${_missed.length > 5 ? '  +${_missed.length - 5}' : ''}',
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: RecallCover.gold),
               ),
@@ -184,7 +184,7 @@ class _PracticeRoundState extends State<PracticeRound> {
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Text(
               _missed.isEmpty
-                  ? 'Saved earlier in ${widget.name}'
+                  ? 'From earlier practice · ${widget.name}'
                   : '$previous more saved in ${widget.name}',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppPalette.of(context).text),
@@ -272,7 +272,7 @@ class _PracticeRoundState extends State<PracticeRound> {
         : '${widget.name} · $ref';
 
     final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 26),
+      padding: EdgeInsets.symmetric(horizontal: 18, vertical: hidden ? 22 : 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -284,11 +284,11 @@ class _PracticeRoundState extends State<PracticeRound> {
               style: labelStyle,
             ),
           ),
-          SizedBox(height: hidden ? 22 : 12),
+          SizedBox(height: hidden ? 18 : 8),
           if (cue != null && !_revealed) ...[
             if (cue.showReference)
               Text(
-                'This cue repeats. Recite what follows here.',
+                'Repeated cue · Recite what follows here.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: palette.surfaceMuted),
               ),
@@ -374,74 +374,140 @@ class _PracticeRoundState extends State<PracticeRound> {
             ),
             child: content,
           );
-    final controls = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_revealed || _words > 0)
-          TextButton(
-            onPressed: () {
-              setState(() {
-                _revealed = false;
-                _words = 0;
-              });
-              if (_scroll.hasClients) _scroll.jumpTo(0);
-            },
+    final secondaryStyle = TextButton.styleFrom(
+      foregroundColor: palette.isDark
+          ? RecallCover.gold
+          : const Color(0xff18483e),
+      minimumSize: const Size(48, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+    );
+    final hide = TextButton.icon(
+      style: secondaryStyle,
+      icon: Icon(
+        _testing ? Icons.undo_rounded : Icons.visibility_off_outlined,
+        size: 18,
+      ),
+      onPressed: () {
+        setState(() {
+          _revealed = false;
+          _words = 0;
+        });
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      },
+      label: Text(
+        _testing
+            ? 'Back to cue'
+            : _revealed
+            ? 'Hide ayah'
+            : 'Hide hint',
+      ),
+    );
+    final previous = TextButton.icon(
+      style: secondaryStyle,
+      onPressed: () {
+        setState(() => _previous = !_previous);
+        if (_previous) _showText(_previousText);
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      },
+      icon: Icon(
+        _previous ? Icons.visibility_off_outlined : Icons.history_rounded,
+        size: 18,
+      ),
+      label: Text(
+        _previous ? 'Hide previous ayah' : 'Previous ayah',
+        textAlign: TextAlign.center,
+      ),
+    );
+    final hint = TextButton(
+      style: secondaryStyle,
+      onPressed: () => _hint(ends.length),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.lightbulb_outline_rounded, size: 18),
+          const SizedBox(width: 6),
+          Flexible(
             child: Text(
-              _testing
-                  ? 'Back to cue'
-                  : _revealed
-                  ? 'Hide ayah'
-                  : 'Hide hint',
-            ),
-          ),
-        if (_revealed) ...[
-          FilledButton(
-            onPressed: () => _assess(false),
-            child: const Text('Remembered', textAlign: TextAlign.center),
-          ),
-          const SizedBox(height: 6),
-          FilledButton.tonal(
-            onPressed: () => _assess(true),
-            child: const Text('Again'),
-          ),
-        ] else ...[
-          FilledButton(
-            onPressed: () {
-              setState(() {
-                _previous = false;
-                _revealed = true;
-              });
-              if (_scroll.hasClients) _scroll.jumpTo(0);
-            },
-            child: Text(
-              _testing ? 'Reveal next ayah' : 'Reveal ayah',
+              _words == 0 ? 'First word' : 'Next word',
               textAlign: TextAlign.center,
             ),
           ),
-          if (!_testing && previousText != null && _words == 0)
-            TextButton(
-              onPressed: () {
-                setState(() => _previous = !_previous);
-                if (_previous) _showText(_previousText, end: true);
-                if (_scroll.hasClients) _scroll.jumpTo(0);
-              },
-              child: Text(
-                _previous ? 'Hide previous ayah' : 'Previous ayah',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          if (_words < ends.length - 1) ...[
-            const SizedBox(height: 6),
-            TextButton(
-              onPressed: () => _hint(ends.length),
-              child: Text(_words == 0 ? 'First word' : 'Next word'),
-            ),
-          ],
         ],
-      ],
+      ),
+    );
+    final reveal = FilledButton.icon(
+      onPressed: () {
+        setState(() {
+          _previous = false;
+          _revealed = true;
+        });
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      },
+      icon: const Icon(Icons.visibility_outlined, size: 20),
+      label: Text(
+        _testing ? 'Reveal next ayah' : 'Reveal ayah',
+        textAlign: TextAlign.center,
+      ),
+    );
+    final again = FilledButton.tonalIcon(
+      onPressed: () => _assess(true),
+      icon: const Icon(Icons.replay_rounded, size: 18),
+      label: const Text('Again'),
+    );
+    final remembered = FilledButton.icon(
+      onPressed: () => _assess(false),
+      icon: const Icon(Icons.check_rounded, size: 18),
+      label: const Text('Remembered', textAlign: TextAlign.center),
+    );
+    final controls = LayoutBuilder(
+      builder: (context, box) {
+        final two = box.maxWidth >= MediaQuery.textScalerOf(context).scale(320);
+        final help = [
+          if (_words > 0)
+            hide
+          else if (!_testing && previousText != null)
+            previous,
+          if (_words < ends.length - 1) hint,
+        ];
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_revealed) ...[
+              hide,
+              if (two)
+                Row(
+                  children: [
+                    Expanded(flex: 2, child: again),
+                    const SizedBox(width: 8),
+                    Expanded(flex: 3, child: remembered),
+                  ],
+                )
+              else ...[
+                remembered,
+                const SizedBox(height: 6),
+                again,
+              ],
+            ] else ...[
+              reveal,
+              if (help.isNotEmpty) const SizedBox(height: 4),
+              if (two && help.length == 2)
+                Row(
+                  children: [
+                    Expanded(flex: _words > 0 ? 4 : 5, child: help.first),
+                    const SizedBox(width: 6),
+                    Expanded(flex: 4, child: help.last),
+                  ],
+                )
+              else
+                ...help,
+            ],
+          ],
+        );
+      },
     );
     final progress = Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           _previous
@@ -449,16 +515,44 @@ class _PracticeRoundState extends State<PracticeRound> {
               : _testing
               ? '${widget.name} · Cue ${_index + 1} of ${_items.length}'
               : '${_index + 1} of ${_items.length}',
+          textAlign: TextAlign.center,
           style: TextStyle(fontWeight: FontWeight.w600, color: palette.text),
         ),
         const SizedBox(height: 10),
-        LinearProgressIndicator(
-          value: _index / _items.length,
-          semanticsLabel: _testing ? 'Cues reviewed' : 'Ayahs reviewed',
-          borderRadius: BorderRadius.circular(12),
-          backgroundColor: palette.border,
+        Semantics(
+          label: _testing ? 'Current cue' : 'Current ayah',
+          value: '${_index + 1} of ${_items.length}',
+          child: ExcludeSemantics(
+            child: _items.length <= 12
+                ? Row(
+                    children: [
+                      for (int i = 0; i < _items.length; i++)
+                        Expanded(
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 2),
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: i == _index
+                                  ? palette.accent
+                                  : i < _index
+                                  ? (palette.isDark
+                                        ? const Color(0xff59baa1)
+                                        : const Color(0xff18483e))
+                                  : palette.border,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                        ),
+                    ],
+                  )
+                : LinearProgressIndicator(
+                    value: (_index + 1) / _items.length,
+                    borderRadius: BorderRadius.circular(12),
+                    backgroundColor: palette.border,
+                  ),
+          ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
       ],
     );
     Widget readingArea(Widget child) =>
@@ -492,6 +586,7 @@ class _PracticeRoundState extends State<PracticeRound> {
             valueListenable: _moreBelow,
             builder: (_, more, _) => more
                 ? TextButton.icon(
+                    style: secondaryStyle,
                     onPressed: () {
                       if (!_scroll.hasClients) return;
                       final pos = _scroll.position;
@@ -524,15 +619,17 @@ class _PracticeRoundState extends State<PracticeRound> {
                 large <= 22) {
               return Row(
                 children: [
-                  Expanded(
-                    child: readingArea(Column(children: [progress, card])),
-                  ),
-                  const SizedBox(width: 18),
+                  Expanded(child: Center(child: readingArea(card))),
+                  const SizedBox(width: 16),
                   SizedBox(
-                    width: 210,
+                    width: constraints.maxWidth >= 670 ? 228 : 194,
                     child: SingleChildScrollView(
                       primary: false,
-                      child: actions,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [progress, actions],
+                      ),
                     ),
                   ),
                 ],
@@ -555,19 +652,9 @@ class _PracticeRoundState extends State<PracticeRound> {
             return Column(
               children: [
                 progress,
-                Expanded(
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Flexible(child: readingArea(card)),
-                        const SizedBox(height: 16),
-                        actions,
-                      ],
-                    ),
-                  ),
-                ),
+                Expanded(child: Center(child: readingArea(card))),
+                const SizedBox(height: 12),
+                actions,
               ],
             );
           },

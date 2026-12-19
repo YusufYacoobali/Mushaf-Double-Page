@@ -8,7 +8,10 @@ import 'glass.dart';
 /// Compares visible features of a printed copy with bundled sample pages.
 /// A result opens a preview. It never downloads pages or changes the reader.
 class EditionMatcher extends StatefulWidget {
-  const EditionMatcher({super.key});
+  const EditionMatcher({super.key, this.preview, this.initialMadani});
+
+  final bool? initialMadani;
+  final Future<MushafEdition?> Function(BuildContext, MushafEdition)? preview;
 
   @override
   State<EditionMatcher> createState() => _EditionMatcherState();
@@ -20,7 +23,11 @@ class _EditionMatcherState extends State<EditionMatcher> {
     0,
     ...(_editions.map((e) => e.lines).toSet().toList()..sort()),
   ];
-  int _script = 0;
+  late int _script = switch (widget.initialMadani) {
+    null => 0,
+    false => 1,
+    true => 2,
+  };
   int _line = 0;
   int _tajweed = 0;
 
@@ -28,10 +35,23 @@ class _EditionMatcherState extends State<EditionMatcher> {
   // colour-coded pronunciation marks used in these Tajweed editions.
   bool _coloured(MushafEdition e) => e.id.contains('tajweed');
 
-  int _differences(MushafEdition e) =>
-      (_script != 0 && e.isMadani != (_script == 2) ? 1 : 0) +
-      (_line != 0 && e.lines != _lines[_line] ? 1 : 0) +
-      (_tajweed != 0 && _coloured(e) != (_tajweed == 1) ? 1 : 0);
+  List<String> _differences(MushafEdition e) => [
+    if (_script != 0 && e.isMadani != (_script == 2)) 'script',
+    if (_line != 0 && e.lines != _lines[_line]) 'line count',
+    if (_tajweed != 0 && _coloured(e) != (_tajweed == 1)) 'tajweed colours',
+  ];
+
+  Future<void> _show(MushafEdition edition) async {
+    final preview = widget.preview;
+    final selected = preview == null
+        ? edition
+        : await preview(context, edition);
+    if (mounted &&
+        selected != null &&
+        ModalRoute.isCurrentOf(context) == true) {
+      Navigator.pop(context, selected);
+    }
+  }
 
   void _reset() => setState(() => _script = _line = _tajweed = 0);
 
@@ -41,10 +61,24 @@ class _EditionMatcherState extends State<EditionMatcher> {
     final ink = palette.isDark
         ? const Color(0xFF93D5C0)
         : const Color(0xFF155748);
-    final closest = _editions.map(_differences).reduce((a, b) => a < b ? a : b);
-    final results = _editions.where((e) => _differences(e) == closest).toList();
+    final differences = {for (final e in _editions) e: _differences(e)};
+    final closest = differences.values
+        .map((v) => v.length)
+        .reduce((a, b) => a < b ? a : b);
+    final results = _editions
+        .where((e) => differences[e]!.length == closest)
+        .toList();
+    // Within a near match, prefer the requested script and closest line count.
+    if (closest > 0) {
+      int distance(MushafEdition e) =>
+          (differences[e]!.contains('script') ? 100 : 0) +
+          (_line == 0 ? 0 : (e.lines - _lines[_line]).abs());
+      results.sort((a, b) => distance(a).compareTo(distance(b)));
+    }
     final summary = closest > 0
-        ? 'No exact match. These editions differ in one feature.'
+        ? results.length == 1
+              ? 'No exact match · 1 close alternative'
+              : 'No exact match · ${results.length} closest editions'
         : _script + _line + _tajweed == 0
         ? 'All ${results.length} editions'
         : results.length == 1
@@ -54,7 +88,7 @@ class _EditionMatcherState extends State<EditionMatcher> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Check a full page. Choose Any if you’re unsure.',
+          'Count lines on a full page. Choose Any if unsure.',
           style: TextStyle(fontSize: 14, height: 1.42, color: palette.text),
         ),
         const SizedBox(height: 14),
@@ -95,7 +129,9 @@ class _EditionMatcherState extends State<EditionMatcher> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Preview a page to check the script and layout.',
+          closest > 0
+              ? 'Each sample shows what would change.'
+              : 'Tap a sample to check the script and layout.',
           style: TextStyle(
             color: palette.text.withValues(alpha: .8),
             fontSize: 13,
@@ -109,7 +145,7 @@ class _EditionMatcherState extends State<EditionMatcher> {
               radius: 22,
               child: InkWell(
                 key: ValueKey('match-${edition.id}'),
-                onTap: () => Navigator.pop(context, edition),
+                onTap: () => _show(edition),
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Row(
@@ -143,23 +179,27 @@ class _EditionMatcherState extends State<EditionMatcher> {
                             ),
                             const SizedBox(height: 5),
                             Text(
-                              '${edition.lines} lines',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: ink,
-                              ),
-                            ),
-                            Text(
-                              _coloured(edition)
-                                  ? 'Colour tajweed'
-                                  : 'No colour coding',
+                              '${edition.lines} lines · ${_coloured(edition) ? "Colour tajweed" : "No colour coding"}',
                               style: TextStyle(
                                 fontSize: 13,
-                                color: palette.surfaceText.withValues(
-                                  alpha: .82,
+                                color: Color.lerp(
+                                  palette.surfaceMuted,
+                                  palette.surfaceText,
+                                  .5,
                                 ),
                               ),
                             ),
+                            if (closest > 0) ...[
+                              const SizedBox(height: 5),
+                              Text(
+                                "Different ${differences[edition]!.join(', ')}",
+                                style: TextStyle(
+                                  color: ink,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),

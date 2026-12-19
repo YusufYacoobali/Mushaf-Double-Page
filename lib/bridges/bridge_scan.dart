@@ -17,10 +17,12 @@ class BridgeScan extends StatelessWidget {
     required this.reveal,
     required this.directory,
     required this.inverted,
+    this.openingHeight,
   });
 
   final PageTurn turn;
   final bool reveal;
+  final double? openingHeight;
   final Directory directory;
   final bool inverted;
 
@@ -51,11 +53,12 @@ class BridgeScan extends StatelessWidget {
     // below the reveal button in landscape. Preserve the whole text block,
     // leaving room for both toolbars and the scan heading.
     final fitOpening =
-        compact &&
+        (compact || openingHeight != null) &&
         page <= edition.firstAyahPage + 1 &&
         window.top > 0 &&
         window.bottom < 1;
-    final openingHeight = (height - 225).clamp(135.0, 225.0);
+    final maxOpeningHeight =
+        openingHeight ?? (height - 225).clamp(135.0, 225.0);
     final ratio =
         AyahRectIndex.pageAspectRatio(edition.id, page) ?? edition.aspectRatio;
     final file = File('${directory.path}/${edition.id}/$page.webp');
@@ -110,7 +113,7 @@ class BridgeScan extends StatelessWidget {
             ],
           ),
         );
-        if (compact) return viewport;
+        if (compact || fitOpening) return viewport;
         return Column(
           children: [if (!reveal) gutter, viewport, if (reveal) gutter],
         );
@@ -121,7 +124,7 @@ class BridgeScan extends StatelessWidget {
       context,
       MaterialPageRoute(
         builder: (context) => _ZoomPage(
-          key: ValueKey(MediaQuery.sizeOf(context)),
+          ratio: ratio,
           number: number,
           file: file,
           inverted: inverted,
@@ -190,7 +193,7 @@ class BridgeScan extends StatelessWidget {
                   Center(
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxWidth: openingHeight * ratio / portion,
+                        maxWidth: maxOpeningHeight * ratio / portion,
                       ),
                       child: scan,
                     ),
@@ -231,13 +234,14 @@ class _MissingScan extends StatelessWidget {
 
 class _ZoomPage extends StatefulWidget {
   const _ZoomPage({
-    super.key,
     required this.number,
+    required this.ratio,
     required this.file,
     required this.inverted,
     required this.reveal,
   });
   final int number;
+  final double ratio;
   final File file;
   final bool inverted, reveal;
 
@@ -247,7 +251,81 @@ class _ZoomPage extends StatefulWidget {
 
 class _ZoomPageState extends State<_ZoomPage> {
   final _controller = TransformationController();
-  final _viewport = GlobalKey();
+  Size? _size;
+  Offset? _tap;
+
+  Rect _page(Size size) => Alignment.center.inscribe(
+    applyBoxFit(BoxFit.contain, Size(widget.ratio, 1), size).destination,
+    Offset.zero & size,
+  );
+
+  void _place(Size size, Offset focus, double scale, {double vertical = .5}) {
+    // Clamp to the printed page. A double tap in the margin should
+    // never zoom into an empty portion of the screen.
+    final frame = _page(size);
+    double shift(double extent, double start, double end, double target) =>
+        (end - start) * scale <= extent
+        ? (extent - (start + end) * scale) / 2
+        : target.clamp(extent - end * scale, -start * scale);
+    final dx = shift(
+      size.width,
+      frame.left,
+      frame.right,
+      size.width / 2 - focus.dx * scale,
+    );
+    final dy = shift(
+      size.height,
+      frame.top,
+      frame.bottom,
+      size.height * vertical - focus.dy * scale,
+    );
+    _controller.value = Matrix4.identity()
+      ..translateByDouble(dx, dy, 0, 1)
+      ..scaleByDouble(scale, scale, 1, 1);
+  }
+
+  void _toggle([Offset? tap]) {
+    final size = _size;
+    if (size == null) return;
+    if (_controller.value.getMaxScaleOnAxis() > 1.001) {
+      _controller.value = Matrix4.identity();
+      return;
+    }
+    final frame = _page(size);
+    final zoom = (size.width / frame.width).clamp(2.0, 6.0);
+    if (tap != null) {
+      _place(size, tap, zoom);
+      return;
+    }
+    _place(
+      size,
+      widget.reveal ? frame.topCenter : frame.bottomCenter,
+      zoom,
+      vertical: widget.reveal ? 0 : 1,
+    );
+  }
+
+  // A focal point is a fraction of the scan, not the surrounding viewport.
+  // Carry it through rotation even when the letterboxing changes axes.
+  void _resize(Size size) {
+    final old = _size;
+    if (old == size) return;
+    _size = size;
+    final scale = _controller.value.getMaxScaleOnAxis();
+    if (old == null || scale <= 1.001) return;
+    final before = _page(old);
+    final after = _page(size);
+    final focus = _controller.toScene(old.center(Offset.zero)) - before.topLeft;
+    final next =
+        after.topLeft +
+        Offset(
+          (focus.dx / before.width).clamp(0.0, 1.0) * after.width,
+          (focus.dy / before.height).clamp(0.0, 1.0) * after.height,
+        );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && size == _size) _place(size, next, scale);
+    });
+  }
 
   @override
   void dispose() {
@@ -266,46 +344,43 @@ class _ZoomPageState extends State<_ZoomPage> {
           ValueListenableBuilder(
             valueListenable: _controller,
             builder: (context, matrix, _) {
-              final fit = matrix.getMaxScaleOnAxis() <= 1;
+              final fit = matrix.getMaxScaleOnAxis() <= 1.001;
               return IconButton(
                 tooltip: fit ? 'Zoom in' : 'Fit page',
                 icon: Icon(
                   fit ? Icons.zoom_in_rounded : Icons.fit_screen_rounded,
                 ),
-                onPressed: () {
-                  final size = _viewport.currentContext!.size!;
-                  _controller.value = fit
-                      ? (Matrix4.identity()
-                          ..translateByDouble(
-                            -size.width / 2,
-                            widget.reveal ? 0 : -size.height,
-                            0,
-                            1,
-                          )
-                          ..scaleByDouble(2, 2, 1, 1))
-                      : Matrix4.identity();
-                },
+                onPressed: _toggle,
               );
             },
           ),
         ],
       ),
-      body: SizedBox.expand(
-        child: InteractiveViewer(
-          key: _viewport,
-          transformationController: _controller,
-          maxScale: 6,
-          child: Image.file(
-            widget.file,
-            semanticLabel: 'Page ${widget.number}',
-            fit: BoxFit.contain,
-            alignment: widget.reveal
-                ? Alignment.topCenter
-                : Alignment.bottomCenter,
-            frameBuilder: (_, image, _, _) => _ink(image, widget.inverted),
-            errorBuilder: (_, _, _) => _MissingScan(widget.number),
-          ),
-        ),
+      body: LayoutBuilder(
+        builder: (_, box) {
+          _resize(box.biggest);
+          return GestureDetector(
+            onDoubleTapDown: (d) => _tap = d.localPosition,
+            onDoubleTap: () => _toggle(_tap),
+            child: InteractiveViewer(
+              transformationController: _controller,
+              maxScale: 6,
+              child: Center(
+                child: AspectRatio(
+                  aspectRatio: widget.ratio,
+                  child: Image.file(
+                    widget.file,
+                    semanticLabel: 'Page ${widget.number}',
+                    fit: BoxFit.contain,
+                    frameBuilder: (_, image, _, _) =>
+                        _ink(image, widget.inverted),
+                    errorBuilder: (_, _, _) => _MissingScan(widget.number),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       ),
     ),
   );

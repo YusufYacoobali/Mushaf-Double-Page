@@ -55,6 +55,7 @@ class QuranPageView {
     Color highlightColor = const Color(0x5580643B),
     void Function(int logicalPage, double nx, double ny)? onTap,
     VoidCallback? onBackgroundTap,
+    ValueChanged<Offset>? onMarginTap,
     TransformationController? transformationController,
     AudioVerticalFollower? verticalFollower,
     ValueChanged<int>? onFocus,
@@ -86,7 +87,7 @@ class QuranPageView {
       ),
       builder: (viewport) => _BackgroundTapListener(
         pageSurfaceKey: viewport.pageKey(logicalPage),
-        onBackgroundTap: onBackgroundTap,
+        onMarginTap: onMarginTap ?? (_) => onBackgroundTap?.call(),
         builder: (pageSurfaceKey) => LayoutBuilder(
           builder: (context, constraints) {
             // v4 portrait zoom changes height only; phone pages always fill the
@@ -520,12 +521,12 @@ class _PageContent extends StatelessWidget {
 /// Observes taps without adding a recognizer to Flutter's gesture arena.
 /// This keeps two-finger scaling entirely owned by [InteractiveViewer].
 class _BackgroundTapListener extends StatefulWidget {
-  final VoidCallback? onBackgroundTap;
+  final ValueChanged<Offset> onMarginTap;
   final GlobalKey? pageSurfaceKey;
   final Widget Function(GlobalKey pageSurfaceKey) builder;
 
   const _BackgroundTapListener({
-    required this.onBackgroundTap,
+    required this.onMarginTap,
     required this.builder,
     this.pageSurfaceKey,
   });
@@ -562,7 +563,7 @@ class _BackgroundTapListenerState extends State<_BackgroundTapListener> {
   void _onPointerUp(PointerUpEvent event) {
     if (event.pointer != _primaryPointer) return;
     if (!_cancelTap && !_pageContains(event.position)) {
-      widget.onBackgroundTap?.call();
+      widget.onMarginTap(event.position);
     }
     _resetPointer();
   }

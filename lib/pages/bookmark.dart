@@ -40,7 +40,7 @@ class BookmarkWidget extends StatelessWidget {
     final title = label ?? bookmark.surah ?? 'Page ${bookmark.printedPage}';
     final detail = switch ((bookmark.isAyah, label != null)) {
       (true, true) => bookmark.location,
-      (true, false) => 'Ayah ${bookmark.ayah}',
+      (true, false) => '${bookmark.surahNumber}:${bookmark.ayah}',
       (false, true) => bookmark.surah ?? 'Page bookmark',
       (false, false) => 'Page bookmark',
     };
@@ -60,7 +60,7 @@ class BookmarkWidget extends StatelessWidget {
             box.maxWidth < MediaQuery.textScalerOf(context).scale(14) * 20;
         final stacked = compact || position != null;
         final narrow =
-            box.maxWidth < 266 ||
+            box.maxWidth < 276 ||
             box.maxWidth < MediaQuery.textScalerOf(context).scale(14) * 17;
         final move = onMove == null
             ? null
@@ -68,7 +68,8 @@ class BookmarkWidget extends StatelessWidget {
                 message: 'Move $title here',
                 child: TextButton(
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 36),
+                    minimumSize: const Size(0, 40),
+                    tapTargetSize: MaterialTapTargetSize.padded,
                     foregroundColor: p.accent,
                     backgroundColor: p.accentSoft,
                     padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -130,6 +131,7 @@ class BookmarkWidget extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 15,
+                            fontFamilyFallback: const ['NotoNaskh'],
                             fontWeight: FontWeight.w700,
                             color: p.surfaceText,
                           ),

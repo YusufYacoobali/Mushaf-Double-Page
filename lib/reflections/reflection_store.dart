@@ -52,19 +52,35 @@ class Reflection {
 
   /// Keep a match deep in a long reflection visible. Work on word
   /// boundaries in the original text so diacritics and emoji stay intact.
-  String excerpt(String query) {
+  ({String before, String match, String after}) excerpt(String query) {
+    final plain = (before: body, match: '', after: '');
     final term = _normalise(query);
-    if (term.isEmpty || body.length < 90) return body;
+    if (term.isEmpty || _reference.hasMatch(term)) return plain;
     final offset = _normalise(body).indexOf(term);
-    if (offset < 40) return body;
+    if (offset < 0) return plain;
     final words = RegExp(r'[^\s-]+').allMatches(body);
     int start = 0, position = 0;
+    int? hit;
     for (final word in words) {
-      if (position > offset - 25) break;
-      start = word.start;
-      position += _normalise(word[0]!).length + 1;
+      final length = _normalise(word[0]!).length;
+      if (length == 0) continue;
+      if (body.length >= 90 && offset >= 40 && position <= offset - 25) {
+        start = word.start;
+      }
+      position += length;
+      if (position > offset) hit ??= word.start;
+      if (hit != null && position >= offset + term.length) {
+        // Leave room for the match even in a short, many-line note.
+        if (body.substring(start, hit).split('\n').length > 3) start = hit;
+        return (
+          before: '${start == 0 ? '' : '… '}${body.substring(start, hit)}',
+          match: body.substring(hit, word.end),
+          after: body.substring(word.end),
+        );
+      }
+      position++;
     }
-    return start == 0 ? body : '… ${body.substring(start)}';
+    return plain;
   }
 
   static List<Reflection> search(List<Reflection> entries, String query) {

@@ -44,6 +44,7 @@ class _KhatmPageState extends State<KhatmPage> {
   bool _loading = true, _saving = false, _failed = false;
   int _days = 30;
   bool _group = false, _invalid = false;
+  bool _showEarlier = false;
   final _scroll = ScrollController();
 
   @override
@@ -97,15 +98,19 @@ class _KhatmPageState extends State<KhatmPage> {
     if (!mounted) return;
     await _load();
     if (!mounted) return;
-    setState(() => _saving = false);
+    final dayChanged =
+        previous?.day != _plan?.day || previous?.complete != _plan?.complete;
+    final collapse = _showEarlier && previous?.read != _plan?.read;
+    setState(() {
+      _saving = false;
+      if (dayChanged || collapse) _showEarlier = false;
+    });
     if (error != null) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(error)));
     }
-    if ((previous?.day != _plan?.day ||
-            previous?.complete != _plan?.complete) &&
-        _scroll.hasClients) {
+    if (!_group && (dayChanged || collapse) && _scroll.hasClients) {
       _scroll.jumpTo(0);
     }
   }
@@ -357,9 +362,12 @@ class _KhatmPageState extends State<KhatmPage> {
     final p = AppPalette.of(context);
     final start = plan.dayStart;
     final end = plan.dayEnd;
+    final earlier = plan.read - start;
+    final firstVisible = earlier >= 2 && !_showEarlier ? plan.read : start;
     final day = plan.portion(plan.day);
     final next = plan.remaining;
     final target = widget.currentAyah;
+    final short = MediaQuery.sizeOf(context).height < 460;
     final convention = plan.madani ? 'Madani' : 'Indo-Pak';
     return (
       summary: [
@@ -413,7 +421,22 @@ class _KhatmPageState extends State<KhatmPage> {
                     style: _title(p),
                   ),
                 ),
-                for (int i = start; i < end; i++) ...[
+                if (earlier >= 2)
+                  TextButton.icon(
+                    onPressed: () =>
+                        setState(() => _showEarlier = !_showEarlier),
+                    icon: Icon(
+                      _showEarlier
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                    ),
+                    label: Text(
+                      _showEarlier
+                          ? 'Hide earlier parts'
+                          : 'Show $earlier completed parts',
+                    ),
+                  ),
+                for (int i = firstVisible; i < end; i++) ...[
                   if (i != start) const Divider(indent: 18, endIndent: 18),
                   _quarter(context, plan, i),
                 ],
@@ -439,19 +462,22 @@ class _KhatmPageState extends State<KhatmPage> {
         ] else
           GlassPanel(
             child: Padding(
-              padding: const EdgeInsets.all(18),
+              padding: EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: short ? 12 : 18,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Revisit a juz', style: _title(p)),
-                  const SizedBox(height: 14),
+                  SizedBox(height: short ? 8 : 14),
                   Align(
                     alignment: Alignment.center,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 318),
                       child: Wrap(
                         spacing: 6,
-                        runSpacing: 6,
+                        runSpacing: short ? 4 : 6,
                         children: [
                           for (int i = 0; i < 30; i++)
                             OutlinedButton(
@@ -485,6 +511,10 @@ class _KhatmPageState extends State<KhatmPage> {
   Widget _quarter(BuildContext context, KhatmPlan plan, int i) {
     final p = AppPalette.of(context);
     final current = i == plan.read;
+    final textButton =
+        MediaQuery.sizeOf(context).width >= 360 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 18;
+    final mark = _saving ? null : () => _save(plan.markRead());
     final full = plan.range(i, i + 1);
     final range = current
         ? (first: plan.remaining!.first, last: full.last)
@@ -536,14 +566,26 @@ class _KhatmPageState extends State<KhatmPage> {
             ),
             Padding(
               padding: const EdgeInsets.only(right: 8),
-              child: current
+              child: current && textButton
+                  ? Tooltip(
+                      message: 'Mark $label as read',
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          side: BorderSide(color: p.accent),
+                        ),
+                        onPressed: mark,
+                        child: const Text('Mark read'),
+                      ),
+                    )
+                  : current
                   ? IconButton(
                       tooltip: 'Mark $label as read',
                       icon: Icon(
                         Icons.radio_button_unchecked_rounded,
                         color: p.accent,
                       ),
-                      onPressed: _saving ? null : () => _save(plan.markRead()),
+                      onPressed: mark,
                     )
                   : SizedBox.square(
                       dimension: 48,

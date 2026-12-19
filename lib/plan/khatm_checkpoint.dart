@@ -41,10 +41,10 @@ Future<bool> confirmKhatmCheckpoint(
               Text(
                 added == 1
                     ? 'Only ${verseRef(verse)} will be marked as read.'
-                    : 'This marks ${ayahCount(added)} read, from ${verseRef(today.first)} through ${verseRef(verse)}, including both ends.',
+                    : 'Mark ${ayahCount(added)} from ${verseRef(today.first)} through ${verseRef(verse)} as read.',
               ),
               const SizedBox(height: 12),
-              Text('Today’s target is ${verseRef(today.last)}. $result'),
+              Text(result),
             ],
           ),
           actions: [

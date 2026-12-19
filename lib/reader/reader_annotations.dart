@@ -132,7 +132,7 @@ mixin _ReaderAnnotations on State<MyPDFViewer> {
   }
 
   /// Add or remove a single-ayah bookmark (toggled from the translation view).
-  Future<void> _toggleAyahBookmark(
+  Future<bool> _toggleAyahBookmark(
     int surah,
     int ayah,
     int page,
@@ -163,14 +163,16 @@ mixin _ReaderAnnotations on State<MyPDFViewer> {
     });
     try {
       await StorageManager.saveBookmarks(next, mushaf: edition);
+      return true;
     } catch (_) {
-      if (!mounted || !identical(_bookmarks, next)) return;
+      if (!mounted || !identical(_bookmarks, next)) return false;
       setState(() => _bookmarks = before);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Could not save bookmark changes. Please try again.'),
         ),
       );
+      return false;
     }
   }
 

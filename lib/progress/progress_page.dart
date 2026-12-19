@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../components/adaptive_surface.dart';
@@ -12,24 +13,63 @@ import 'reading_journal.dart';
 import 'reading_log.dart';
 
 class ProgressPage extends StatefulWidget {
-  const ProgressPage({super.key});
+  const ProgressPage({super.key, this.now});
+  final DateTime Function()? now;
   @override
   State<ProgressPage> createState() => _ProgressPageState();
 }
 
-class _ProgressPageState extends State<ProgressPage> {
+class _ProgressPageState extends State<ProgressPage>
+    with WidgetsBindingObserver {
   JourneyStats? _stats;
   ReadingLog? _log;
   bool _loadFailed = false;
-  late final DateTime _today;
+  late DateTime _today;
   late DateTime _month;
+  Timer? _midnight;
+  DateTime get _now => widget.now?.call() ?? DateTime.now();
 
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _today = DateTime.utc(now.year, now.month, now.day);
+    WidgetsBinding.instance.addObserver(this);
+    final now = _now;
+    _today = Passage.civilDate(now);
+    _watchDate(now);
     _month = DateTime.utc(now.year, now.month);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _midnight?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _midnight?.cancel();
+    if (state == AppLifecycleState.resumed) _refreshDate();
+  }
+
+  void _watchDate(DateTime now) {
+    // The next local midnight need not be 24 hours after the previous one.
+    final midnight = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(midnight.difference(now), _refreshDate);
+  }
+
+  void _refreshDate() {
+    final now = _now;
+    _watchDate(now);
+    final day = Passage.civilDate(now);
+    if (_today == day) return;
+    setState(() {
+      if (DateUtils.isSameMonth(_today, _month) || _month.isAfter(day)) {
+        _month = DateTime.utc(day.year, day.month);
+      }
+      _today = day;
+    });
     _load();
   }
 
@@ -38,7 +78,7 @@ class _ProgressPageState extends State<ProgressPage> {
     if (refresh) setState(() => _loadFailed = false);
     try {
       await AppTimeTracker.instance.flush();
-      final stats = await JourneyStore.load(refresh: refresh);
+      final stats = await JourneyStore.load(now: _now, refresh: refresh);
       await _loadLog(refresh: refresh);
       if (mounted) setState(() => _stats = stats);
     } catch (_) {
@@ -283,11 +323,16 @@ class _ProgressPageState extends State<ProgressPage> {
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: AppPalette.of(context).surface,
-    showDragHandle: true,
+    showDragHandle: MediaQuery.sizeOf(context).height >= 480,
     builder: (ctx) => SafeArea(
       top: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        padding: EdgeInsets.fromLTRB(
+          24,
+          MediaQuery.sizeOf(ctx).height < 480 ? 12 : 0,
+          24,
+          24,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -322,17 +367,17 @@ class _ProgressPageState extends State<ProgressPage> {
                       (
                         Icons.calendar_today_outlined,
                         'Active days',
-                        'Gold marks days you opened the reader or listened to an ayah. The ring marks today. A streak counts consecutive active days.',
+                        'Gold marks days you opened the reader or listened. The ring marks today. Consecutive active days form a streak.',
                       ),
                       (
                         Icons.bookmark_added_outlined,
                         'What I read',
-                        'A dot marks a day you logged a passage. Only entries you add count here. Each ayah counts once as covered and each additional reading counts as a reread.',
+                        'Dots mark passages you logged. These entries do not change your streak. Each repeat of an ayah counts as a reread.',
                       ),
                       (
                         Icons.auto_stories_outlined,
                         'Reader',
-                        'Time in reader measures how long the reader was visible. Page visits include revisits. A translation counts after about two seconds on screen.',
+                        'Page visits include revisits. Reader time counts when the reader is visible. Translations count after about two seconds on screen.',
                       ),
                       (
                         Icons.headphones_rounded,
@@ -342,7 +387,7 @@ class _ProgressPageState extends State<ProgressPage> {
                       (
                         Icons.schedule_rounded,
                         'Time',
-                        'Listening can overlap with reading or continue in the background. App time counts only when the app is in front.',
+                        'App time excludes background listening. Reading and listening times can overlap.',
                       ),
                     ])
                       SizedBox(

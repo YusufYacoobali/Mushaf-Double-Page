@@ -42,7 +42,7 @@ class TranslationAyahRow extends StatelessWidget {
   final bool first, last, isFocused, isBookmarked, canBookmark;
   final bool isPortionEnd;
   final Set<String> translationsSeen, collapsedTranslations, collapsedTafseers;
-  final VoidCallback onBookmark;
+  final VoidCallback? onBookmark;
   final VoidCallback? onOpenMushaf, onCompare, onResumeHere;
   final ValueChanged<String> onToggleTranslation, onToggleTafseer;
 

@@ -12,11 +12,12 @@ class ReaderAudioSelection {
     this.onPractice,
     this.onReflect,
     this.onTools,
+    this.onClear,
   });
   final String reference;
   final bool bookmarked;
   final VoidCallback onBookmark, onTranslate;
-  final VoidCallback? onPlaySelected, onPractice, onReflect, onTools;
+  final VoidCallback? onPlaySelected, onPractice, onReflect, onTools, onClear;
 }
 
 /// Compact playback controls that belong to the reader dock in either layout.
@@ -80,6 +81,41 @@ class ReaderAudioControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = selection;
+    final clear = playbackActive ? null : selected?.onClear;
+    Widget clearSelection() => Tooltip(
+      message: 'Clear selection',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: clear,
+        child: SizedBox(
+          height: portrait ? 42 : 36,
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    reference,
+                    style: TextStyle(
+                      color: palette.text,
+                      fontSize: portrait ? 14 : 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.cancel_rounded,
+                    size: portrait ? 18 : 15,
+                    color: palette.muted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     final buttons = [
       if (!playbackActive && selected?.onTools != null)
         _button('Study tools', Icons.grid_view_rounded, selected!.onTools)
@@ -154,29 +190,32 @@ class ReaderAudioControls extends StatelessWidget {
                 'Selected',
                 style: TextStyle(color: palette.text, fontSize: 8),
               ),
-            InkWell(
-              onTap: selected?.onPlaySelected ?? onSettings,
-              borderRadius: BorderRadius.circular(12),
-              child: Tooltip(
-                message: selected?.onPlaySelected != null
-                    ? 'Play selected ayah'
-                    : '$title\n$subtitle${selected == null ? '' : '\nAyah actions: ${selected.reference}'}',
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      selected?.reference ?? reference,
-                      style: TextStyle(
-                        color: palette.text,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+            if (clear != null)
+              clearSelection()
+            else
+              InkWell(
+                onTap: selected?.onPlaySelected ?? onSettings,
+                borderRadius: BorderRadius.circular(12),
+                child: Tooltip(
+                  message: selected?.onPlaySelected != null
+                      ? 'Play selected ayah'
+                      : '$title\n$subtitle${selected == null ? '' : '\nAyah actions: ${selected.reference}'}',
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        selected?.reference ?? reference,
+                        style: TextStyle(
+                          color: palette.text,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
             ...buttons,
             const SizedBox(height: 6),
           ],
@@ -201,60 +240,64 @@ class ReaderAudioControls extends StatelessWidget {
             return Row(
               children: [
                 Expanded(
-                  child: Tooltip(
-                    message: selected?.onPlaySelected != null
-                        ? 'Play selected ayah'
-                        : '$title\n$subtitle${selected == null ? '' : '\nAyah actions: ${selected.reference}'}',
-                    child: InkWell(
-                      onTap: selected?.onPlaySelected ?? onSettings,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (large)
-                            Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  selected?.reference ?? reference,
-                                  semanticsLabel: '$title, $subtitle',
-                                  style: TextStyle(
-                                    color: palette.text,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
+                  child: clear != null
+                      ? clearSelection()
+                      : Tooltip(
+                          message: selected?.onPlaySelected != null
+                              ? 'Play selected ayah'
+                              : '$title\n$subtitle${selected == null ? '' : '\nAyah actions: ${selected.reference}'}',
+                          child: InkWell(
+                            onTap: selected?.onPlaySelected ?? onSettings,
+                            borderRadius: BorderRadius.circular(12),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (large)
+                                  Flexible(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        selected?.reference ?? reference,
+                                        semanticsLabel: '$title, $subtitle',
+                                        style: TextStyle(
+                                          color: palette.text,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else ...[
+                                  Text(
+                                    !playbackActive && available < 400
+                                        ? reference
+                                        : title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: palette.text,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
-                                ),
-                              ),
-                            )
-                          else ...[
-                            Text(
-                              !playbackActive && available < 400
-                                  ? reference
-                                  : title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: palette.text,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: palette.text.withValues(
+                                        alpha: .86,
+                                      ),
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: palette.text.withValues(alpha: .86),
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
+                          ),
+                        ),
                 ),
                 const SizedBox(width: 4),
                 for (final button in buttons)

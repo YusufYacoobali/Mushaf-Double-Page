@@ -218,7 +218,7 @@ class _LessonBarState extends State<LessonBar> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       sheetAnimationStyle: AppMotion.style(context),
-      builder: (ctx) => _LessonSheet(list: list, mushaf: widget.here.mushaf),
+      builder: (ctx) => _LessonSheet(list: list, here: widget.here),
     );
     if (!mounted) return;
     if (stop != null) widget.onOpen(stop);
@@ -261,7 +261,11 @@ class _LessonBarState extends State<LessonBar> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(icon, size: 20),
+                      Icon(
+                        icon,
+                        size: 20,
+                        color: tap == null ? Colors.white54 : color,
+                      ),
                       if (!compact) ...[
                         const SizedBox(width: 6),
                         Flexible(
@@ -269,7 +273,8 @@ class _LessonBarState extends State<LessonBar> {
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
+                              color: tap == null ? Colors.white54 : color,
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                             ),
@@ -331,17 +336,35 @@ class _LessonBarState extends State<LessonBar> {
 }
 
 class _LessonSheet extends StatefulWidget {
-  const _LessonSheet({required this.list, required this.mushaf});
+  const _LessonSheet({required this.list, required this.here});
   final LessonList list;
-  final String mushaf;
+  final LessonStop here;
   @override
   State<_LessonSheet> createState() => _LessonSheetState();
 }
 
 class _LessonSheetState extends State<_LessonSheet> {
   late LessonList _list = widget.list;
+  ({LessonList list, int index})? _undo;
   String? _message;
   bool _busy = false;
+
+  Future<void> _update(LessonList next, {int? removed}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final saved = await next.save();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (saved) {
+        _undo = removed == null ? null : (list: _list, index: removed);
+        _list = next;
+      }
+      _message = saved
+          ? null
+          : 'Couldn’t update your lesson. Please try again.';
+    });
+  }
 
   Future<void> _clear() async {
     final confirm = await showDialog<bool>(
@@ -365,21 +388,13 @@ class _LessonSheetState extends State<_LessonSheet> {
       ),
     );
     if (confirm != true || !mounted) return;
-    setState(() => _busy = true);
-    const next = LessonList([]);
-    final saved = await next.save();
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      if (saved) _list = next;
-      _message = saved ? null : 'Couldn’t clear the list. Please try again.';
-    });
+    await _update(const LessonList([]));
   }
 
   Future<void> _copy() async {
     try {
       await Clipboard.setData(
-        ClipboardData(text: _list.references(widget.mushaf)),
+        ClipboardData(text: _list.references(widget.here.mushaf)),
       );
       if (mounted) setState(() => _message = 'References copied');
     } catch (_) {
@@ -391,6 +406,9 @@ class _LessonSheetState extends State<_LessonSheet> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final stops = _list.stops;
+    final undo = _undo;
+    // Keep Undo exactly where the removed row was, even far down the list.
+    final rows = undo?.list.stops ?? stops;
     return GlassSheet(
       child: SafeArea(
         top: false,
@@ -401,7 +419,7 @@ class _LessonSheetState extends State<_LessonSheet> {
           child: ListView.builder(
             shrinkWrap: true,
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
-            itemCount: stops.length + 1,
+            itemCount: rows.length + 1,
             itemBuilder: (context, i) {
               if (i == 0) {
                 return Column(
@@ -427,9 +445,9 @@ class _LessonSheetState extends State<_LessonSheet> {
                       ],
                     ),
                     Text(
-                      stops.isEmpty
+                      rows.isEmpty
                           ? 'Use Go to for the teacher’s ayah or printed page. Tap Keep to collect references here, in lesson order.'
-                          : 'Only the references you keep are saved on this device. Open one to revisit it.',
+                          : 'Tap an ayah to revisit it. This list stays on your device.',
                       style: TextStyle(color: p.surfaceText, height: 1.5),
                     ),
                     if (stops.isNotEmpty) ...[
@@ -456,21 +474,60 @@ class _LessonSheetState extends State<_LessonSheet> {
                   ],
                 );
               }
-              final stop = stops[i - 1], v = stop.verse;
-              return ListTile(
-                enabled: !_busy,
-                leading: Text(
-                  '$i',
-                  style: TextStyle(
-                    color: p.accent,
-                    fontWeight: FontWeight.bold,
+              final stop = rows[i - 1], v = stop.verse;
+              final ref = '${v.$1}:${v.$2}';
+              if (undo != null && undo.index == i - 1) {
+                return Semantics(
+                  liveRegion: true,
+                  child: ListTile(
+                    title: Text('Removed $ref'),
+                    trailing: TextButton(
+                      onPressed: _busy ? null : () => _update(undo.list),
+                      child: const Text('Undo'),
+                    ),
                   ),
+                );
+              }
+              final index = undo != null && i - 1 > undo.index ? i - 2 : i - 1;
+              final selected = v == widget.here.verse;
+              return Material(
+                color: selected ? p.accentSoft : Colors.transparent,
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  contentPadding: const EdgeInsetsDirectional.only(
+                    start: 14,
+                    end: 4,
+                  ),
+                  minLeadingWidth: 20,
+                  selected: selected,
+                  selectedColor: p.surfaceText,
+                  enabled: !_busy,
+                  leading: Text(
+                    '${index + 1}',
+                    style: TextStyle(
+                      color: p.accent,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  title: Text(
+                    '${surahNameFromNumber(v.$1, widget.here.mushaf)} · $ref',
+                    style: TextStyle(
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Remove $ref from list',
+                    icon: const Icon(
+                      Icons.remove_circle_outline_rounded,
+                      size: 21,
+                    ),
+                    onPressed: _busy
+                        ? null
+                        : () => _update(_list.toggle(stop), removed: index),
+                  ),
+                  onTap: () => Navigator.pop(context, stop),
                 ),
-                title: Text(
-                  '${surahNameFromNumber(v.$1, widget.mushaf)} · ${v.$1}:${v.$2}',
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.pop(context, stop),
               );
             },
           ),

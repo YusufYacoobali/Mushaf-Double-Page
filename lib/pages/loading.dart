@@ -39,7 +39,14 @@ class _LoadingScreenState extends State<LoadingScreen> {
       } catch (error) {
         debugPrint('Could not update first launch preferences: $error');
       }
-      if (edition.legacy) {
+      // A cancelled transfer can still leave 1441H installed. Honor “Keep
+      // reading offline” for both the automatic switch and the upgrade offer
+      // while Classic is usable. Otherwise allow recovery from a local copy.
+      final considerUpgrade =
+          edition.legacy &&
+          (state != LocalMushaf.ready ||
+              !await StorageManager.madaniUpgradeDeferred);
+      if (considerUpgrade) {
         try {
           if (await StorageManager.upgradeClassicIfReady()) {
             _read();
@@ -50,9 +57,7 @@ class _LoadingScreenState extends State<LoadingScreen> {
         }
       }
       if (state == LocalMushaf.ready) {
-        if (edition.legacy &&
-            !await StorageManager.madaniUpgradeDeferred &&
-            mounted) {
+        if (considerUpgrade && mounted) {
           try {
             final upgraded = await MushafPicker.offerMadaniUpgrade(context);
             if (!upgraded) await StorageManager.deferMadaniUpgrade();

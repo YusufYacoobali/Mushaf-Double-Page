@@ -232,6 +232,10 @@ void main() {
   testWidgets(
     'only reveals the complete accessible text after recall, once per split ayah',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      final longVerse = 'Complete verse fixture ' * 30;
       const channel = MethodChannel('com.tekartik.sqflite');
       databaseFactory = databaseFactorySqflitePlugin;
       binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
@@ -242,7 +246,7 @@ void main() {
           return {
             'columns': ['ayah', 'text'],
             'rows': [
-              [13, 'Complete verse fixture'],
+              [13, longVerse],
             ],
           };
         }
@@ -263,9 +267,19 @@ void main() {
       await tap(tester, read);
       expect(find.text('Across both pages · 2:13'), findsOneWidget);
       final text = tester.widget<SelectableText>(find.byType(SelectableText));
-      expect(text.data, 'Complete verse fixture');
+      expect(text.data, longVerse);
       expect(text.textDirection, TextDirection.rtl);
-      await tap(tester, find.byTooltip('Close text'));
+      tester.view.physicalSize = const Size(844, 390);
+      await tester.pumpAndSettle();
+      final close = find.byTooltip('Close text').hitTestable();
+      final pinned = tester.getCenter(close);
+      final label = find.text('Across both pages · 2:13');
+      final before = tester.getTopLeft(label).dy;
+      await tester.drag(label, const Offset(0, -120));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(label).dy, lessThan(before));
+      expect(tester.getCenter(close), pinned);
+      await tap(tester, close);
       await tap(tester, find.text('Hide next page'));
       expect(read, findsNothing);
     },
@@ -335,7 +349,9 @@ void main() {
       await tester.enterText(find.byType(TextField), '848');
       await tap(tester, find.text('Practise'));
       expect(find.text('Enter a page in this range.'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '٦');
+      await tester.enterText(find.byType(TextField), '\u200f٦');
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a page in this range.'), findsNothing);
       tester.view.physicalSize = const Size(844, 390);
       await tester.pumpAndSettle();
       await tap(tester, find.text('Practise'));
@@ -375,5 +391,47 @@ void main() {
     expect(find.textContaining('Saved turn '), findsNothing);
     await tap(tester, find.text('Reveal next page'));
     expect(find.text('Read in context').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('zoom follows the same part of the scan across rotation', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    await open(tester);
+    expect(find.text('Continue ayah 2:13 from memory.'), findsOneWidget);
+    await tap(tester, find.byTooltip('Zoom page 4'));
+    final viewer = find.byType(InteractiveViewer);
+    final scan = find.descendant(
+      of: viewer,
+      matching: find.byType(AspectRatio),
+    );
+    double fraction() {
+      final bounds = tester.getRect(scan);
+      return (tester.getCenter(viewer).dy - bounds.top) / bounds.height;
+    }
+
+    await tap(tester, find.byTooltip('Zoom in'));
+    final focus = fraction();
+    expect(focus, greaterThan(.5));
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Fit page').hitTestable(), findsOneWidget);
+    expect(fraction(), closeTo(focus, .01));
+    await tap(tester, find.byTooltip('Fit page'));
+    expect(fraction(), closeTo(.5, .01));
+    // Tapping the blank margin must not enlarge an empty area.
+    final margin = tester.getRect(viewer).centerLeft + const Offset(16, 0);
+    await tester.tapAt(margin);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(margin);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Fit page'), findsOneWidget);
+    expect(tester.getRect(scan).contains(tester.getCenter(viewer)), isTrue);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Reveal next page'), findsOneWidget);
+    expect(find.text('Continues 2:13'), findsNothing);
   });
 }

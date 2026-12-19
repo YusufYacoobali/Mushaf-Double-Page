@@ -24,21 +24,27 @@ String _repeatProgress(QuranAudioController controller) {
   if (controller.currentOccurrence?.item != controller.currentItem) return '';
   final number = controller.currentRepeat ?? 1;
   final total = plan.repeatCount;
-  final label = plan.repeatMode == AudioRepeatMode.range ? 'Pass' : 'Repeat';
-  return total == 1 ? '' : ' · $label $number/${total ?? '∞'}';
+  final label = plan.repeatMode == AudioRepeatMode.range ? 'Pass' : 'Play';
+  if (total == null) return ' · Loop $number';
+  return total == 1 ? '' : ' · $label $number of $total';
 }
 
-bool _hasNext(QuranAudioController c) {
+bool _atLastAyah(QuranAudioController c) {
   final item = c.currentItem;
   final plan = c.plan;
   if (item == null || plan == null) return false;
-  if (item.isIntroduction) return true;
+  if (item.isIntroduction) return false;
   final last = plan.effectiveSurahs.last;
   final end = plan.sourceMode == AudioSourceMode.playlist
       ? quranAyahCounts[last - 1]
       : plan.effectiveToAyah;
-  return item.surah != last ||
-      item.ayah != end ||
+  return item.surah == last && item.ayah == end;
+}
+
+bool _hasNext(QuranAudioController c) {
+  final plan = c.plan;
+  if (plan == null || c.currentItem == null) return false;
+  return !_atLastAyah(c) ||
       (plan.repeatMode == AudioRepeatMode.range &&
           (plan.infiniteRepeat ||
               (c.currentRepeat ?? 1) < plan.visibleRepeatCount));
@@ -46,16 +52,19 @@ bool _hasNext(QuranAudioController c) {
 
 /// Transport always controls the live recording, even during draft edits.
 class _Transport extends StatelessWidget {
-  const _Transport(this.controller, {this.navigation = true});
+  const _Transport(this.controller, {this.navigation = true, this.onReplace});
   final QuranAudioController controller;
   final bool navigation;
+  final VoidCallback? onReplace;
 
   @override
   Widget build(BuildContext context) {
     final c = controller;
     final preparing = c.preparing && !c.paused;
     final failed = c.phase == QuranPlaybackPhase.failed;
-    final label = preparing
+    final label = onReplace != null
+        ? 'Play selection'
+        : preparing
         ? c.statusLabel
         : failed
         ? 'Retry'
@@ -63,14 +72,18 @@ class _Transport extends StatelessWidget {
         ? 'Resume'
         : 'Pause';
     final primary = FilledButton.icon(
-      onPressed: preparing
-          ? null
-          : failed
-          ? c.retry
-          : c.togglePlayPause,
+      onPressed:
+          onReplace ??
+          (preparing
+              ? null
+              : failed
+              ? c.retry
+              : c.togglePlayPause),
       style: _playStyle(),
       icon: Icon(
-        preparing
+        onReplace != null
+            ? Icons.play_arrow_rounded
+            : preparing
             ? Icons.hourglass_empty_rounded
             : failed
             ? Icons.refresh_rounded
@@ -84,6 +97,7 @@ class _Transport extends StatelessWidget {
       onPressed: c.stop,
       style: OutlinedButton.styleFrom(
         foregroundColor: Colors.white,
+        backgroundColor: navigation ? null : _jade,
         side: const BorderSide(color: Colors.white54),
         minimumSize: const Size(58, 48),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -98,7 +112,7 @@ class _Transport extends StatelessWidget {
       icon: const Icon(Icons.replay_rounded),
     );
     final next = IconButton(
-      tooltip: 'Next ayah',
+      tooltip: _atLastAyah(c) ? 'Next pass' : 'Next ayah',
       color: _gold,
       onPressed: c.seekNext,
       icon: const Icon(Icons.skip_next_rounded),
@@ -145,7 +159,7 @@ class _PlayerPanel extends StatelessWidget {
   final ValueChanged<AudioPlaybackPlan> onRestore;
   final VoidCallback onChooseReciter;
 
-  String _summary() {
+  String _summary(AudioPlaybackPlan selection) {
     final count = selection.uniqueAyahCount;
     final plays = selection.repeatCount;
     if (count == 1) {
@@ -183,6 +197,15 @@ class _PlayerPanel extends StatelessWidget {
           !item.isIntroduction &&
           c.currentOccurrence?.item == item &&
           c.totalItems > 1;
+      final separateIndex =
+          MediaQuery.textScalerOf(context).scale(13) > 16 || c.totalItems > 999;
+      final position = showIndex
+          ? Text(
+              '${c.currentIndex! + 1} of ${c.totalItems} ayahs',
+              semanticsLabel: 'Ayah ${c.currentIndex! + 1} of ${c.totalItems}',
+              style: const TextStyle(color: _pale, fontSize: 13),
+            )
+          : null;
       final download = c.downloadState;
       final failed = c.phase == QuranPlaybackPhase.failed;
       final showDownload =
@@ -204,11 +227,16 @@ class _PlayerPanel extends StatelessWidget {
                   'recordings unavailable',
                 )
           : 'Playback saves audio for offline use.';
-      final status = failed
+      // Changing reciter after an error edits the draft. Retry would still
+      // use the failed recording. Make the pending replacement explicit.
+      final replace = failed && edited;
+      final status = replace
+          ? '${selection.reciter.name} · ${_summary(selection)}'
+          : failed
           ? c.error ?? 'Unable to play this recording'
           : live && item != null
           ? item.label
-          : _summary();
+          : _summary(live ? active! : selection);
       return Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
@@ -224,7 +252,7 @@ class _PlayerPanel extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  failed
+                  failed && !replace
                       ? Icons.error_outline_rounded
                       : Icons.headphones_rounded,
                   color: _gold,
@@ -241,18 +269,14 @@ class _PlayerPanel extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (showIndex && !failed)
+                if (position != null && !failed && !separateIndex)
                   Padding(
                     padding: const EdgeInsets.only(left: 6),
-                    child: Text(
-                      '${c.currentIndex! + 1} / ${c.totalItems}',
-                      semanticsLabel:
-                          'Ayah ${c.currentIndex! + 1} of ${c.totalItems}',
-                      style: const TextStyle(color: _pale, fontSize: 13),
-                    ),
+                    child: position,
                   ),
               ],
             ),
+            if (position != null && !failed && separateIndex) position,
             if (live && !failed && item != null)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -265,7 +289,7 @@ class _PlayerPanel extends StatelessWidget {
                   ),
                 ),
               ),
-            if (failed)
+            if (failed && !replace)
               Wrap(
                 children: [
                   TextButton(
@@ -280,6 +304,8 @@ class _PlayerPanel extends StatelessWidget {
                       child: Text(
                         c.isIntroduction
                             ? 'Continue without Bismillah'
+                            : _atLastAyah(c)
+                            ? 'Next pass'
                             : 'Skip ayah',
                       ),
                     ),
@@ -290,9 +316,20 @@ class _PlayerPanel extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(notice, style: const TextStyle(color: _pale)),
               ),
-            if (!failed) const SizedBox(height: 10),
+            if (replace)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Replaces the unavailable audio by ${active!.reciter.name}.',
+                  style: const TextStyle(color: _pale, fontSize: 13),
+                ),
+              ),
+            if (!failed || replace) const SizedBox(height: 10),
             if (live)
-              _Transport(c)
+              _Transport(
+                c,
+                onReplace: replace ? () => c.playPlan(selection) : null,
+              )
             else
               FilledButton.icon(
                 onPressed: () => c.playPlan(selection),
@@ -309,12 +346,13 @@ class _PlayerPanel extends StatelessWidget {
                     onPressed: () => onRestore(active),
                     child: const Text('Discard edits'),
                   ),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(foregroundColor: _gold),
-                    onPressed: () => c.playPlan(selection),
-                    icon: const Icon(Icons.play_arrow_rounded, size: 19),
-                    label: const Text('Play selection'),
-                  ),
+                  if (!replace)
+                    TextButton.icon(
+                      style: TextButton.styleFrom(foregroundColor: _gold),
+                      onPressed: () => c.playPlan(selection),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 19),
+                      label: const Text('Play selection'),
+                    ),
                 ],
               ),
             if (download.active || !failed) ...[

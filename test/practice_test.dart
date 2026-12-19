@@ -135,6 +135,7 @@ void main() {
     await tap(tester, 'Reveal ayah');
     expect(find.text('ثَ'), findsOneWidget);
     await tap(tester, 'Remembered');
+    expect(find.textContaining('From earlier practice'), findsOneWidget);
     await tap(tester, 'Review 1 ayah');
     expect(find.text('1 of 1'), findsOneWidget);
     await tap(tester, 'Reveal ayah');
@@ -308,5 +309,35 @@ void main() {
     await tap(tester, 'Remembered');
     expect(find.textContaining('Continue to'), findsNothing);
     expect((await PracticeProgress.load()).passage, isNull);
+    await tap(tester, 'Done');
+    expect(find.text('Ayah 7'), findsNWidgets(2));
+    expect(find.text('Ayah 2'), findsNothing);
+  });
+
+  testWidgets('a word hint and its controls stay put through rotation', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await tap(tester, 'Start practice');
+    final reveal = find.text('Reveal ayah').hitTestable();
+    final before = tester.getCenter(reveal);
+    await tap(tester, 'First word');
+    expect(tester.getCenter(reveal), before);
+    expect(find.text(sample), findsNothing);
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    expect(find.text('۞ أَ').hitTestable(), findsOneWidget);
+    await tap(tester, 'Next word');
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(find.text('۞ أَ  بَ ۚ'), findsOneWidget);
+    expect(tester.getCenter(reveal), before);
+    await tap(tester, 'Hide hint');
+    expect(find.text('First word'), findsOneWidget);
+    expect(tester.getCenter(reveal), before);
   });
 }

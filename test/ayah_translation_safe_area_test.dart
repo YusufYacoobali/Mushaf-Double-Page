@@ -133,6 +133,11 @@ void main() {
       await tester.tap(find.byTooltip('Close translation'));
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing);
+      await tester.tap(find.byTooltip('Clear selection'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Translate ayah'), findsNothing);
+      expect(await ReaderHighlightPreferences.load('indopak_tajweed'), isNull);
+      expect(await StorageManager.getCurrentPage(), 4);
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       expect(tester.takeException(), isNull);

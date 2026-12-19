@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:mushaf_two_page/logic/audio_repository.dart';
@@ -8,13 +9,25 @@ import 'package:mushaf_two_page/models/quran_audio.dart';
 import 'audio_test_fixtures.dart';
 export 'audio_test_fixtures.dart';
 
+class _RepairRepository extends ControlledRepository {
+  Completer<void>? repairGate;
+  bool locked = false;
+
+  @override
+  Future<void> invalidate(Reciter reciter, QuranAudioItem item) async {
+    await super.invalidate(reciter, item);
+    await repairGate?.future;
+    if (locked) throw const FileSystemException('Recording is locked');
+  }
+}
+
 void main() {
   late FakePlayer player;
-  late ControlledRepository repo;
+  late _RepairRepository repo;
   late QuranAudioController c;
   setUp(() {
     player = FakePlayer();
-    repo = ControlledRepository();
+    repo = _RepairRepository();
     c = QuranAudioController.forTesting(
       player: player,
       repository: repo,
@@ -225,6 +238,132 @@ void main() {
       expect(c.currentRepeat, 1);
     },
   );
+  test(
+    'automatic repair cannot download a stale ayah under a new reciter',
+    () async {
+      player.failLoads = 1;
+      final gate = repo.repairGate = Completer<void>();
+      final original = c.playPlan(plan(to: 2));
+      await flush();
+      expect(repo.invalidated, ['112:2']);
+      await c.playPlan(plan(from: 3, to: 3, reciter: quranReciters[1]));
+      await flush();
+      final requests = repo.requested.toList();
+      gate.complete();
+      await original;
+      await flush();
+      expect(repo.requested, requests);
+      expect(c.currentItem!.recordingId, 'sudais/112003.mp3');
+      expect(c.currentAyah, 3);
+      expect(c.error, isNull);
+    },
+  );
+
+  for (final action in ['Stop', 'Replace', 'Skip']) {
+    test('$action wins over an in-flight manual retry', () async {
+      player.failLoads = 4;
+      await c.playPlan(plan());
+      await flush();
+      expect(c.phase, QuranPlaybackPhase.failed);
+      final gate = repo.repairGate = Completer<void>();
+      repo.invalidated.clear();
+      final retry = c.retry();
+      final repeated = c.retry();
+      await flush();
+      expect(repo.invalidated, ['112:2']);
+      switch (action) {
+        case 'Stop':
+          await c.stop();
+        case 'Replace':
+          await c.playPlan(plan(from: 4, reciter: quranReciters[1]));
+        case 'Skip':
+          await c.seekNext();
+      }
+      await flush();
+      final loads = player.sourceLoads;
+      final requests = repo.requested.toList();
+      gate.complete();
+      await Future.wait([retry, repeated]);
+      await flush();
+      expect(repo.requested, requests);
+      expect(player.sourceLoads, loads);
+      expect(c.error, isNull);
+      if (action == 'Stop') {
+        expect(c.phase, QuranPlaybackPhase.idle);
+        expect(c.currentItem, isNull);
+        expect(c.currentMediaItem, isNull);
+      } else {
+        expect(c.phase, QuranPlaybackPhase.playing);
+        expect(
+          c.currentItem!.recordingId,
+          action == 'Replace' ? 'sudais/112004.mp3' : 'alafasy/112003.mp3',
+        );
+      }
+    });
+  }
+
+  test(
+    'a blocked cache deletion during preparation stops the retry loop',
+    () async {
+      repo.locked = true;
+      player.failLoads = 1;
+      await c.playPlan(plan(to: 2));
+      await flush();
+      expect(repo.invalidated, ['112:2']);
+      expect(c.phase, QuranPlaybackPhase.failed);
+      expect(c.error, contains('replace the saved recording'));
+      repo.locked = false;
+      await c.retry();
+      await flush();
+      expect(repo.invalidated, ['112:2', '112:2']);
+      expect(c.currentAyah, 2);
+      expect(c.error, isNull);
+    },
+  );
+
+  test(
+    'a locked current recording stays retryable without advancing',
+    () async {
+      await c.playPlan(plan(count: 3));
+      await flush();
+      final occurrence = c.currentOccurrence;
+      repo.locked = true;
+      player.fail();
+      await flush();
+      expect(c.phase, QuranPlaybackPhase.failed);
+      await c.retry();
+      await flush();
+      expect(c.phase, QuranPlaybackPhase.failed);
+      expect(c.error, contains('replace the saved recording'));
+      expect(repo.invalidated, ['112:2', '112:2']);
+      expect(player.sourceLoads, 1);
+      repo.locked = false;
+      await c.retry();
+      await flush();
+      expect(c.phase, QuranPlaybackPhase.playing);
+      expect(c.currentOccurrence, same(occurrence));
+      expect(c.currentAyah, 2);
+      expect(c.currentRepeat, 1);
+      expect(c.error, isNull);
+    },
+  );
+
+  test('a late unlink error cannot fail the replacement session', () async {
+    await c.playPlan(plan());
+    await flush();
+    repo.locked = true;
+    final gate = repo.repairGate = Completer<void>();
+    player.fail();
+    await flush();
+    expect(repo.invalidated, ['112:2']);
+    await c.playPlan(plan(from: 3, reciter: quranReciters[1]));
+    gate.complete();
+    await flush();
+    expect(c.phase, QuranPlaybackPhase.playing);
+    expect(c.currentItem!.recordingId, 'sudais/112003.mp3');
+    expect(c.error, isNull);
+  });
+
   test('future decoder error repairs its recording only at boundary', () async {
     await c.playPlan(plan());
     await flush();

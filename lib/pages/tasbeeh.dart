@@ -7,6 +7,17 @@ import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 import '../utils/tasbeeh_store.dart';
 
+// Respect the phrase's writing direction even if it starts with punctuation.
+final _firstLetter = RegExp(r'\p{L}', unicode: true);
+final _rightToLeft = RegExp(r'[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]');
+TextDirection? _direction(String text) {
+  final first = _firstLetter.firstMatch(text);
+  if (first == null) return null;
+  return _rightToLeft.hasMatch(first[0]!)
+      ? TextDirection.rtl
+      : TextDirection.ltr;
+}
+
 class TasbeehPage extends StatefulWidget {
   const TasbeehPage({super.key, this.store});
   final TasbeehStore? store;
@@ -38,6 +49,8 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
   void _count() => _store.increment();
 
   Future<void> _confirm(Dhikr dhikr) async {
+    final initial = _store.count;
+    if (initial == BigInt.zero) return;
     final confirmed = await showDialog<bool>(
       context: context,
       animationStyle: AppMotion.style(context),
@@ -61,7 +74,10 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
         ],
       ),
     );
-    if (confirmed == true && mounted && _store.selected.id == dhikr.id) {
+    if (confirmed == true &&
+        mounted &&
+        _store.selected.id == dhikr.id &&
+        _store.count == initial) {
       _store.reset();
     }
   }
@@ -85,6 +101,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
               children: [
                 Text(
                   dhikr.label,
+                  textDirection: _direction(dhikr.label),
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 17,
@@ -117,6 +134,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
   Future<void> _sheet({required bool manage}) {
     final p = AppPalette.of(context);
     final compact = MediaQuery.sizeOf(context).height < 500;
+    final startInManage = manage;
     Dhikr? selected;
     bool editing = false, deleting = false;
     return showModalBottomSheet<void>(
@@ -131,7 +149,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             16,
-            compact ? 12 : 0,
+            MediaQuery.sizeOf(ctx).height < 500 ? 12 : 0,
             16,
             MediaQuery.viewInsetsOf(ctx).bottom + 12,
           ),
@@ -145,165 +163,194 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                 selected = d;
                 editing = true;
               });
-              if (editing) {
-                return _DhikrEditor(
-                  initial: selected,
-                  existing: _store.dhikrs,
-                  cancel: clear,
-                  submit: (name) {
-                    if (selected == null) {
-                      _store.addCustom(name);
-                      Navigator.pop(ctx);
-                    } else {
-                      _store.renameCustom(selected!.id, name);
-                      clear();
-                    }
-                  },
-                );
+              final fromSelector = manage && !startInManage;
+              void back() {
+                if (editing || deleting) {
+                  clear();
+                } else if (fromSelector) {
+                  update(() => manage = false);
+                }
               }
-              if (deleting) {
-                return SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'Delete custom dhikr?',
-                        style: TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w600,
+
+              Widget content() {
+                if (editing) {
+                  return _DhikrEditor(
+                    initial: selected,
+                    existing: _store.dhikrs,
+                    cancel: clear,
+                    submit: (name) {
+                      if (selected == null) {
+                        _store.addCustom(name);
+                        Navigator.pop(ctx);
+                      } else {
+                        _store.renameCustom(selected!.id, name);
+                        clear();
+                      }
+                    },
+                  );
+                }
+                if (deleting) {
+                  return SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Delete custom dhikr?',
+                          style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      _confirmation(selected!, deleting: true),
-                      const SizedBox(height: 20),
-                      Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          TextButton(
-                            onPressed: clear,
-                            child: const Text('Cancel'),
-                          ),
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: Theme.of(ctx).colorScheme.error,
-                              foregroundColor: Theme.of(
-                                ctx,
-                              ).colorScheme.onError,
+                        const SizedBox(height: 16),
+                        _confirmation(selected!, deleting: true),
+                        const SizedBox(height: 20),
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            TextButton(
+                              onPressed: clear,
+                              child: const Text('Cancel'),
                             ),
-                            onPressed: () {
-                              _store.removeCustom(selected!.id);
-                              clear();
-                            },
-                            child: const Text('Delete'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                );
-              }
-              final items = _store.dhikrs.where((d) => !manage || d.custom);
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(
-                                  manage ? 'Custom dhikr' : 'Choose your dhikr',
-                                  style: TextStyle(
-                                    color: p.surfaceText,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 21,
-                                    letterSpacing: -.5,
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Theme.of(
+                                  ctx,
+                                ).colorScheme.error,
+                                foregroundColor: Theme.of(
+                                  ctx,
+                                ).colorScheme.onError,
+                              ),
+                              onPressed: () {
+                                _store.removeCustom(selected!.id);
+                                clear();
+                              },
+                              child: const Text('Delete'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                }
+                final items = _store.dhikrs.where((d) => !manage || d.custom);
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                if (fromSelector)
+                                  BackButton(onPressed: back)
+                                else
+                                  const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    manage
+                                        ? 'Custom dhikr'
+                                        : 'Choose your dhikr',
+                                    style: TextStyle(
+                                      color: p.surfaceText,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 21,
+                                      letterSpacing: -.5,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (!manage && items.any((d) => d.custom))
-                                IconButton(
-                                  tooltip: 'Edit saved phrases',
-                                  onPressed: () => update(() => manage = true),
-                                  icon: const Icon(Icons.edit_note_rounded),
+                                if (!manage && items.any((d) => d.custom))
+                                  IconButton(
+                                    tooltip: 'Edit saved phrases',
+                                    onPressed: () =>
+                                        update(() => manage = true),
+                                    icon: const Icon(Icons.edit_note_rounded),
+                                  ),
+                                CloseButton(
+                                  onPressed: () => Navigator.pop(ctx),
                                 ),
-                              const CloseButton(),
-                            ],
-                          ),
-                          if (manage)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(4, 6, 8, 12),
-                              child: Text(
-                                items.isEmpty
-                                    ? 'Add a phrase in any language. Each dhikr keeps its own count on this device.'
-                                    : 'Tap a phrase to count. Renaming keeps its saved count.',
-                                style: const TextStyle(height: 1.4),
-                              ),
+                              ],
                             ),
-                          const SizedBox(height: 6),
-                          LayoutBuilder(
-                            builder: (context, box) {
-                              final two =
-                                  box.maxWidth >= 550 &&
-                                  MediaQuery.textScalerOf(context).scale(16) <
-                                      21 &&
-                                  items.length > 1;
-                              final width = two
-                                  ? (box.maxWidth - 10) / 2
-                                  : box.maxWidth;
-                              return Wrap(
-                                spacing: 10,
-                                runSpacing: 8,
-                                children: [
-                                  for (final d in items)
-                                    SizedBox(
-                                      width: width,
-                                      child: manage
-                                          ? _customRow(
-                                              ctx,
-                                              p,
-                                              d,
-                                              () => edit(d),
-                                              () => update(() {
-                                                selected = d;
-                                                deleting = true;
-                                              }),
-                                            )
-                                          : _choice(ctx, p, d),
-                                    ),
-                                ],
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 8),
-                        ],
+                            if (manage)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(4, 6, 8, 12),
+                                child: Text(
+                                  items.isEmpty
+                                      ? 'Add a phrase in any language. Each dhikr keeps its own count on this device.'
+                                      : 'Tap a phrase to resume counting.',
+                                  style: const TextStyle(height: 1.4),
+                                ),
+                              ),
+                            const SizedBox(height: 6),
+                            LayoutBuilder(
+                              builder: (context, box) {
+                                final two =
+                                    box.maxWidth >= 550 &&
+                                    MediaQuery.textScalerOf(context).scale(16) <
+                                        21 &&
+                                    items.length > 1;
+                                final width = two
+                                    ? (box.maxWidth - 10) / 2
+                                    : box.maxWidth;
+                                return Wrap(
+                                  spacing: 10,
+                                  runSpacing: 8,
+                                  children: [
+                                    for (final d in items)
+                                      SizedBox(
+                                        width: width,
+                                        child: manage
+                                            ? _customRow(
+                                                ctx,
+                                                p,
+                                                d,
+                                                () => edit(d),
+                                                () => update(() {
+                                                  selected = d;
+                                                  deleting = true;
+                                                }),
+                                              )
+                                            : _choice(ctx, p, d),
+                                      ),
+                                  ],
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    tileColor: p.accentSoft,
-                    leading: Icon(Icons.add_rounded, color: p.accent),
-                    title: Text(
-                      manage ? 'Add custom dhikr' : 'Custom dhikr',
-                      style: TextStyle(
-                        color: p.accent,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
+                    ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
                       ),
+                      tileColor: p.accentSoft,
+                      leading: Icon(Icons.add_rounded, color: p.accent),
+                      title: Text(
+                        manage ? 'Add custom dhikr' : 'Custom dhikr',
+                        style: TextStyle(
+                          color: p.accent,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
+                      ),
+                      onTap: edit,
                     ),
-                    onTap: edit,
-                  ),
-                ],
+                  ],
+                );
+              }
+
+              return PopScope<void>(
+                canPop: !editing && !deleting && !fromSelector,
+                onPopInvokedWithResult: (popped, _) {
+                  if (!popped) back();
+                },
+                child: content(),
               );
             },
           ),
@@ -352,6 +399,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
         contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
         title: Text(
           d.label,
+          textDirection: _direction(d.label),
           style: const TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 15,
@@ -376,6 +424,19 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
     final ink = selected ? const Color(0xfffffbf2) : p.surfaceText;
     final accent = selected ? const Color(0xffefd39e) : p.accent;
     final count = _store.countFor(d.id);
+    final wrapCount =
+        d.custom ||
+        count.toString().length > 4 ||
+        MediaQuery.textScalerOf(ctx).scale(16) > 20;
+    final badge = Text(
+      'Count $count',
+      semanticsLabel: 'Count $count',
+      style: TextStyle(
+        color: accent,
+        fontWeight: FontWeight.w600,
+        fontSize: 14,
+      ),
+    );
     return Material(
       color: selected ? emerald : p.surfaceRaised,
       borderRadius: BorderRadius.circular(18),
@@ -389,6 +450,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
             Expanded(
               child: Text(
                 d.label,
+                textDirection: _direction(d.label),
                 style: TextStyle(
                   color: ink,
                   fontFamilyFallback: ['NotoNaskh'],
@@ -402,46 +464,42 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                 padding: const EdgeInsets.only(left: 4),
                 child: Icon(Icons.check_rounded, size: 20, color: accent),
               ),
-            if (count > BigInt.zero) ...[
+            if (!wrapCount && count > BigInt.zero) ...[
               const SizedBox(width: 6),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 85),
-                child: Text(
-                  'Count $count',
-                  semanticsLabel: 'Count $count',
-                  style: TextStyle(
-                    color: accent,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
+              badge,
             ],
           ],
         ),
-        subtitle: d.custom
+        subtitle: d.custom && count == BigInt.zero
             ? null
-            : Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 10,
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    d.meaning,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: ink.withValues(alpha: .82),
+                  if (wrapCount && count > BigInt.zero) badge,
+                  if (!d.custom)
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 10,
+                      children: [
+                        Text(
+                          d.meaning,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: ink.withValues(alpha: .82),
+                          ),
+                        ),
+                        Text(
+                          d.arabic,
+                          textDirection: TextDirection.rtl,
+                          style: TextStyle(
+                            fontFamily: 'NotoNaskh',
+                            fontSize: 22,
+                            color: ink,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  Text(
-                    d.arabic,
-                    textDirection: TextDirection.rtl,
-                    style: TextStyle(
-                      fontFamily: 'NotoNaskh',
-                      fontSize: 22,
-                      color: ink,
-                    ),
-                  ),
                 ],
               ),
         onTap: () {
@@ -522,7 +580,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                 builder: (context, box) {
                   final wide =
                       box.maxWidth >= 530 && box.maxWidth > box.maxHeight;
-                  final compact = box.maxHeight < 620 && !wide;
+                  final compact = box.maxHeight < (wide ? 290 : 620);
                   final width =
                       ((box.maxHeight -
                                   (wide
@@ -566,6 +624,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                         ),
                         label: Text(
                           d.label,
+                          textDirection: _direction(d.label),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: p.surfaceText,
@@ -633,7 +692,43 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                         ),
                     ],
                   );
+                  if (wide) {
+                    // Keep counting controls visible while a long phrase or
+                    // larger translation scrolls independently alongside.
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Center(
+                              child: SingleChildScrollView(
+                                key: ValueKey(d.id),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Column(
+                                  children: [
+                                    phrase,
+                                    SizedBox(height: compact ? 10 : 22),
+                                    hint,
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Center(
+                              child: box.maxHeight >= 244
+                                  ? device
+                                  : SingleChildScrollView(child: device),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
                   return SingleChildScrollView(
+                    key: ValueKey(d.id),
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
@@ -643,33 +738,18 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                           double.infinity,
                         ),
                       ),
-                      child: wide
-                          ? Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    children: [
-                                      phrase,
-                                      const SizedBox(height: 22),
-                                      hint,
-                                    ],
-                                  ),
-                                ),
-                                Expanded(child: Center(child: device)),
-                              ],
-                            )
-                          : Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const SizedBox(height: 8),
-                                phrase,
-                                SizedBox(height: compact ? 10 : 26),
-                                device,
-                                SizedBox(height: compact ? 16 : 28),
-                                hint,
-                                const SizedBox(height: 20),
-                              ],
-                            ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const SizedBox(height: 8),
+                          phrase,
+                          SizedBox(height: compact ? 10 : 26),
+                          device,
+                          SizedBox(height: compact ? 16 : 28),
+                          hint,
+                          const SizedBox(height: 20),
+                        ],
+                      ),
                     ),
                   );
                 },
@@ -712,9 +792,12 @@ class _DhikrEditorState extends State<_DhikrEditor> {
         d.label.toLowerCase() == name.toLowerCase(),
   );
 
+  bool _submitted = false;
   void _save() {
     final name = input.text.trim();
-    if (name.isNotEmpty && !_duplicate(name)) widget.submit(name);
+    if (_submitted || name.isEmpty || _duplicate(name)) return;
+    _submitted = true;
+    widget.submit(name);
   }
 
   @override
@@ -725,26 +808,35 @@ class _DhikrEditorState extends State<_DhikrEditor> {
         final name = value.text.trim();
         final duplicate = _duplicate(name);
         final allowed = name.isNotEmpty && !duplicate;
+        final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+        final short =
+            keyboard > 0 && MediaQuery.sizeOf(context).height - keyboard < 360;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              widget.initial == null ? 'Add custom dhikr' : 'Rename dhikr',
-              style: const TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -.5,
+            if (!short) ...[
+              Text(
+                widget.initial == null ? 'Add custom dhikr' : 'Rename dhikr',
+                style: const TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -.5,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              widget.initial == null
-                  ? 'Save a phrase in any language and start counting.'
-                  : 'Your saved count will stay the same.',
-            ),
-            const SizedBox(height: 22),
+              const SizedBox(height: 8),
+              Text(
+                widget.initial == null
+                    ? 'Save a phrase in any language and start counting.'
+                    : 'Your saved count will stay the same.',
+              ),
+            ],
+            SizedBox(height: short ? 8 : 22),
             TextField(
               controller: input,
+              textDirection: _direction(value.text),
+              autocorrect: false,
+              enableIMEPersonalizedLearning: false,
+              enableSuggestions: false,
               autofocus: true,
               maxLength: 80,
               maxLines: 2,
@@ -761,7 +853,7 @@ class _DhikrEditorState extends State<_DhikrEditor> {
                     : null,
               ),
             ),
-            const SizedBox(height: 18),
+            SizedBox(height: short ? 6 : 18),
             Wrap(
               alignment: WrapAlignment.end,
               crossAxisAlignment: WrapCrossAlignment.center,

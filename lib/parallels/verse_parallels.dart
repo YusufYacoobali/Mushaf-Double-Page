@@ -65,7 +65,7 @@ typedef _Comparison = ({
 });
 
 class _VerseParallelsState extends State<VerseParallels> {
-  late final Future<ParallelIndex> _index = ParallelIndex.load();
+  late Future<ParallelIndex> _index = ParallelIndex.load();
   late final Future<double> _size = QuranArabicStyle.loadPrefs().then(
     (prefs) => QuranArabicStyle.ayahSize(prefs.fontSize),
   );
@@ -94,10 +94,14 @@ class _VerseParallelsState extends State<VerseParallels> {
       if (card == null || answer == null) return;
       final height = _scroll.position.viewportDimension;
       if (card.size!.height <= height) {
-        Scrollable.ensureVisible(
-          card,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        );
+        // A landscape rotation can leave the card above the viewport, while
+        // a new answer usually pushes it below. Correct either edge.
+        for (final policy in [
+          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ]) {
+          Scrollable.ensureVisible(card, alignmentPolicy: policy);
+        }
       } else {
         Scrollable.ensureVisible(
           answer,
@@ -125,17 +129,23 @@ class _VerseParallelsState extends State<VerseParallels> {
   Future<_Comparison> _compare(VerseReference a, VerseReference b) async {
     final left = await widget.loadSurah(a.$1);
     final right = a.$1 == b.$1 ? left : await widget.loadSurah(b.$1);
-    final (first, second) = ComparedText.align(left[a.$2]!, right[b.$2]!);
-    final same = listEquals(first.tokens, second.tokens);
-    if (same && (!left.containsKey(a.$2 + 1) || !right.containsKey(b.$2 + 1))) {
-      throw StateError('Missing continuation');
+    String read(Map<int, String> verses, int ayah) {
+      final text = verses[ayah];
+      if (text == null || text.trim().isEmpty) throw StateError('Missing ayah');
+      return text;
     }
+
+    final (first, second) = ComparedText.align(
+      read(left, a.$2),
+      read(right, b.$2),
+    );
+    final same = listEquals(first.tokens, second.tokens);
     return (
       first: first,
       second: second,
       repeated: same,
-      nextFirst: same ? left[a.$2 + 1] : null,
-      nextSecond: same ? right[b.$2 + 1] : null,
+      nextFirst: same ? read(left, a.$2 + 1) : null,
+      nextSecond: same ? read(right, b.$2 + 1) : null,
     );
   }
 
@@ -171,7 +181,14 @@ class _VerseParallelsState extends State<VerseParallels> {
         future: _index,
         builder: (context, result) {
           if (result.hasError) {
-            return const Center(child: Text('Could not load comparisons.'));
+            return Center(
+              child: TextButton(
+                onPressed: () => setState(() {
+                  _index = ParallelIndex.load();
+                }),
+                child: const Text('Could not load comparisons. Try again'),
+              ),
+            );
           }
           if (!result.hasData) {
             return const Center(child: CircularProgressIndicator());
@@ -198,25 +215,45 @@ class _VerseParallelsState extends State<VerseParallels> {
           ), () => _compare(selected, other));
           return ListView(
             controller: _scroll,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              MediaQuery.sizeOf(context).height < 440 ? 0 : 8,
+              16,
+              32,
+            ),
             children: [
-              if (local.isEmpty)
-                const Text(
-                  'No close match on this page. Try one of these examples.',
-                ),
-              if (choices.length > 1) ...[
-                if (local.isNotEmpty) const Text('On this page'),
-                const SizedBox(height: 6),
+              if (local.isEmpty || choices.length > 1) ...[
                 Wrap(
-                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 4,
                   children: [
-                    for (final v in choices)
-                      ChoiceChip(
-                        showCheckmark: false,
-                        selected: selected == v,
-                        label: Text(reference(v)),
-                        onSelected: (_) => _choose(v, 0),
-                      ),
+                    Text(
+                      local.isEmpty
+                          ? 'No close match here. Explore an example.'
+                          : 'On this page',
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final v in choices)
+                          ChoiceChip(
+                            showCheckmark: false,
+                            selected: selected == v,
+                            selectedColor: const Color(0xff18483e),
+                            labelStyle: TextStyle(
+                              color: selected == v
+                                  ? RecallCover.ivory
+                                  : AppPalette.of(context).surfaceText,
+                              fontWeight: selected == v
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                            label: Text(reference(v)),
+                            onSelected: (_) => _choose(v, 0),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -270,40 +307,62 @@ class _VerseParallelsState extends State<VerseParallels> {
     final palette = AppPalette.of(context);
     final opening = ComparedText.commonOpening(data.first, data.second);
     final testing = _recall && !data.repeated;
+    final complete = testing && _revealed.length == 2;
     final instruction = data.repeated
         ? 'What follows each repeated ayah?'
-        : testing
-        ? _prompt
-              ? 'Continue each opening from memory.'
-              : 'Recite both ayahs before you reveal them.'
-        : 'Gold marks wording or order changes.';
+        : !testing || complete
+        ? 'Gold marks changes in wording or order.'
+        : _prompt
+        ? 'Continue each opening from memory.'
+        : 'Recite both ayahs from memory.';
     final message = Text(
       instruction,
       style: const TextStyle(
         color: RecallCover.ivory,
         fontWeight: FontWeight.w500,
-        height: 1.45,
+        height: 1.4,
       ),
     );
     final controls = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 6,
       children: [
-        TextButton(
-          style: TextButton.styleFrom(foregroundColor: RecallCover.gold),
-          onPressed: () => setState(() {
-            _focus = null;
-            _recall = !_recall;
-            _prompt = false;
-            _revealed.clear();
-          }),
-          child: Text(testing ? 'Show both' : 'Test my recall'),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            foregroundColor: const Color(0xff173e38),
+            backgroundColor: RecallCover.gold,
+            minimumSize: const Size(48, 40),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          ),
+          onPressed: () {
+            setState(() {
+              _focus = null;
+              _recall = !testing || complete;
+              _prompt = false;
+              _revealed.clear();
+            });
+          },
+          icon: Icon(
+            !testing
+                ? Icons.visibility_off_outlined
+                : complete
+                ? Icons.replay_rounded
+                : Icons.visibility_outlined,
+            size: 18,
+          ),
+          label: Text(
+            !testing
+                ? 'Test my recall'
+                : complete
+                ? 'Try again'
+                : 'Show both',
+            textAlign: TextAlign.center,
+          ),
         ),
-        if (testing && opening != null)
+        if (testing && opening != null && !complete)
           TextButton(
             style: TextButton.styleFrom(foregroundColor: RecallCover.gold),
-            onPressed: () => setState(() {
-              _prompt = !_prompt;
-            }),
+            onPressed: () => setState(() => _prompt = !_prompt),
             child: Text(_prompt ? 'Hide openings' : 'Show openings'),
           ),
       ],
@@ -326,7 +385,7 @@ class _VerseParallelsState extends State<VerseParallels> {
       builder: (context, box) {
         final wide = box.maxWidth >= 610;
         final inline = wide && MediaQuery.textScalerOf(context).scale(16) <= 20;
-        final embedded = inline && count > 1 && data.repeated;
+        final embedded = count > 1 && data.repeated;
         final nav = Row(
           children: [
             IconButton(
@@ -358,38 +417,50 @@ class _VerseParallelsState extends State<VerseParallels> {
           ],
         );
         final pad = inline && (!data.repeated || embedded) ? 6.0 : 12.0;
+        final tools = embedded
+            ? SizedBox(width: inline ? 220 : null, child: nav)
+            : controls;
+        final narrow =
+            MediaQuery.textScalerOf(context).scale(340) > box.maxWidth;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (count > 1 && !embedded) nav,
             RecallCover(
               child: Padding(
-                padding: EdgeInsets.fromLTRB(18, pad, 68, pad),
-                child: embedded
-                    ? Row(
-                        children: [
-                          Expanded(child: message),
-                          const SizedBox(width: 8),
-                          SizedBox(width: 230, child: nav),
-                        ],
-                      )
-                    : data.repeated
+                padding: EdgeInsets.fromLTRB(16, pad, inline ? 56 : 16, pad),
+                child: data.repeated && !embedded
                     ? message
                     : inline
                     ? Row(
                         children: [
                           Expanded(child: message),
                           const SizedBox(width: 8),
-                          Flexible(child: controls),
+                          if (embedded)
+                            tools
+                          else
+                            Flexible(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: tools,
+                              ),
+                            ),
                         ],
                       )
                     : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [message, controls],
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: EdgeInsets.only(right: narrow ? 8 : 34),
+                            child: message,
+                          ),
+                          if (!embedded) const SizedBox(height: 6),
+                          tools,
+                        ],
                       ),
               ),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: wide ? 8 : 12),
             if (wide)
               Row(
                 textDirection: TextDirection.rtl,
@@ -407,7 +478,7 @@ class _VerseParallelsState extends State<VerseParallels> {
             ],
             const SizedBox(height: 16),
             Text(
-              'Uthmani text · Matching ignores vowel marks and pause signs. It compares wording only.',
+              'Uthmani text · Word comparisons ignore vowel marks and pause signs.',
               style: TextStyle(fontSize: 13, height: 1.5, color: palette.text),
             ),
           ],
@@ -421,8 +492,8 @@ class _VerseParallelsState extends State<VerseParallels> {
         .where((span) => span.different)
         .map((span) => span.text);
     return words.isEmpty
-        ? 'All words here occur in the other ayah.'
-        : 'Highlighted words: ${words.join('، ')}';
+        ? 'No words highlighted in this ayah.'
+        : 'Highlighted words · ${words.join('، ')}';
   }
 
   Widget _card(
@@ -509,10 +580,6 @@ class _VerseParallelsState extends State<VerseParallels> {
             ],
             if (next == null && _recall && !revealed && opening != null) ...[
               Text(
-                'Opening only',
-                style: TextStyle(color: p.surfaceMuted, fontSize: 13),
-              ),
-              Text(
                 opening,
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.right,
@@ -548,6 +615,17 @@ class _VerseParallelsState extends State<VerseParallels> {
               LayoutBuilder(
                 builder: (context, box) {
                   final revealButton = OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: p.isDark
+                          ? RecallCover.gold
+                          : const Color(0xff18483e),
+                      backgroundColor: revealed ? null : p.accentSoft,
+                      side: BorderSide(color: p.border),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                    ),
                     onPressed: () => setState(() {
                       _hinted.remove(verse);
                       if (revealed) {

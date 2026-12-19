@@ -81,9 +81,18 @@ void main() {
     'expanded reminder retains the full source after the invitation disappears',
     (tester) async {
       var closed = false;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
           theme: AppPalette.emerald.toThemeData(),
+          builder: (ctx, child) => MediaQuery(
+            data: MediaQuery.of(
+              ctx,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
           home: Scaffold(
             body: StatefulBuilder(
               builder: (ctx, update) => closed
@@ -105,7 +114,16 @@ void main() {
       expect(closed, isTrue);
       expect(find.text(quranRecitationHadith), findsOneWidget);
       expect(find.text(quranRecitationHadithAttribution), findsOneWidget);
-      await tester.tap(find.byTooltip('Dismiss welcome'));
+      tester.view.physicalSize = const Size(568, 320);
+      await tester.pumpAndSettle();
+      final dismiss = find.byTooltip('Dismiss welcome');
+      final source = find.text(quranRecitationHadithAttribution);
+      await tester.ensureVisible(source);
+      await tester.pumpAndSettle();
+      expect(source.hitTestable(), findsOneWidget);
+      expect(tester.getRect(dismiss).overlaps(tester.getRect(source)), isFalse);
+      expect(dismiss.hitTestable(), findsOneWidget);
+      await tester.tap(dismiss);
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing);
     },

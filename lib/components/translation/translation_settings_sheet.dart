@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../utils/app_palette.dart';
@@ -39,7 +40,14 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
   }
 
   void _apply() {
-    Navigator.pop(context);
+    final initial = widget.initial;
+    if (initial.showArabic == _showArabic &&
+        initial.fontSize == _fontSize &&
+        initial.arabicScript == _arabicScript &&
+        listEquals(initial.translations, _translations) &&
+        listEquals(initial.tafseers, _tafseers)) {
+      return;
+    }
     widget.onApply(
       TranslationPreferencesData(
         translations: List.of(_translations),
@@ -88,53 +96,66 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
                   ),
                 ),
               ),
-              FilledButton(onPressed: _apply, child: const Text('Done')),
+              FilledButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Done'),
+              ),
             ],
           ),
         ],
       ),
     );
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * (short ? .94 : .88),
-      ),
-      child: GlassSheet(
-        child: SafeArea(
-          top: false,
-          child: LayoutBuilder(
-            builder: (context, bounds) {
-              // Keep Done in reach while reading a long source list. In a
-              // short window or at very large sizes, let the header scroll.
-              final wide =
-                  bounds.maxWidth >= 600 &&
-                  MediaQuery.textScalerOf(context).scale(16) <= 20;
-              final pinned =
-                  (bounds.maxHeight >= 340 ||
-                      (wide && bounds.maxHeight >= 250)) &&
-                  MediaQuery.textScalerOf(context).scale(20) <= 34;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (pinned) ...[header, const Divider()],
-                  Flexible(
-                    child: Scrollbar(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (!pinned) header,
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                              child: _options(p, wide),
-                            ),
-                          ],
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _apply();
+      },
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * (short ? .94 : .88),
+        ),
+        child: GlassSheet(
+          child: SafeArea(
+            top: false,
+            child: LayoutBuilder(
+              builder: (context, bounds) {
+                // Keep Done in reach while reading a long source list. In a
+                // short window or at very large sizes, let the header scroll.
+                final wide =
+                    bounds.maxWidth >= 600 &&
+                    MediaQuery.textScalerOf(context).scale(16) <= 20;
+                final pinned =
+                    (bounds.maxHeight >= 340 ||
+                        (wide && bounds.maxHeight >= 250)) &&
+                    MediaQuery.textScalerOf(context).scale(20) <= 34;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (pinned) ...[header, const Divider()],
+                    Flexible(
+                      child: Scrollbar(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (!pinned) header,
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  24,
+                                ),
+                                child: _options(p, wide),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),

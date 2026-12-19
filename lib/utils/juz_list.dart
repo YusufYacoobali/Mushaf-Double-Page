@@ -137,7 +137,7 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
       return;
     }
     await PageAyahIndex.ensureLoaded(widget.mushaf);
-    if (!mounted) return;
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
     final target = juzDestination(juz, quarter, widget.mushaf);
     Navigator.pop(context);
     final jumpToSurah = widget.onJumpToSurah;
@@ -154,6 +154,7 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
       builder: (context, constraints) {
         final width =
             constraints.maxWidth - NavigationListView.listPadding.horizontal;
+        final badge = NavTile.badgeSize(context);
         final headers = List.generate(
           30,
           (i) => NavTile.extentFor(
@@ -161,7 +162,8 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
             width,
             'Juz ${i + 1}',
             englishTitle: _reference(i + 1, 1),
-            trailingWidth: 48,
+            hasButton: true,
+            badge: badge,
           ),
         );
         final childrenHeight = List.generate(30, (i) {
@@ -171,6 +173,7 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
               context,
               width - 16,
               '${fractions[q]} Juz',
+              badge: badge,
               englishTitle: _reference(i + 1, q + 2),
               printedPage: _printed(i + 1, q + 2),
             );
@@ -208,7 +211,7 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
           onTap: () => jump(juz, 1),
           trailing: SizedBox(
             width: 48,
-            height: 42,
+            height: 48,
             child: IconButton(
               padding: EdgeInsets.zero,
               tooltip: '${open ? "Hide" : "Show"} quarters of Juz $juz',

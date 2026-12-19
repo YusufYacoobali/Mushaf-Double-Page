@@ -31,6 +31,7 @@ class SurahList extends StatelessWidget {
           : PageAyahIndex.printedPage(page, mushaf: mushaf);
     }
 
+    final badge = NavTile.badgeSize(context);
     return NavigationListView(
       storageKey: 'surahs-$mushaf',
       itemCount: surahs.length,
@@ -39,6 +40,7 @@ class SurahList extends StatelessWidget {
         context,
         width,
         surahs[index].name,
+        badge: badge,
         englishTitle: surahs[index].english,
         printedPage: printed(surahs[index]),
       ),

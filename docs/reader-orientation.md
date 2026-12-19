@@ -37,23 +37,38 @@ position needs an explicit action.
    2:282 on printed pages 92, 93 and 94. Open the last part, rotate and
    check that **Go to** retains the teacher’s edition. Cancel an edit, then
    enter 49. It should open at 2:283.
-2. Keep two references out of Quran order, revisit the first, copy the list
-   and use Back. Confirm the original reading place and the order of the
-   references. Test cancelling **Clear list**. Repeat in the text reader,
+2. Keep three references out of Quran order, remove the middle one, rotate
+   and choose **Undo**. Revisit the first, copy the list and use Back. Confirm
+   the original reading place and the order of the references. Test
+   cancelling **Clear list**. Repeat in the text reader,
    which uses its own Madani layout.
 3. Open **Mushaf & meaning** with two translations. Hide the meaning,
    rotate and reveal both. Check a long ayah with independent scrolling
-   and verify that a new ayah starts at the top.
+   and verify that a new ayah starts at the top. Swap English and Urdu after
+   revealing the meaning. It should remain visible until you move on.
 4. Try **Continue from a cue** on Ar-Rahman. Check repeated cues, first-word
    hints and a second round of missed transitions. In **Listen & recall**,
    try media Previous during a prompt. After the prompt, audio should wait
    for a manual choice. Closing the drill must leave other playback alone.
 5. In a personal Khatm, mark through 2:60, check that 2:61 is next and undo.
    In a group, pin one assignment, check it off and review the remaining
-   assignments. No reading should be credited simply by opening it.
+   assignments. No reading should be credited simply by opening it. Start
+   a new group, copy a single assignment and reopen the plan. The group
+   size must stay fixed until you confirm **New group reading**.
 6. In **What I read**, log 2:1–5 and 2:4–8 on a day with no entries. Look for
    eight distinct ayahs, two rereads and two entries. Edit a date and
    confirm each day’s own totals. Reopen from Settings to test resumption.
+
+## Returning to a passage
+
+| Starting point | Actions | What to verify |
+| --- | --- | --- |
+| Portrait reader | Tap the page number, paste `٢:٢٥٥` and jump. Clear the selection. Pinch with one finger in the margin. | The reference opens at 2:255. Clearing it keeps the page. A pinch never opens the jump dialog. |
+| Study | Pin a verse in the text reader. Scroll to another ayah, change the font and dismiss with Back. Open Tools, then close and reopen the reader. | Tools follows the verse in view. The next session resumes at the pin. |
+| Journey | Log a range ending at 2:286. Scroll through the log, edit the entry and return. Leave the month view open past local midnight. | The last ayah is selectable, the history returns to the edited entry and the current date updates. |
+| Recitation | Stop a passage, choose another reciter and use Play ayah on the page. During a failed recording retry, start another passage or stop. | Quick play uses the latest choice. A late repair cannot restart playback or replace the new selection. |
+| Repair | In a test installation with a broken page, repair the same edition from Settings and go back. Turn one page in either direction. | The current page and adjacent scans load again without restarting. Repairing a copy keeps the selection. |
+| Classic | Choose to keep reading offline with a complete 1441H copy also installed, then relaunch. | A healthy Classic copy stays selected. If Classic is unavailable, test recovery using the installed replacement. |
 
 ## Verification scope
 

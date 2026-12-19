@@ -25,6 +25,7 @@ class AdaptiveQuranPages extends StatelessWidget {
     this.endMarkerFor,
     this.onTap,
     this.onBackgroundTap,
+    this.onMarginTap,
     this.verticalFollower,
     this.mushaf = 'indopak_tajweed',
     this.fitPortraitText = true,
@@ -40,6 +41,7 @@ class AdaptiveQuranPages extends StatelessWidget {
   final ValueChanged<int> onPageChanged, onFocus;
   final void Function(int, double, double)? onTap;
   final VoidCallback? onBackgroundTap;
+  final ValueChanged<Offset>? onMarginTap;
   final AudioVerticalFollower? verticalFollower;
   final String mushaf;
   final bool fitPortraitText;
@@ -113,6 +115,7 @@ class AdaptiveQuranPages extends StatelessWidget {
                   onTap: active ? onTap : null,
                   onFocus: active ? focus : null,
                   onBackgroundTap: active ? onBackgroundTap : null,
+                  onMarginTap: active ? onMarginTap : null,
                   fullWidthPortrait:
                       layout.sizing == ReaderPageSizing.portraitHeight,
                   viewportBounds: layout.usableContentBounds,

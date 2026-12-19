@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/mushaf_edition.dart';
@@ -24,6 +25,9 @@ import 'translation/translation_ayah_row.dart';
 import 'translation/translation_content.dart';
 import 'translation/translation_settings_sheet.dart';
 
+typedef SaveAyahBookmark =
+    Future<bool> Function(int surah, int ayah, int page, bool add);
+
 class TranslationModal extends StatefulWidget {
   static const _textLocationKey = 'text_reader_location_v2';
   final bool textOnly;
@@ -38,13 +42,14 @@ class TranslationModal extends StatefulWidget {
   /// Currently bookmarked ayahs as `'surah:ayah'` keys, and a callback to
   /// toggle one (add == true to add, false to remove).
   final Set<String> bookmarkedAyahs;
-  final void Function(int surah, int ayah, int page, bool add)?
-  onToggleAyahBookmark;
+  final SaveAyahBookmark? onToggleAyahBookmark;
 
   /// Optional ayah opened from a reader-page selection. Its card is emphasised
   /// and scrolled into view once the page data has loaded.
   final int? focusSurah;
   final int? focusAyah;
+  // In a spread a single ayah can be visible on both leaves.
+  final int? focusPage;
 
   const TranslationModal({
     super.key,
@@ -57,6 +62,7 @@ class TranslationModal extends StatefulWidget {
     this.onToggleAyahBookmark,
     this.focusSurah,
     this.focusAyah,
+    this.focusPage,
   }) : assert(
          (focusSurah == null) == (focusAyah == null),
          'focusSurah and focusAyah must be supplied together',
@@ -116,10 +122,10 @@ class TranslationModal extends StatefulWidget {
     int pagesPerView = 1,
     VerseReference? through,
     Set<String> bookmarkedAyahs = const {},
-    void Function(int surah, int ayah, int page, bool add)?
-    onToggleAyahBookmark,
+    SaveAyahBookmark? onToggleAyahBookmark,
     int? focusSurah,
     int? focusAyah,
+    int? focusPage,
   }) {
     return Navigator.push<StudyTarget>(
       context,
@@ -133,6 +139,7 @@ class TranslationModal extends StatefulWidget {
           onToggleAyahBookmark: onToggleAyahBookmark,
           focusSurah: focusSurah,
           focusAyah: focusAyah,
+          focusPage: focusPage,
         ),
       ),
     );
@@ -156,9 +163,13 @@ class _TranslationModalState extends State<TranslationModal> {
   final Set<String> _collapsedTrans = {};
   final Set<String> _collapsedTafseers = {};
   final Set<String> _bookmarkedAyahs = {}; // 'surah:ayah' keys
+  bool _savingBookmark = false;
   final _scrollController = ScrollController(keepScrollOffset: false);
+  final _rows = <TranslationAyah, GlobalKey>{};
+  VerseReference? _displayAnchor;
   late int? _focusSurah = widget.focusSurah;
   late int? _focusAyah = widget.focusAyah;
+  late int? _focusPage = widget.focusPage;
   late VerseReference? _through = widget.through;
   final _seenTafseers = <String>{};
   ParallelIndex? _parallels;
@@ -277,7 +288,7 @@ class _TranslationModalState extends State<TranslationModal> {
     }
   }
 
-  Future<void> _load({int? restorePage}) async {
+  Future<void> _load({int? restorePage, VerseReference? anchor}) async {
     if (!mounted) return;
     final number = ++_loadNumber;
     setState(() {
@@ -298,6 +309,8 @@ class _TranslationModalState extends State<TranslationModal> {
         }
       }
       setState(() {
+        _rows.clear();
+        _displayAnchor = anchor;
         _items = items;
         _loading = false;
         if (!_pageMode) {
@@ -306,8 +319,10 @@ class _TranslationModalState extends State<TranslationModal> {
               : 0;
         }
       });
-      if (_focusedItemIndex < 0) _scrollToTop();
-      if (widget.textOnly) _rememberTextPage().ignore();
+      if (_anchorIndex < 0) _scrollToTop();
+      // A display-only reload can hide the pinned surah. It must never
+      // overwrite the saved location with the first expanded surah.
+      if (widget.textOnly && restorePage == null) _rememberTextPage().ignore();
     } catch (_) {
       if (!mounted || number != _loadNumber) return;
       setState(() {
@@ -340,6 +355,8 @@ class _TranslationModalState extends State<TranslationModal> {
 
   Future<void> _resumeHere(TranslationAyah verse) async {
     setState(() {
+      _displayAnchor = null;
+      _focusPage = _logicalPage;
       _focusSurah = verse.surah;
       _focusAyah = verse.ayah;
       _through = _endFor(verse);
@@ -367,15 +384,22 @@ class _TranslationModalState extends State<TranslationModal> {
       Navigator.pop<StudyTarget>(context, target);
       return;
     }
-    final page = PageAyahIndex.pageOfAyah(
-      target.surah,
-      target.ayah,
-      mushaf: _mushaf,
-    );
+    final leaf = target.page;
+    final page =
+        leaf != null &&
+            PageAyahIndex.containsAyah(
+              leaf,
+              target.surah,
+              target.ayah,
+              mushaf: _mushaf,
+            )
+        ? leaf
+        : PageAyahIndex.pageOfAyah(target.surah, target.ayah, mushaf: _mushaf);
     if (page == null) return;
     _through = target.through;
     _focusSurah = target.surah;
     _focusAyah = target.ayah;
+    _focusPage = page;
     _logicalPage = page;
     _pageMode = true;
     _collapsedSurahs.clear();
@@ -393,30 +417,65 @@ class _TranslationModalState extends State<TranslationModal> {
     return end;
   }
 
-  Future<void> _tools() async {
-    final focused = _focusedItemIndex;
-    final first = focused >= 0
-        ? _visibleItems[focused] as TranslationAyah
+  // Sample on demand. No scroll listener, no changing the saved position
+  // when browsing. Skip slivers of the preceding ayah left above the text.
+  TranslationAyah? get _readingAyah {
+    TranslationAyah? nearest;
+    double? distance;
+    for (final entry in _rows.entries) {
+      final box = entry.value.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      final viewport = RenderAbstractViewport.maybeOf(box);
+      if (viewport == null) continue;
+      final height = viewport.paintBounds.height;
+      final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+      final bottom = top + box.size.height;
+      if (bottom <= 0 || top >= height) continue;
+      final line = height * .2;
+      final gap = (line - line.clamp(top, bottom)).abs();
+      if (distance == null || gap < distance) {
+        distance = gap;
+        nearest = entry.key;
+      }
+    }
+    if (nearest != null) return nearest;
+    final index = _anchorIndex;
+    return index >= 0
+        ? _visibleItems[index] as TranslationAyah
         : _visibleItems.whereType<TranslationAyah>().firstOrNull;
+  }
+
+  int? _pageFor(int surah, int ayah) {
+    if (_pageMode) {
+      final leaf = _focusPage;
+      if (leaf != null &&
+          surah == _focusSurah &&
+          ayah == _focusAyah &&
+          _viewPages.contains(leaf) &&
+          PageAyahIndex.containsAyah(leaf, surah, ayah, mushaf: _mushaf)) {
+        return leaf;
+      }
+      for (final page in _viewPages) {
+        if (PageAyahIndex.containsAyah(page, surah, ayah, mushaf: _mushaf)) {
+          return page;
+        }
+      }
+    }
+    return PageAyahIndex.pageOfAyah(surah, ayah, mushaf: _mushaf);
+  }
+
+  Future<void> _tools() async {
+    final first = _readingAyah;
     final surah = first?.surah ?? _headerSurah.surah;
     final ayah = first?.ayah ?? 1;
-    final page =
-        _pageMode &&
-            PageAyahIndex.containsAyah(
-              _logicalPage,
-              surah,
-              ayah,
-              mushaf: _mushaf,
-            )
-        ? _logicalPage
-        : PageAyahIndex.pageOfAyah(surah, ayah, mushaf: _mushaf);
+    final page = _pageFor(surah, ayah);
     final target = await Navigator.push<StudyTarget>(
       context,
       MaterialPageRoute(
         builder: (_) => StudyTools(
           mushaf: _mushaf,
           scanPage: widget.textOnly ? null : page,
-          through: _through,
+          through: first == null ? null : _endFor(first),
           surah: surah,
           ayah: ayah,
         ),
@@ -435,11 +494,7 @@ class _TranslationModalState extends State<TranslationModal> {
     );
     if (mounted && target != null) {
       _read(
-        StudyTarget(
-          target.$1,
-          target.$2,
-          page: _pageMode ? _logicalPage : null,
-        ),
+        StudyTarget(target.$1, target.$2, page: _pageFor(target.$1, target.$2)),
       );
     }
   }
@@ -495,6 +550,10 @@ class _TranslationModalState extends State<TranslationModal> {
   }
 
   void _showSettings() {
+    final current = _readingAyah;
+    final atStart =
+        !_scrollController.hasClients ||
+        (_scrollController.offset == 0 && _displayAnchor == null);
     showModalBottomSheet(
       sheetAnimationStyle: AppMotion.style(context),
       context: context,
@@ -503,11 +562,25 @@ class _TranslationModalState extends State<TranslationModal> {
       backgroundColor: Colors.transparent,
       builder: (_) => TranslationSettingsSheet(
         initial: _preferences,
-        onApply: (value) {
+        onApply: (value) async {
+          if (!mounted) return;
           final page = _currentPage;
           setState(() => _preferences = value);
-          TranslationPreferences.save(value);
-          _load(restorePage: page);
+          _load(
+            restorePage: page,
+            anchor: atStart || current == null
+                ? null
+                : (current.surah, current.ayah),
+          );
+          if (!await TranslationPreferences.save(value) && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Settings applied here. Couldn’t save them for next time.',
+                ),
+              ),
+            );
+          }
         },
       ),
     );
@@ -519,7 +592,7 @@ class _TranslationModalState extends State<TranslationModal> {
         ? _viewSegments().map((s) => s[0]).toSet()
         : {_activeSurah.surah};
     final palette = AppPalette.of(context);
-    final selected = _headerSurah.surah;
+    final selected = _readingAyah?.surah ?? _headerSurah.surah;
     final jump = await showModalBottomSheet<bool>(
       sheetAnimationStyle: AppMotion.style(context),
       context: context,
@@ -629,7 +702,7 @@ class _TranslationModalState extends State<TranslationModal> {
                                   _read(StudyTarget(s.surah, 1));
                                   return;
                                 }
-                                _focusSurah = _focusAyah = null;
+                                _focusPage = _focusSurah = _focusAyah = null;
                                 // The top selector is a strict single-surah selector.
                                 // Page mode may initially contain several surahs when
                                 // they are genuinely printed in the current view, but
@@ -715,13 +788,14 @@ class _TranslationModalState extends State<TranslationModal> {
         );
       },
     );
-    if (jump != true || !mounted) return;
-    final visible = _visibleItems.whereType<TranslationAyah>().firstOrNull;
-    final ayah = _focusedItemIndex >= 0 ? _focusAyah : visible?.ayah;
-    final page = _pageMode
-        ? _logicalPage
-        : PageAyahIndex.pageOfAyah(selected, ayah ?? 1, mushaf: _mushaf) ??
-              _logicalPage;
+    if (jump == true && mounted) await _jump();
+  }
+
+  Future<void> _jump() async {
+    final visible = _readingAyah;
+    final selected = visible?.surah ?? _headerSurah.surah;
+    final ayah = visible?.ayah;
+    final page = _pageFor(selected, ayah ?? 1) ?? _logicalPage;
     final target = await GoToDialog(
       mushaf: _mushaf,
       page: page,
@@ -731,6 +805,7 @@ class _TranslationModalState extends State<TranslationModal> {
     if (!mounted || target == null) return;
     _focusSurah = target.surah;
     _focusAyah = target.ayah;
+    _focusPage = target.page;
     _logicalPage = target.page;
     _pageMode = true;
     _through = null;
@@ -779,31 +854,58 @@ class _TranslationModalState extends State<TranslationModal> {
         children: [
           _navBtn(Icons.chevron_left_rounded, !onLast, _goToNextPage, palette),
           Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  title,
-                  maxLines: toolbar || MediaQuery.sizeOf(context).height < 400
-                      ? 1
-                      : 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: palette.text,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+            child: Tooltip(
+              message: 'Go to ayah or printed page',
+              child: InkWell(
+                onTap: PageAyahIndex.supportsMushaf(_mushaf)
+                    ? _jump
+                    : _showSurahPicker,
+                borderRadius: BorderRadius.circular(20),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              title,
+                              maxLines:
+                                  toolbar ||
+                                      MediaQuery.sizeOf(context).height < 400
+                                  ? 1
+                                  : 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: palette.text,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.near_me_outlined,
+                            size: 15,
+                            color: palette.accent,
+                          ),
+                        ],
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: palette.muted, fontSize: 11),
+                      ),
+                    ],
                   ),
                 ),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: palette.muted, fontSize: 11),
-                ),
-              ],
+              ),
             ),
           ),
           _navBtn(
@@ -839,7 +941,7 @@ class _TranslationModalState extends State<TranslationModal> {
           _through = null;
         }
       }
-      _focusSurah = _focusAyah = null;
+      _focusPage = _focusSurah = _focusAyah = null;
       setState(() => _logicalPage += _pagesPerView);
       _load();
       return;
@@ -854,7 +956,7 @@ class _TranslationModalState extends State<TranslationModal> {
   void _goToPreviousPage() {
     if (_pageMode) {
       if (_logicalPage <= PageAyahIndex.firstContentPageFor(_mushaf)) return;
-      _focusSurah = _focusAyah = null;
+      _focusPage = _focusSurah = _focusAyah = null;
       setState(
         () => _logicalPage = (_logicalPage - _pagesPerView).clamp(
           PageAyahIndex.firstContentPageFor(_mushaf),
@@ -876,9 +978,13 @@ class _TranslationModalState extends State<TranslationModal> {
     });
   }
 
-  int get _focusedItemIndex {
-    final focusSurah = _focusSurah;
-    final focusAyah = _focusAyah;
+  int get _focusedItemIndex => _indexOf(_focusSurah, _focusAyah);
+
+  int get _anchorIndex => _displayAnchor == null
+      ? _focusedItemIndex
+      : _indexOf(_displayAnchor!.$1, _displayAnchor!.$2);
+
+  int _indexOf(int? focusSurah, int? focusAyah) {
     if (focusSurah == null || focusAyah == null) return -1;
     return _visibleItems.indexWhere(
       (item) =>
@@ -892,7 +998,7 @@ class _TranslationModalState extends State<TranslationModal> {
   /// multi-page tafsir. Previous verses remain scrollable above the anchor.
   Widget _list(List<TranslationEntry> items, IndexedWidgetBuilder builder) {
     const padding = EdgeInsets.fromLTRB(12, 4, 12, 22);
-    final index = _focusedItemIndex;
+    final index = _anchorIndex;
     if (index <= 0) {
       return ListView.builder(
         controller: _scrollController,
@@ -901,7 +1007,7 @@ class _TranslationModalState extends State<TranslationModal> {
         itemBuilder: builder,
       );
     }
-    final anchor = ValueKey((_focusSurah, _focusAyah));
+    final anchor = ValueKey(_displayAnchor ?? (_focusSurah, _focusAyah));
     return CustomScrollView(
       key: anchor,
       center: anchor,
@@ -962,29 +1068,24 @@ class _TranslationModalState extends State<TranslationModal> {
     );
   }
 
-  void _toggleAyahBookmark(int surah, int ayah) {
+  Future<void> _toggleAyahBookmark(int surah, int ayah) async {
+    final save = widget.onToggleAyahBookmark;
+    if (save == null || _savingBookmark) return;
     final key = '$surah:$ayah';
     final adding = !_bookmarkedAyahs.contains(key);
-    setState(() {
-      if (adding) {
-        _bookmarkedAyahs.add(key);
-      } else {
-        _bookmarkedAyahs.remove(key);
+    final destination = _pageFor(surah, ayah) ?? pageFromSurah(surah, _mushaf);
+    setState(() => _savingBookmark = true);
+    try {
+      if (await save(surah, ayah, destination, adding)) {
+        if (adding) {
+          _bookmarkedAyahs.add(key);
+        } else {
+          _bookmarkedAyahs.remove(key);
+        }
       }
-    });
-    final page = _pageMode
-        ? _viewPages
-              .where(
-                (p) =>
-                    PageAyahIndex.containsAyah(p, surah, ayah, mushaf: _mushaf),
-              )
-              .firstOrNull
-        : null;
-    final destination =
-        page ??
-        PageAyahIndex.pageOfAyah(surah, ayah, mushaf: _mushaf) ??
-        pageFromSurah(surah, _mushaf);
-    widget.onToggleAyahBookmark?.call(surah, ayah, destination, adding);
+    } finally {
+      if (mounted) setState(() => _savingBookmark = false);
+    }
   }
 
   // Adds/removes a key from a Set and triggers a rebuild.
@@ -1258,53 +1359,60 @@ class _TranslationModalState extends State<TranslationModal> {
                           final isFocused =
                               ayah.surah == _focusSurah &&
                               ayah.ayah == _focusAyah;
-                          return TranslationAyahRow(
-                            key: ValueKey((ayah.surah, ayah.ayah)),
-                            mushaf: _mushaf,
-                            canBookmark: widget.onToggleAyahBookmark != null,
-                            onCompare:
-                                _parallels?.matches((
-                                      ayah.surah,
-                                      ayah.ayah,
-                                    )).isNotEmpty ==
-                                    true
-                                ? () => _compare(ayah)
-                                : null,
-                            onResumeHere: widget.textOnly
-                                ? () => _resumeHere(ayah)
-                                : null,
-                            onOpenMushaf: widget.textOnly
-                                ? null
-                                : () => _read(
-                                    StudyTarget(
-                                      ayah.surah,
-                                      ayah.ayah,
-                                      page: _pageMode ? _logicalPage : null,
-                                      through: _endFor(ayah),
+                          return KeyedSubtree(
+                            key: _rows.putIfAbsent(ayah, GlobalKey.new),
+                            child: TranslationAyahRow(
+                              key: ValueKey((ayah.surah, ayah.ayah)),
+                              mushaf: _mushaf,
+                              canBookmark: widget.onToggleAyahBookmark != null,
+                              onCompare:
+                                  _parallels?.matches((
+                                        ayah.surah,
+                                        ayah.ayah,
+                                      )).isNotEmpty ==
+                                      true
+                                  ? () => _compare(ayah)
+                                  : null,
+                              onResumeHere: widget.textOnly
+                                  ? () => _resumeHere(ayah)
+                                  : null,
+                              onOpenMushaf: widget.textOnly
+                                  ? null
+                                  : () => _read(
+                                      StudyTarget(
+                                        ayah.surah,
+                                        ayah.ayah,
+                                        page: _pageFor(ayah.surah, ayah.ayah),
+                                        through: _endFor(ayah),
+                                      ),
                                     ),
-                                  ),
-                            item: ayah,
-                            preferences: _preferences,
-                            first:
-                                index == 0 ||
-                                items[index - 1] is TranslationHeader,
-                            last:
-                                index == items.length - 1 ||
-                                items[index + 1] is TranslationHeader,
-                            isPortionEnd: _through == (ayah.surah, ayah.ayah),
-                            isFocused: isFocused,
-                            isBookmarked: _bookmarkedAyahs.contains(
-                              '${ayah.surah}:${ayah.ayah}',
+                              item: ayah,
+                              preferences: _preferences,
+                              first:
+                                  index == 0 ||
+                                  items[index - 1] is TranslationHeader,
+                              last:
+                                  index == items.length - 1 ||
+                                  items[index + 1] is TranslationHeader,
+                              isPortionEnd: _through == (ayah.surah, ayah.ayah),
+                              isFocused: isFocused,
+                              isBookmarked: _bookmarkedAyahs.contains(
+                                '${ayah.surah}:${ayah.ayah}',
+                              ),
+                              translationsSeen: _translationsSeen,
+                              collapsedTranslations: _collapsedTrans,
+                              collapsedTafseers: _collapsedTafseers,
+                              onBookmark: _savingBookmark
+                                  ? null
+                                  : () => _toggleAyahBookmark(
+                                      ayah.surah,
+                                      ayah.ayah,
+                                    ),
+                              onToggleTranslation: (key) =>
+                                  _toggle(_collapsedTrans, key),
+                              onToggleTafseer: (key) =>
+                                  _toggle(_collapsedTafseers, key),
                             ),
-                            translationsSeen: _translationsSeen,
-                            collapsedTranslations: _collapsedTrans,
-                            collapsedTafseers: _collapsedTafseers,
-                            onBookmark: () =>
-                                _toggleAyahBookmark(ayah.surah, ayah.ayah),
-                            onToggleTranslation: (key) =>
-                                _toggle(_collapsedTrans, key),
-                            onToggleTafseer: (key) =>
-                                _toggle(_collapsedTafseers, key),
                           );
                         }),
                       ),

@@ -31,6 +31,43 @@ void main() {
   });
 
   testWidgets(
+    'reader controls recover from rejected writes after rotation and reopen',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(const MaterialApp(home: Settings()));
+      await t.pumpAndSettle();
+      for (final label in [
+        'Fit text in portrait',
+        'Ayah highlighting',
+        'Open controls with arrow only',
+      ]) {
+        final row = find.text(label);
+        await t.ensureVisible(row);
+        await t.pumpAndSettle();
+        await t.tap(row);
+        await t.pumpAndSettle();
+        expect(
+          find.text('Could not save that reader setting.'),
+          findsOneWidget,
+        );
+        await t.pump(const Duration(seconds: 5));
+        await t.pumpAndSettle();
+      }
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pumpWidget(const MaterialApp(home: Settings()));
+      await t.pumpAndSettle();
+      expect(await StorageManager.getAyahHighlightingEnabled(), isTrue);
+      expect(await StorageManager.getFitPortraitText(), isTrue);
+      expect(await StorageManager.getControlsArrowOnly(), isFalse);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'a rejected preset keeps the last saved colours after reopening',
     (t) async {
       await t.pumpWidget(const MaterialApp(home: Settings()));

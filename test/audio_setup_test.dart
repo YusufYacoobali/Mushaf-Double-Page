@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/components/audio_modal.dart';
+import 'package:mushaf_two_page/logic/audio_repository.dart';
 import 'package:mushaf_two_page/logic/quran_audio_controller.dart';
 import 'package:mushaf_two_page/models/quran_audio.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
@@ -406,6 +407,8 @@ void main() {
       await tap(t, 'Review marked · 1');
       await listen(5);
       await tap(t, 'Finish round');
+      expect(find.text('Al-Baqarah · Ayah 5'), findsOneWidget);
+      expect(find.text('Original passage · Ayahs 5–7'), findsOneWidget);
       await tap(t, 'Listen to whole passage');
       expect(controller.plan!.repeatCount, 1);
       expect(controller.plan!.fromAyah, 5);
@@ -496,6 +499,15 @@ void main() {
     expect(find.text(verse), findsNothing);
     await tap(t, 'Reveal ayah');
     expect(find.text(verse), findsOneWidget);
+    // Headset Play reuses the plan and starts a new attempt.
+    await controller.play();
+    await t.pumpAndSettle();
+    expect(find.text(verse), findsNothing);
+    player.advance();
+    await t.pumpAndSettle();
+    expect(find.text('Your turn'), findsOneWidget);
+    expect(find.text(verse), findsNothing);
+    await tap(t, 'Reveal ayah');
     t.view.physicalSize = const Size(568, 320);
     await t.pumpAndSettle();
     expect(find.text(verse), findsOneWidget);
@@ -529,6 +541,210 @@ void main() {
       expect(controller.playing, isTrue);
       await close(t);
       expect(controller.hasActivePlayback, isFalse);
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'surah jumps at large scale keep the target in view through rotation',
+    (t) async {
+      await render(t, scale: 1.5);
+      await tap(t, '2. Al-Baqarah');
+      await tap(t, '90');
+      final target = find.text('90. ${quranSurahs[89].name}');
+      expect(target.hitTestable(), findsOneWidget);
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      expect(target.hitTestable(), findsOneWidget);
+      await t.tap(target);
+      await t.pumpAndSettle();
+      expect((await AudioPreferences.load())!.surah, 90);
+      expect(player.starts, 0);
+      await finish(t);
+    },
+  );
+
+  testWidgets(
+    'new reciter after a failed recording replaces the retry action',
+    (t) async {
+      await render(t);
+      repository.remainingFailures['2:5'] = 10;
+      repository.failures['2:5'] = const AudioFailure(
+        AudioFailureKind.missing,
+        'Missing recording',
+      );
+      await tap(t, 'Play');
+      expect(find.text('Retry'), findsOneWidget);
+      await tap(t, 'Change reciter');
+      await tap(t, quranReciters[1].name);
+      expect(player.starts, 0);
+      expect(controller.plan!.reciter.id, quranReciters.first.id);
+      expect(find.text('Retry'), findsNothing);
+      expect(find.text('Play selection'), findsOneWidget);
+      await tap(t, 'Discard edits');
+      expect(find.text('Retry'), findsOneWidget);
+      await tap(t, 'Change reciter');
+      await tap(t, quranReciters[1].name);
+      repository.remainingFailures.clear();
+      await tap(t, 'Play selection');
+      expect(controller.plan!.reciter.id, quranReciters[1].id);
+      expect(controller.currentAyah, 5);
+      expect(player.starts, 1);
+      await finish(t);
+    },
+  );
+
+  testWidgets('reopening over a different page preserves a paused recitation', (
+    t,
+  ) async {
+    await render(t);
+    await tap(t, 'Play');
+    player.advance();
+    await t.pumpAndSettle();
+    await tap(t, 'Pause');
+    expect(controller.currentAyah, 6);
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppPalette.blackDark.toThemeData(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              child: const Text('Reopen'),
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => AudioModal(
+                  controller: controller,
+                  initialSurah: 112,
+                  initialFromAyah: 2,
+                  initialToAyah: 4,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tap(t, 'Reopen');
+    expect(find.text('Resume'), findsOneWidget);
+    expect(find.text('Ayahs 5–7'), findsOneWidget);
+    await tap(t, 'Use current page');
+    expect(find.text('Ayahs 2–4'), findsOneWidget);
+    expect(controller.paused, isTrue);
+    await tap(t, 'Discard edits');
+    expect(find.text('Ayahs 5–7'), findsOneWidget);
+    await tap(t, 'Resume');
+    await close(t);
+    expect(controller.playing, isTrue);
+    t.view.physicalSize = const Size(844, 390);
+    await tap(t, 'Reopen');
+    expect(controller.currentAyah, 6);
+    await t.ensureVisible(find.byTooltip('Next ayah'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Next ayah'));
+    await t.pumpAndSettle();
+    expect(controller.currentAyah, 7);
+    await finish(t);
+  });
+
+  testWidgets('last ayah advances to a new pass, then to the next ayah', (
+    t,
+  ) async {
+    await render(t);
+    await tap(t, '3×');
+    await tap(t, 'Play');
+    for (var i = 0; i < 2; i++) {
+      player.advance();
+      await t.pumpAndSettle();
+    }
+    expect(controller.currentAyah, 7);
+    await t.tap(find.byTooltip('Next pass'));
+    await t.pumpAndSettle();
+    expect(controller.currentAyah, 5);
+    expect(controller.currentRepeat, 2);
+    expect(find.byTooltip('Next ayah'), findsOneWidget);
+    expect(find.textContaining('Pass 2 of 3'), findsOneWidget);
+    await finish(t);
+  });
+
+  testWidgets('undo remains in reach after removing the last of many setups', (
+    t,
+  ) async {
+    await AudioLibrary.save([
+      for (int n = 1; n <= 18; n++) plan(surah: 2, from: n, to: n),
+    ]);
+    await render(t);
+    await tap(t, 'Saved');
+    final remove = find.byTooltip('Remove Al-Baqarah · Ayah 18');
+    await t.scrollUntilVisible(
+      remove,
+      260,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await t.pumpAndSettle();
+    await t.tap(remove);
+    await t.pumpAndSettle();
+    expect(await AudioLibrary.load(), hasLength(17));
+    expect(find.text('Undo removal').hitTestable(), findsOneWidget);
+    t.view.physicalSize = const Size(844, 390);
+    await t.pumpAndSettle();
+    expect(find.text('Undo removal').hitTestable(), findsOneWidget);
+    await tap(t, 'Undo removal');
+    expect((await AudioLibrary.load()).last.fromAyah, 18);
+    await close(t);
+    await finish(t);
+  });
+
+  testWidgets('dismissing a loading prompt prevents playback after exit', (
+    t,
+  ) async {
+    await render(t);
+    final gate = repository.gates['2:5'] = Completer<void>();
+    await tap(t, 'Listen & recall');
+    await tap(t, 'Start practice');
+    expect(controller.hasActivePlayback, isTrue);
+    await close(t);
+    gate.complete();
+    await t.pumpAndSettle();
+    expect(controller.hasActivePlayback, isFalse);
+    expect(player.starts, 0);
+    await tap(t, 'Listen & recall');
+    await tap(t, 'Start practice');
+    expect(controller.currentAyah, 5);
+    expect(player.starts, 1);
+    await close(t);
+    await finish(t);
+  });
+
+  testWidgets(
+    'jump to the last surahs, reorder by dragging and remove across rotation',
+    (t) async {
+      await render(t);
+      await tap(t, 'Queue');
+      await tap(t, '110');
+      for (final n in [113, 114]) {
+        final item = '$n. ${quranSurahs[n - 1].name}';
+        expect(find.text(item).hitTestable(), findsOneWidget);
+        await tap(t, item);
+      }
+      await tap(t, 'Play order · 3');
+      final handles = find.byType(ReorderableDragStartListener);
+      expect(handles, findsNWidgets(3));
+      final distance = t.getCenter(handles.at(1)) - t.getCenter(handles.at(0));
+      final gesture = await t.startGesture(t.getCenter(handles.first));
+      await gesture.moveBy(distance * .5);
+      await t.pumpAndSettle();
+      await gesture.moveBy(distance);
+      await t.pumpAndSettle();
+      await gesture.up();
+      await t.pumpAndSettle();
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Remove ${quranSurahs[113].name}'));
+      await t.pumpAndSettle();
+      await tap(t, 'Save queue · 2 surahs');
+      expect((await AudioPreferences.load())!.surahQueue, [113, 2]);
       await finish(t);
     },
   );

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../bridges/page_bridges.dart';
 import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
+import '../components/translation/lesson_bar.dart';
 import '../components/translation/mushaf_companion.dart';
 import '../duas/duas_page.dart';
 import '../parallels/verse_parallels.dart';
@@ -62,6 +63,7 @@ class _StudyToolsState extends State<StudyTools> {
   late Future<String> _plan = KhatmPage.summary();
 
   late Future<PracticeProgress> _progress = PracticeProgress.load();
+  late Future<LessonList> _lesson = LessonList.load();
 
   Future<void> _companion({bool lesson = false}) async {
     final page =
@@ -82,6 +84,10 @@ class _StudyToolsState extends State<StudyTools> {
     );
     if (mounted && target != null) {
       Navigator.pop(context, StudyTarget.fromCompanion(target, widget.through));
+    } else if (mounted && lesson) {
+      setState(() {
+        _lesson = LessonList.load();
+      });
     }
   }
 
@@ -108,7 +114,9 @@ class _StudyToolsState extends State<StudyTools> {
     );
     if (!mounted) return;
     if (page is PracticePage) {
-      setState(() => _progress = PracticeProgress.load());
+      setState(() {
+        _progress = PracticeProgress.load();
+      });
     }
     if (target != null) {
       Navigator.pop(
@@ -188,7 +196,7 @@ class _StudyToolsState extends State<StudyTools> {
       _Tool(
         icon: Icons.compare_rounded,
         title: 'Similar ayahs',
-        detail: 'Spot differences in repeated phrases.',
+        detail: 'Compare repeated phrases.',
         onTap: () => _open(
           VerseParallels(
             mushaf: widget.mushaf,
@@ -229,11 +237,20 @@ class _StudyToolsState extends State<StudyTools> {
       onTap: _companion,
     );
 
-    final lesson = _Tool(
-      icon: Icons.groups_2_outlined,
-      title: 'Follow a lesson',
-      detail: 'Keep a list of ayahs as you follow along.',
-      onTap: () => _companion(lesson: true),
+    final lesson = FutureBuilder<LessonList>(
+      future: _lesson,
+      builder: (_, snapshot) {
+        final saved = snapshot.data?.stops;
+        final last = saved?.lastOrNull?.verse;
+        return _Tool(
+          icon: Icons.groups_2_outlined,
+          title: 'Follow a lesson',
+          detail: last == null
+              ? 'Keep ayahs in lesson order.'
+              : '${saved!.length} kept  ·  Last added ${last.$1}:${last.$2}',
+          onTap: () => _companion(lesson: true),
+        );
+      },
     );
     Widget group(List<Widget> children) => GlassPanel(
       floating: true,
@@ -250,7 +267,7 @@ class _StudyToolsState extends State<StudyTools> {
       maxWidth: 980,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: glassAppBar(context, 'Study tools'),
+        appBar: glassAppBar(context, 'Study tools', subtitle: '$name · $ref'),
         body: LayoutBuilder(
           builder: (context, box) {
             final wide = box.maxWidth >= 660;
@@ -321,9 +338,9 @@ class _Tool extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             14,
-            MediaQuery.sizeOf(context).height < 480 ? 8 : 14,
+            MediaQuery.sizeOf(context).height < 480 ? 7 : 14,
             10,
-            MediaQuery.sizeOf(context).height < 480 ? 8 : 14,
+            MediaQuery.sizeOf(context).height < 480 ? 7 : 14,
           ),
           child: Row(
             children: [

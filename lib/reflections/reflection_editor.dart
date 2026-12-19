@@ -170,13 +170,17 @@ class _ReflectionEditorState extends State<_ReflectionEditor> {
                   icon: const Icon(Icons.delete_outline_rounded),
                 ),
               if (!_loading)
-                TextButton(
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(68, 38),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
                   onPressed: _busy || !_dirty || _text.text.trim().isEmpty
                       ? null
                       : _commit,
                   child: const Text('Save'),
                 ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 12),
             ],
           ),
           body: _failed
@@ -243,7 +247,7 @@ class _ReflectionEditorState extends State<_ReflectionEditor> {
                             ? 'Unsaved changes · Tap Save to keep them'
                             : editing
                             ? 'Saved on this device · ${MaterialLocalizations.of(context).formatShortDate(_entry!.updated)}'
-                            : 'Only saved on this device when you tap Save.',
+                            : 'Tap Save to keep your reflection on this device.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 13, color: p.text),
                       ),

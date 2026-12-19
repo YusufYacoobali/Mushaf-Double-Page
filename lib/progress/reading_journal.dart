@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../components/glass.dart';
+import '../components/nav_tile.dart';
+import '../components/navigation_list_view.dart';
 import '../models/quran_audio.dart' show quranAyahCounts;
 import '../plan/khatm_labels.dart' show verseRef;
+import '../practice/ayah_grid.dart';
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 import '../utils/juz_quarters.dart' show VerseReference;
@@ -82,11 +85,21 @@ class ReadingJournal extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (log.entries.isNotEmpty)
+                if (log.entries.isNotEmpty &&
+                    MediaQuery.textScalerOf(context).scale(16) > 20)
                   IconButton(
                     tooltip: 'All logged passages',
                     onPressed: () => open(context),
-                    icon: const Icon(Icons.history_rounded),
+                    icon: Icon(Icons.history_rounded, color: p.accent),
+                  )
+                else if (log.entries.isNotEmpty)
+                  Tooltip(
+                    message: 'All logged passages',
+                    child: TextButton.icon(
+                      onPressed: () => open(context),
+                      icon: const Icon(Icons.history_rounded, size: 20),
+                      label: const Text('History'),
+                    ),
                   ),
               ],
             ),
@@ -154,14 +167,36 @@ class _JournalSheet extends StatefulWidget {
 class _JournalSheetState extends State<_JournalSheet> {
   ReadingLog get log => widget.journal.log;
   late DateTime date = widget.day ?? widget.journal.today;
+  bool get _nested => deleting || editing && !widget.add;
+
+  void _back() {
+    if (busy) return;
+    if (!_nested) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      failed = false;
+      if (deleting) {
+        deleting = false;
+      } else {
+        editing = false;
+        original = null;
+        date = widget.day ?? widget.journal.today;
+      }
+    });
+  }
+
   late bool editing = widget.add;
   bool deleting = false, busy = false, failed = false;
   Passage? original;
+  bool _changed = false;
   late VerseReference first = log.latest(date)?.next ?? (1, 1);
   late VerseReference last = first;
 
   void _edit([Passage? entry]) => setState(() {
     original = entry;
+    _changed = false;
     date = entry?.day ?? widget.day ?? widget.journal.today;
     first = entry?.first ?? log.latest(date)?.next ?? (1, 1);
     last = entry?.last ?? first;
@@ -203,7 +238,13 @@ class _JournalSheetState extends State<_JournalSheet> {
       helpText: 'When did you read?',
     );
     if (chosen != null && mounted) {
-      setState(() => date = Passage.civilDate(chosen));
+      setState(() {
+        // An untouched suggestion should follow the selected day. Preserve
+        // the reader’s range as soon as either end was changed.
+        final suggested = original == null && !_changed;
+        date = Passage.civilDate(chosen);
+        if (suggested) first = last = log.latest(date)?.next ?? (1, 1);
+      });
     }
   }
 
@@ -217,121 +258,123 @@ class _JournalSheetState extends State<_JournalSheet> {
         : widget.day == null
         ? 'All logged passages'
         : material.formatMediumDate(date);
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        key: ValueKey((editing, deleting)),
-        padding: EdgeInsets.fromLTRB(
-          20,
-          MediaQuery.sizeOf(context).height < 480 ? 12 : 0,
-          20,
-          18,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    heading,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -.5,
-                    ),
-                  ),
+            if (_nested && !busy) BackButton(onPressed: _back),
+            Expanded(
+              child: Text(
+                heading,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -.5,
                 ),
-                if (!busy) const CloseButton(),
-              ],
+              ),
             ),
-            const SizedBox(height: 8),
-            if (!editing)
-              ..._history(material)
-            else ...[
-              if (deleting)
-                Text(
-                  'Remove ${_label(original!)} from your log for ${material.formatShortDate(original!.day)}?',
-                )
-              else
-                ..._editor(material),
-              if (failed)
-                const Text(
-                  'Couldn’t save your changes. Try again or reopen your reading log.',
+            if (!_nested && !busy) const CloseButton(),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (!editing)
+          ..._historyHeader()
+        else ...[
+          if (deleting)
+            Text(
+              'Remove ${_label(original!)} from your log for ${material.formatShortDate(original!.day)}?',
+            )
+          else
+            ..._editor(material),
+          if (failed)
+            const Text(
+              'Couldn’t save your changes. Try again or reopen your reading log.',
+            ),
+          const SizedBox(height: 14),
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              if (original != null && !deleting)
+                IconButton(
+                  tooltip: 'Remove passage',
+                  color: Theme.of(context).colorScheme.error,
+                  onPressed: busy
+                      ? null
+                      : () => setState(() {
+                          deleting = true;
+                          failed = false;
+                        }),
+                  icon: const Icon(Icons.delete_outline_rounded),
                 ),
-              const SizedBox(height: 14),
-              Wrap(
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  if (original != null && !deleting)
-                    IconButton(
-                      tooltip: 'Remove passage',
-                      color: Theme.of(context).colorScheme.error,
-                      onPressed: busy
-                          ? null
-                          : () => setState(() {
-                              deleting = true;
-                              failed = false;
-                            }),
-                      icon: const Icon(Icons.delete_outline_rounded),
-                    ),
-                  TextButton(
-                    onPressed: busy
-                        ? null
-                        : () {
-                            if (deleting) {
-                              setState(() {
-                                deleting = false;
-                                failed = false;
-                              });
-                            } else if (widget.add) {
-                              Navigator.pop(context);
-                            } else {
-                              setState(() {
-                                editing = false;
-                                date = widget.day ?? widget.journal.today;
-                              });
-                            }
-                          },
-                    child: const Text('Cancel'),
-                  ),
-                  FilledButton(
-                    style: deleting
-                        ? FilledButton.styleFrom(
-                            backgroundColor: Theme.of(
-                              context,
-                            ).colorScheme.error,
-                          )
-                        : null,
-                    onPressed: busy ? null : _save,
-                    child: Text(deleting ? 'Remove' : 'Save passage'),
-                  ),
-                ],
+              TextButton(
+                onPressed: busy ? null : _back,
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: deleting
+                    ? FilledButton.styleFrom(
+                        backgroundColor: Theme.of(context).colorScheme.error,
+                      )
+                    : null,
+                onPressed: busy ? null : _save,
+                child: Text(deleting ? 'Remove' : 'Save passage'),
               ),
             ],
-          ],
+          ),
+        ],
+      ],
+    );
+    return PopScope<VerseReference>(
+      canPop: !busy && !_nested,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _back();
+      },
+      child: SafeArea(
+        top: false,
+        child: ListView.builder(
+          key: editing
+              ? ValueKey(deleting)
+              : const PageStorageKey('reading-history'),
+          shrinkWrap: true,
+          padding: EdgeInsets.fromLTRB(
+            20,
+            MediaQuery.sizeOf(context).height < 480 ? 12 : 0,
+            20,
+            18,
+          ),
+          itemCount: editing ? 1 : _entries.length + 1,
+          itemBuilder: (_, i) => i == 0 ? header : _historyRow(i - 1, material),
         ),
       ),
     );
   }
 
-  List<Widget> _history(MaterialLocalizations material) {
+  // The sheet closes with each successful edit. Reuse its sorted snapshot
+  // when moving between history and editing, building only visible rows.
+  late final List<Passage> _entries = _sortedEntries();
+  List<Passage> _sortedEntries() {
     final rows =
         log.entries.indexed
-            .where((row) => widget.day == null || row.$2.day == date)
+            .where((row) => widget.day == null || row.$2.day == widget.day)
             .toList()
           ..sort((a, b) {
             final order = b.$2.day.compareTo(a.$2.day);
             return order != 0 ? order : b.$1.compareTo(a.$1);
           });
-    final entries = rows.map((row) => row.$2);
-    final totals = readingTotals(entries);
+    return rows.map((row) => row.$2).toList();
+  }
+
+  List<Widget> _historyHeader() {
+    final totals = readingTotals(_entries);
     return [
       Text(
-        entries.isEmpty ? 'No passages logged for this day.' : _summary(totals),
+        _entries.isEmpty
+            ? 'No passages logged for this day.'
+            : _summary(totals),
       ),
       const SizedBox(height: 12),
       FilledButton.icon(
@@ -344,30 +387,62 @@ class _JournalSheetState extends State<_JournalSheet> {
         label: const Text('Log a passage'),
       ),
       const SizedBox(height: 12),
-      for (final entry in entries)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(
-            Icons.menu_book_outlined,
-            color: AppPalette.of(context).accent,
-            size: 20,
-          ),
-          title: Text(
-            _label(entry),
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            '${material.formatShortDate(entry.day)}  ·  ${_count(entry.length)}',
-          ),
-          onTap: () => Navigator.pop(context, entry.first),
-          trailing: IconButton(
-            tooltip: 'Edit ${_label(entry)}',
-            icon: const Icon(Icons.edit_outlined, size: 20),
-            onPressed: () => _edit(entry),
-          ),
-        ),
     ];
   }
+
+  Widget _historyRow(int index, MaterialLocalizations material) {
+    final entry = _entries[index];
+    final start = index == 0 || _entries[index - 1].day != entry.day;
+    final end =
+        index == _entries.length - 1 || _entries[index + 1].day != entry.day;
+    final p = AppPalette.of(context);
+    const corner = Radius.circular(20);
+    return Padding(
+      padding: EdgeInsets.only(top: start && index > 0 ? 8 : 0),
+      child: Material(
+        color: p.surfaceRaised,
+        borderRadius: BorderRadius.vertical(
+          top: start ? corner : Radius.zero,
+          bottom: end ? corner : Radius.zero,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!start) const Divider(height: 1, indent: 16, endIndent: 16),
+            if (widget.day == null && start)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                child: Text(
+                  material.formatShortDate(entry.day),
+                  style: TextStyle(
+                    color: p.accent,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            _row(entry),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(Passage entry) => ListTile(
+    contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
+    title: Text(
+      _label(entry),
+      style: const TextStyle(fontWeight: FontWeight.w600),
+    ),
+    subtitle: Text(_count(entry.length)),
+    onTap: () => Navigator.pop(context, entry.first),
+    trailing: IconButton(
+      tooltip: 'Edit ${_label(entry)}',
+      icon: const Icon(Icons.edit_outlined, size: 20),
+      onPressed: () => _edit(entry),
+    ),
+  );
 
   List<Widget> _editor(MaterialLocalizations material) {
     final passage = Passage(date, first, last);
@@ -389,105 +464,165 @@ class _JournalSheetState extends State<_JournalSheet> {
       ),
       const SizedBox(height: 10),
       _fields(true),
-      const SizedBox(height: 18),
+      const SizedBox(height: 10),
       _fields(false),
       Align(
         alignment: AlignmentDirectional.centerEnd,
         child: TextButton(
           onPressed: busy
               ? null
-              : () => setState(
-                  () => last = (last.$1, quranAyahCounts[last.$1 - 1]),
-                ),
+              : () => setState(() {
+                  _changed = true;
+                  last = (last.$1, quranAyahCounts[last.$1 - 1]);
+                }),
           child: const Text('Through end of surah'),
         ),
       ),
     ];
   }
 
+  // The same number grid used by memorisation opens on the selected ayah.
+  // Never offer an end that would make the inclusive range run backwards.
+  Future<void> _pick({required bool start, required bool surah}) async {
+    final verse = start ? first : last;
+    final value = surah ? verse.$1 : verse.$2;
+    final minimum = start
+        ? 1
+        : surah
+        ? first.$1
+        : first.$1 == verse.$1
+        ? first.$2
+        : 1;
+    final maximum = surah
+        ? quranAyahCounts.length
+        : quranAyahCounts[verse.$1 - 1];
+    final label = start ? 'From' : 'Through';
+    final choice = await showDialog<int>(
+      context: context,
+      animationStyle: AppMotion.style(context),
+      barrierColor: Colors.black38,
+      builder: (ctx) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        insetPadding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 10, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      surah
+                          ? '$label surah'
+                          : '${_name(verse.$1)} · $label ayah',
+                      style: Theme.of(ctx).textTheme.titleMedium,
+                    ),
+                  ),
+                  const CloseButton(),
+                ],
+              ),
+            ),
+            Expanded(
+              child: surah
+                  ? NavigationListView(
+                      key: ValueKey(MediaQuery.orientationOf(ctx)),
+                      storageKey:
+                          'journal-$label-${MediaQuery.orientationOf(ctx)}',
+                      initialIndex: value - minimum,
+                      itemCount: maximum - minimum + 1,
+                      itemExtentBuilder: (context, width, i) =>
+                          NavTile.extentFor(context, width, _name(minimum + i)),
+                      itemBuilder: (context, i) => NavTile(
+                        number: minimum + i,
+                        title: _name(minimum + i),
+                        selected: value == minimum + i,
+                        onTap: () => Navigator.pop(ctx, minimum + i),
+                      ),
+                    )
+                  : AyahGrid(first: minimum, last: maximum, selected: value),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null || choice == value) return;
+    final selected = surah
+        ? (choice, !start && choice == first.$1 ? first.$2 : 1)
+        : (verse.$1, choice);
+    setState(() {
+      _changed = true;
+      if (!start) {
+        last = selected;
+        return;
+      }
+      if (last == first ||
+          selected.$1 > last.$1 ||
+          (selected.$1 == last.$1 && selected.$2 > last.$2)) {
+        last = selected;
+      }
+      first = selected;
+    });
+  }
+
   Widget _fields(bool start) {
     final (surah, ayah) = start ? first : last;
-    final minAyah = !start && first.$1 == surah ? first.$2 : 1;
-    void change(VerseReference verse) => setState(() {
-      if (start) {
-        if (last == first ||
-            verse.$1 > last.$1 ||
-            (verse.$1 == last.$1 && verse.$2 > last.$2)) {
-          last = verse;
-        }
-        first = verse;
-      } else {
-        last = verse;
-      }
-    });
-    Widget field(String label, int value, int min, int max, bool chapter) =>
-        DropdownButtonFormField<int>(
-          key: ValueKey((start, chapter, value)),
-          initialValue: value,
-          selectedItemBuilder: (_) => [
-            for (var n = min; n <= max; n++)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: n == value
-                    ? Text(chapter ? '$n  ${_name(n)}' : '$n')
-                    : const SizedBox.shrink(),
+    final p = AppPalette.of(context);
+    Widget field(String label, String text, bool chapter) => Material(
+      color: p.surfaceRaised,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: busy ? null : () => _pick(start: start, surah: chapter),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: p.accent,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      text,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: p.surfaceText,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-          ],
-          isExpanded: true,
-          menuMaxHeight: 350,
-          itemHeight: null,
-          decoration: InputDecoration(
-            labelText: label,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-            filled: true,
-            fillColor: AppPalette.of(context).surfaceRaised,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 14,
-            ),
+              Icon(Icons.expand_more_rounded, color: p.accent, size: 20),
+            ],
           ),
-          items: [
-            for (var n = min; n <= max; n++)
-              DropdownMenuItem(
-                value: n,
-                child: Text(chapter ? '$n  ${_name(n)}' : '$n', softWrap: true),
-              ),
-          ],
-          onChanged: busy
-              ? null
-              : (n) {
-                  if (n == null || n == value) return;
-                  change(
-                    chapter
-                        ? (n, !start && n == first.$1 ? first.$2 : 1)
-                        : (surah, n),
-                  );
-                },
-        );
+        ),
+      ),
+    );
     final chapter = field(
       start ? 'From surah' : 'Through surah',
-      surah,
-      start ? 1 : first.$1,
-      quranAyahCounts.length,
+      '$surah  ${_name(surah)}',
       true,
     );
-    final verse = field(
-      'Ayah',
-      ayah,
-      minAyah,
-      quranAyahCounts[surah - 1],
-      false,
-    );
+    final verse = field(start ? 'First ayah' : 'Last ayah', '$ayah', false);
     return LayoutBuilder(
       builder: (ctx, box) =>
-          box.maxWidth < MediaQuery.textScalerOf(ctx).scale(305)
-          ? Column(children: [chapter, const SizedBox(height: 16), verse])
+          box.maxWidth < MediaQuery.textScalerOf(ctx).scale(260)
+          ? Column(children: [chapter, const SizedBox(height: 8), verse])
           : Row(
               children: [
                 Expanded(child: chapter),
                 const SizedBox(width: 10),
                 SizedBox(
-                  width: MediaQuery.textScalerOf(ctx).scale(98),
+                  width: MediaQuery.textScalerOf(ctx).scale(111),
                   child: verse,
                 ),
               ],

@@ -24,23 +24,27 @@ Future<List<String>?> chooseCompanionSources(
         Widget option(String name) {
           final index = draft.indexOf(name);
           final isSelected = index >= 0;
-          final enabled = isSelected || draft.length < 2;
           return Semantics(
             selected: isSelected,
+            hint: isSelected
+                ? 'Remove source'
+                : draft.length == 2
+                ? 'Replace second source'
+                : 'Add source',
             child: Material(
               color: isSelected ? p.accentSoft : p.surfaceRaised,
               borderRadius: BorderRadius.circular(16),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: !enabled
-                    ? null
-                    : () => update(() {
-                        if (isSelected) {
-                          draft.remove(name);
-                        } else {
-                          draft.add(name);
-                        }
-                      }),
+                onTap: () => update(() {
+                  if (isSelected) {
+                    draft.remove(name);
+                  } else if (draft.length == 2) {
+                    draft[1] = name;
+                  } else {
+                    draft.add(name);
+                  }
+                }),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 52),
                   child: Padding(
@@ -76,7 +80,7 @@ Future<List<String>?> chooseCompanionSources(
                             name,
                             style: TextStyle(
                               fontSize: 14,
-                              color: enabled ? p.surfaceText : p.surfaceMuted,
+                              color: p.surfaceText,
                               fontWeight: isSelected
                                   ? FontWeight.w700
                                   : FontWeight.w500,
@@ -106,6 +110,12 @@ Future<List<String>?> chooseCompanionSources(
                 ),
               ),
             ),
+            if (draft.length == 2)
+              IconButton(
+                tooltip: 'Swap translation order',
+                icon: const Icon(Icons.swap_vert_rounded),
+                onPressed: () => update(() => draft.add(draft.removeAt(0))),
+              ),
             FilledButton(
               onPressed: draft.isEmpty
                   ? null
@@ -145,7 +155,7 @@ Future<List<String>?> chooseCompanionSources(
                                   ),
                                   child: Text(
                                     draft.length == 2
-                                        ? 'Two selected. Tap a number to remove a source.'
+                                        ? 'Choose another to replace 2, or tap a number to remove it.'
                                         : 'Choose one or two sources for this session.',
                                     style: TextStyle(color: p.surfaceText),
                                   ),

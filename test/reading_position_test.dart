@@ -295,6 +295,62 @@ void main() {
     },
   );
 
+  testWidgets(
+    'page and exact ayah can be saved together, edited and reopened',
+    (t) async {
+      addTearDown(t.view.reset);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      Bookmark? jump;
+      await openSheet(t, onJump: (b) => jump = b);
+      await tap(t, find.text('Save page'));
+      await tap(t, find.text('Save 2:5'));
+      expect(find.text('Save 2:5'), findsNothing);
+      expect(
+        (await StorageManager.getBookmarks(indo)).map((b) => b.id),
+        unorderedEquals(['$indo:p6', '$indo:2:5']),
+      );
+      await tap(t, find.byTooltip('Edit saved page'));
+      await t.enterText(find.byType(TextField), 'Class notes');
+      await tap(t, find.byTooltip('Delete bookmark'));
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Class notes',
+      );
+      await tap(t, find.text('Save changes'));
+      await tap(t, find.byTooltip('Close bookmarks'));
+      await tap(t, find.text('Open'));
+      expect(find.text('Class notes'), findsOneWidget);
+      await tap(t, find.text('2:5'));
+      expect(jump!.id, '$indo:2:5');
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets('New suggests unused names and colours', (t) async {
+    await openSheet(t);
+    await tap(t, find.text('New'));
+    await tap(t, find.text('Daily reading'));
+    await tap(t, find.text('Save position'));
+    await tap(t, find.text('New'));
+    expect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('Daily reading'),
+      ),
+      findsNothing,
+    );
+    await tap(t, find.text('Revision'));
+    await tap(t, find.text('Save position'));
+    final marks = await StorageManager.getReadingPositions();
+    expect(marks, hasLength(2));
+    expect(marks.first.colour, isNot(marks.last.colour));
+  });
+
   testWidgets('save a named page, reopen it and remove it independently', (
     t,
   ) async {

@@ -317,6 +317,7 @@ void main() {
               loads++;
               final verses = Map.of(_verses[s]!);
               if (loads == 1) verses.remove(17);
+              if (loads == 2) verses[17] = '  ';
               return verses;
             },
           ),
@@ -325,7 +326,10 @@ void main() {
       await _settleIndex(tester);
       expect(find.text('Reveal next ayah'), findsNothing);
       await _tap(tester, find.textContaining('Try again'));
-      expect(loads, 2);
+      expect(find.text('Reveal next ayah'), findsNothing);
+      expect(_displayed((55, 13)), findsNothing);
+      await _tap(tester, find.textContaining('Try again'));
+      expect(loads, 3);
       expect(find.text('Reveal next ayah'), findsNWidgets(2));
     },
   );
@@ -408,4 +412,27 @@ void main() {
       expect(find.text(_verse((55, 17))), findsNothing);
     },
   );
+
+  testWidgets('revealing both individually replaces hints with a fresh retry', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(const VerseParallels(start: (7, 112), loadSurah: _load)),
+    );
+    await _settleIndex(tester);
+    await _tap(tester, find.text('Test my recall'));
+    await _tap(tester, find.text('Show openings'));
+    for (final reference in ['7:112', '26:37']) {
+      await _tap(tester, find.bySemanticsLabel('Reveal ayah for $reference'));
+    }
+    expect(_displayed((7, 112)), findsOneWidget);
+    expect(_displayed((26, 37)), findsOneWidget);
+    expect(find.text('Hide openings'), findsNothing);
+    expect(find.text('Show both'), findsNothing);
+    await _tap(tester, find.text('Try again'));
+    expect(_displayed((7, 112)), findsNothing);
+    expect(_displayed((26, 37)), findsNothing);
+    expect(find.text('Show openings'), findsOneWidget);
+    expect(find.text('Reveal ayah'), findsNWidgets(2));
+  });
 }

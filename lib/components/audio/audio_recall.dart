@@ -29,8 +29,15 @@ class _ListenRecallState extends State<_ListenRecall> {
   int _index = 0;
   int _count = 1;
   bool _finished = false;
+  bool _reviewing = false;
   AudioPlaybackPlan? _attempt;
   Future<_Answer>? _answer;
+  int? _answerSession;
+
+  // A media-button replay reuses the plan. The previous answer must stay
+  // hidden until the listener chooses to reveal it in the new session.
+  bool get _revealed =>
+      _answer != null && _answerSession == _audio.playbackSessionId;
 
   QuranAudioController get _audio => widget.controller;
   int get _ayah => _round[_index];
@@ -65,7 +72,7 @@ class _ListenRecallState extends State<_ListenRecall> {
   }
 
   void _next() {
-    if (!_heard) return;
+    if (!_heard || _finished) return;
     if (_index + 1 < _round.length) {
       _index++;
       _listen();
@@ -79,7 +86,8 @@ class _ListenRecallState extends State<_ListenRecall> {
   }
 
   void _review() {
-    _round = _marked.isEmpty ? _passage : (_marked.toList()..sort());
+    _reviewing = _marked.isNotEmpty;
+    _round = _reviewing ? (_marked.toList()..sort()) : _passage;
     _marked.clear();
     _index = 0;
     _finished = false;
@@ -87,9 +95,11 @@ class _ListenRecallState extends State<_ListenRecall> {
   }
 
   void _toggleAnswer({bool retry = false}) {
-    final future = _answer == null || retry ? _read(_ayah) : null;
+    if (!_heard || _finished) return;
+    final future = !_revealed || retry ? _read(_ayah) : null;
     setState(() {
       _answer = future;
+      _answerSession = _audio.playbackSessionId;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -119,58 +129,67 @@ class _ListenRecallState extends State<_ListenRecall> {
           final p = AppPalette.of(context);
           final active = _owned && _audio.hasActivePlayback;
           final heard = _heard && !_finished;
-          return SingleChildScrollView(
+          return Scrollbar(
             controller: _scroll,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (heard && _answer != null) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${widget.plan.surahInfo.name} · ${widget.plan.surah}:$_ayah',
-                          style: TextStyle(
-                            color: p.surfaceText,
-                            fontWeight: FontWeight.w700,
+            thumbVisibility: true,
+            child: SingleChildScrollView(
+              controller: _scroll,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (heard && _revealed) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${widget.plan.surahInfo.name} · ${widget.plan.surah}:$_ayah',
+                            style: TextStyle(
+                              color: p.surfaceText,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
-                      TextButton.icon(
-                        onPressed: _toggleAnswer,
-                        icon: const Icon(Icons.visibility_off_outlined),
-                        label: const Text('Hide ayah'),
-                      ),
-                    ],
-                  ),
-                  _reveal(p),
-                  const SizedBox(height: 12),
-                  _controls(p, active, heard),
-                ] else
-                  LayoutBuilder(
-                    builder: (context, box) {
-                      final card = _card(active, heard);
-                      final controls = _controls(p, active, heard);
-                      return box.maxWidth >= 570
-                          ? Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(child: card),
-                                const SizedBox(width: 16),
-                                Expanded(child: controls),
-                              ],
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                card,
-                                const SizedBox(height: 14),
-                                controls,
-                              ],
-                            );
-                    },
-                  ),
-              ],
+                        TextButton.icon(
+                          onPressed: _toggleAnswer,
+                          style: TextButton.styleFrom(
+                            foregroundColor: p.surfaceText,
+                          ),
+                          icon: const Icon(Icons.visibility_off_outlined),
+                          label: const Text('Hide ayah'),
+                        ),
+                      ],
+                    ),
+                    _reveal(p),
+                    const SizedBox(height: 12),
+                    _controls(p, heard),
+                  ] else if (active)
+                    _card(active, heard)
+                  else
+                    LayoutBuilder(
+                      builder: (context, box) {
+                        final card = _card(active, heard);
+                        final controls = _controls(p, heard);
+                        return box.maxWidth >= 570
+                            ? Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Expanded(child: card),
+                                  const SizedBox(width: 16),
+                                  Expanded(child: controls),
+                                ],
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  card,
+                                  const SizedBox(height: 14),
+                                  controls,
+                                ],
+                              );
+                      },
+                    ),
+                ],
+              ),
             ),
           );
         },
@@ -180,9 +199,10 @@ class _ListenRecallState extends State<_ListenRecall> {
 
   Widget _card(bool active, bool heard) {
     final plan = widget.plan;
-    final done = _finished ? _round.length : _index;
-    final title = _finished
-        ? 'Round complete'
+    final complete = _finished && !active;
+    final done = complete ? _round.length : _index;
+    final title = complete
+        ? (_reviewing ? 'Review complete' : 'Round complete')
         : heard
         ? 'Your turn'
         : active
@@ -190,7 +210,7 @@ class _ListenRecallState extends State<_ListenRecall> {
         : _attempt != null
         ? 'Ready to restart'
         : 'One ayah at a time';
-    final detail = _finished
+    final detail = complete
         ? _marked.isEmpty
               ? 'No ayahs marked for review'
               : '${_marked.length} marked for review'
@@ -199,88 +219,132 @@ class _ListenRecallState extends State<_ListenRecall> {
         : active
         ? '${plan.reciter.name}${_repeatProgress(_audio)}'
         : '${plan.reciter.name} · ${_rangeText(plan)}';
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          colors: [Color(0xff12332e), Color(0xff226059)],
-          end: Alignment.bottomRight,
-        ),
-      ),
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(
-                _finished
-                    ? Icons.done_all_rounded
-                    : heard
-                    ? Icons.record_voice_over_rounded
-                    : Icons.headphones_rounded,
-                color: _gold,
-                size: 22,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _finished
-                      ? plan.surahInfo.name
-                      : '${plan.surahInfo.name} · ${plan.surah}:$_ayah',
-                  style: const TextStyle(
-                    color: _gold,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                  ),
+    final passage = !_reviewing
+        ? _rangeText(plan)
+        : _round.length == 1
+        ? 'Ayah ${_round.first}'
+        : '${_round.length} ayahs';
+    final reference = complete
+        ? '${plan.surahInfo.name} · $passage'
+        : '${plan.surahInfo.name} · ${plan.surah}:$_ayah';
+    final index = complete ? done : done + 1;
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(
+              complete
+                  ? Icons.done_all_rounded
+                  : heard
+                  ? Icons.record_voice_over_rounded
+                  : Icons.headphones_rounded,
+              color: _gold,
+              size: 22,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                reference,
+                style: const TextStyle(
+                  color: _gold,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
                 ),
               ),
-              const SizedBox(width: 6),
-              Text(
-                '${_finished ? done : done + 1} / ${_round.length}',
-                style: const TextStyle(color: _pale, fontSize: 13),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              title,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -.4,
-              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -.4,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(detail, style: const TextStyle(color: _pale, height: 1.45)),
-          const SizedBox(height: 18),
-          LinearProgressIndicator(
-            value: done / _round.length,
-            semanticsLabel: 'Ayahs practised',
-            semanticsValue: '$done of ${_round.length}',
-            backgroundColor: Colors.white24,
-            color: _gold,
-            borderRadius: BorderRadius.circular(4),
-          ),
-          if (active) ...[
-            const SizedBox(height: 14),
-            _Transport(_audio, navigation: false),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          detail,
+          style: const TextStyle(color: _pale, fontSize: 14, height: 1.4),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: LinearProgressIndicator(
+                value: done / _round.length,
+                semanticsLabel: 'Ayahs practised',
+                semanticsValue: '$done of ${_round.length}',
+                backgroundColor: Colors.white24,
+                color: _gold,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              '$index / ${_round.length}',
+              style: const TextStyle(color: _pale, fontSize: 13),
+            ),
           ],
-        ],
+        ),
+      ],
+    );
+    final listening = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          _audio.error ??
+              (_audio.isIntroduction
+                  ? 'The opening comes before the ayah.'
+                  : 'Recite from memory when the audio stops.'),
+          style: const TextStyle(color: _pale, fontSize: 14, height: 1.45),
+        ),
+        if (_audio.introductionNotice case final notice?)
+          Text(notice, style: const TextStyle(color: _pale, fontSize: 14)),
+        const SizedBox(height: 12),
+        _Transport(_audio, navigation: false),
+      ],
+    );
+    return RecallCover(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: !active
+            ? info
+            : LayoutBuilder(
+                builder: (_, box) => box.maxWidth >= 540
+                    ? Row(
+                        children: [
+                          Expanded(child: info),
+                          const SizedBox(width: 30),
+                          Expanded(child: listening),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [info, const SizedBox(height: 12), listening],
+                      ),
+              ),
       ),
     );
   }
 
-  Widget _controls(AppPalette p, bool active, bool heard) {
+  Widget _controls(AppPalette p, bool heard) {
     final marked = _marked.contains(_ayah);
     final last = _index == _round.length - 1;
     final copy = TextStyle(color: p.surfaceText, height: 1.5);
+    final secondary = FilledButton.styleFrom(
+      foregroundColor: p.surfaceText,
+      backgroundColor: p.surfaceRaised,
+      minimumSize: const Size(48, 48),
+    );
     if (heard) {
       final next = FilledButton.icon(
+        style: _revealed ? null : secondary,
         onPressed: _next,
         icon: Icon(last ? Icons.check_rounded : Icons.skip_next_rounded),
         label: Text(last ? 'Finish round' : 'Listen to next ayah'),
@@ -290,10 +354,15 @@ class _ListenRecallState extends State<_ListenRecall> {
         children: [
           TextButton.icon(
             onPressed: _listen,
+            style: TextButton.styleFrom(foregroundColor: p.surfaceText),
             icon: const Icon(Icons.replay_rounded),
             label: const Text('Replay'),
           ),
           TextButton.icon(
+            style: TextButton.styleFrom(
+              foregroundColor: marked ? _cream : p.surfaceText,
+              backgroundColor: marked ? _jade : null,
+            ),
             onPressed: () => setState(() {
               if (marked) {
                 _marked.remove(_ayah);
@@ -310,7 +379,7 @@ class _ListenRecallState extends State<_ListenRecall> {
       );
       return LayoutBuilder(
         builder: (context, box) {
-          if (_answer != null &&
+          if (_revealed &&
               box.maxWidth >= MediaQuery.textScalerOf(context).scale(590)) {
             return Row(
               children: [
@@ -323,14 +392,16 @@ class _ListenRecallState extends State<_ListenRecall> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              next,
-              const SizedBox(height: 8),
-              if (_answer == null)
-                OutlinedButton.icon(
+              if (!_revealed) ...[
+                FilledButton.icon(
                   onPressed: _toggleAnswer,
                   icon: const Icon(Icons.visibility_outlined),
                   label: const Text('Reveal ayah'),
                 ),
+                const SizedBox(height: 8),
+              ],
+              next,
+              const SizedBox(height: 4),
               actions,
             ],
           );
@@ -343,7 +414,9 @@ class _ListenRecallState extends State<_ListenRecall> {
         if (_finished) ...[
           Text(
             _marked.isEmpty
-                ? 'Listen to the passage together or practise it again.'
+                ? (_reviewing
+                      ? 'Original passage · ${_rangeText(widget.plan)}'
+                      : 'Listen through or practise again.')
                 : '${_marked.length == 1 ? 'Ayah' : 'Ayahs'} to revisit · ${_marked.take(8).join(', ')}${_marked.length > 8 ? ' +${_marked.length - 8}' : ''}',
             style: copy,
           ),
@@ -358,7 +431,8 @@ class _ListenRecallState extends State<_ListenRecall> {
             ),
           ),
           const SizedBox(height: 6),
-          OutlinedButton(
+          FilledButton(
+            style: secondary,
             onPressed: () {
               final plan = _selection(_passage.first, _passage.last, 1);
               Navigator.pop(context);
@@ -366,19 +440,9 @@ class _ListenRecallState extends State<_ListenRecall> {
             },
             child: const Text('Listen to whole passage'),
           ),
-        ] else if (active) ...[
-          Text(
-            _audio.error ??
-                (_audio.isIntroduction
-                    ? 'The opening is playing before the ayah.'
-                    : 'Listen closely. The audio will stop after this ayah so you can recite it yourself.'),
-            style: copy,
-          ),
-          if (_audio.introductionNotice case final notice?)
-            Text(notice, style: copy),
         ] else ...[
           Text(
-            'Listen, recite from memory, then reveal the text to check. Mark difficult ayahs for a second round.',
+            'Recite after each recording. Reveal the ayah to check it and mark any you want to revisit.',
             style: copy,
           ),
           if (_audio.hasActivePlayback)

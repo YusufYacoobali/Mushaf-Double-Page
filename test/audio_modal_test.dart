@@ -170,8 +170,24 @@ void main() {
         expect(find.text('Listening queue'), findsOneWidget);
         await tester.tap(find.text('Play order · 2'));
         await tester.pumpAndSettle();
-        expect(find.text('1. Al-Baqarah'), findsWidgets);
-        expect(find.text('2. Al-Fatiha'), findsOneWidget);
+        // Queue badges indicate play order. Surah numbers stay canonical.
+        for (final (name, surah, order) in [
+          ('Al-Baqarah', 2, 1),
+          ('Al-Fatiha', 1, 2),
+        ]) {
+          final entry = find.ancestor(
+            of: find.text(name),
+            matching: find.byKey(ValueKey(surah)),
+          );
+          expect(
+            find.descendant(of: entry, matching: find.text('Surah $surah')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: entry, matching: find.text('$order')),
+            findsOneWidget,
+          );
+        }
         // Dismissing queue editing must keep the highlighted single-ayah mode.
         Navigator.of(tester.element(find.text('Listening queue'))).pop();
         await tester.pumpAndSettle();

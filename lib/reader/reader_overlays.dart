@@ -2,15 +2,19 @@ part of 'reader_screen.dart';
 
 extension _ReaderOverlays on _MyPDFViewerState {
   Future<void> _playAyah(int surah, int ayah) async {
-    final activePlan = _audio.plan;
+    // Stop retains the old plan for replay. A new selection should use
+    // the reciter most recently chosen in Recitation.
+    final session = _audio.playbackSessionId;
+    final activePlan = _audio.hasActivePlayback ? _audio.plan : null;
     final saved = activePlan == null ? await AudioPreferences.load() : null;
+    if (!_readerVisible || session != _audio.playbackSessionId) return;
     final reciter =
         activePlan?.reciter ??
         quranReciters.firstWhere(
           (candidate) => candidate.id == saved?.reciterId,
           orElse: () => quranReciters.first,
         );
-    _audio.playPlan(
+    await _audio.playPlan(
       AudioPlaybackPlan(
         reciter: reciter,
         surah: surah,
@@ -46,6 +50,7 @@ extension _ReaderOverlays on _MyPDFViewerState {
       onSettings: _showAudioModal,
       selection: ReaderAudioSelection(
         reference: '$_selSurah:$_selAyah',
+        onClear: _onScreenTap,
         bookmarked: bookmarked,
         onReflect: () => editReflection(
           context,
@@ -282,6 +287,7 @@ extension _ReaderOverlays on _MyPDFViewerState {
       onToggleAyahBookmark: _toggleAyahBookmark,
       focusSurah: _selPage == null ? null : _selSurah,
       focusAyah: _selPage == null ? null : _selAyah,
+      focusPage: _selPage,
     );
     if (mounted && target != null) _readTarget(target);
   }

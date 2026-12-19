@@ -65,6 +65,21 @@ class _SavedAudioState extends State<_SavedAudio> {
     return _Picker(
       title: 'Saved recitations',
       compact: true,
+      footer: _undo == null && _error == null || plans == null
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_error != null)
+                  Text(_error!, style: TextStyle(color: p.surfaceText)),
+                if (_undo case final undo?)
+                  FilledButton.tonalIcon(
+                    onPressed: _busy ? null : () => _write(undo),
+                    icon: const Icon(Icons.undo_rounded),
+                    label: const Text('Undo removal'),
+                  ),
+              ],
+            ),
       child: plans == null
           ? Center(
               child: _error == null
@@ -75,9 +90,7 @@ class _SavedAudioState extends State<_SavedAudio> {
               shrinkWrap: true,
               children: [
                 if (!saved) ...[
-                  Material(
-                    color: _jade,
-                    borderRadius: BorderRadius.circular(20),
+                  RecallCover(
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(
@@ -122,23 +135,20 @@ class _SavedAudioState extends State<_SavedAudio> {
                 ],
                 Text(
                   plans.isEmpty
-                      ? 'Keep this passage, reciter and repeat pattern together for your next session.'
+                      ? 'Save the reciter, passage and repeat settings for next time.'
                       : 'Tap a setup to load it without starting playback.',
                   style: TextStyle(color: p.surfaceText, height: 1.45),
                 ),
-                if (_undo != null)
-                  TextButton.icon(
-                    onPressed: _busy ? null : () => _write(_undo!),
-                    icon: const Icon(Icons.undo_rounded),
-                    label: const Text('Undo removal'),
-                  ),
-                if (_error != null) Text(_error!),
                 const SizedBox(height: 12),
                 for (final plan in plans) ...[
                   Material(
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(18),
-                      side: BorderSide(color: p.border),
+                      side: BorderSide(
+                        color: AudioLibrary.same(plan, current)
+                            ? p.accent
+                            : p.border,
+                      ),
                     ),
                     color: p.surfaceRaised,
                     clipBehavior: Clip.antiAlias,

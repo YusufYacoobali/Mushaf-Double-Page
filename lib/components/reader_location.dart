@@ -19,6 +19,8 @@ class ReaderLocation extends StatelessWidget {
     required this.page,
     required this.onWhite,
     this.selected,
+    this.pageKey,
+    this.onJump,
   });
 
   final ReaderLayout layout;
@@ -27,6 +29,8 @@ class ReaderLocation extends StatelessWidget {
   final int page;
   final bool onWhite;
   final VerseReference? selected;
+  final GlobalKey? pageKey;
+  final VoidCallback? onJump;
 
   static (int, int) division(VerseReference verse, {required bool madani}) {
     final quarters = madani ? madaniJuzQuarters : indopakJuzQuarters;
@@ -106,11 +110,14 @@ class ReaderLocation extends StatelessWidget {
       height: height,
       left: region.left + 20,
       width: region.width - 40,
-      child: IgnorePointer(
-        child: Semantics(
-          container: true,
-          excludeSemantics: true,
-          label: '$name, $range, page $number, Juz $juz, quarter $quarter',
+      child: Semantics(
+        button: onJump != null,
+        onTap: onJump,
+        hint: onJump == null ? null : 'Go to ayah or printed page',
+        container: true,
+        excludeSemantics: true,
+        label: '$name, $range, page $number, Juz $juz, quarter $quarter',
+        child: IgnorePointer(
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560, maxHeight: 60),
@@ -118,6 +125,7 @@ class ReaderLocation extends StatelessWidget {
                 children: [
                   side(name, range),
                   CustomPaint(
+                    key: pageKey,
                     painter: _PageMedallion(gold),
                     child: SizedBox(
                       width: 90,

@@ -461,4 +461,117 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'a long day keeps the next quarter reachable after rotation and undo',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: AppPalette.emerald.toThemeData(),
+          home: const KhatmPage(mushaf: 'madani'),
+        ),
+      );
+      await t.pumpAndSettle();
+      await tap(t, find.text('7 days'));
+      await tap(t, find.text('Start plan'));
+      for (var i = 0; i < 10; i++) {
+        final mark = find.byTooltip(
+          'Mark Juz ${i ~/ 4 + 1} · Part ${i % 4 + 1} as read',
+        );
+        expect(mark.hitTestable(), findsOneWidget);
+        await t.tap(mark);
+        await t.pumpAndSettle();
+        if (i == 5) {
+          t.view.physicalSize = const Size(844, 390);
+          await t.pumpAndSettle();
+        }
+      }
+      expect((await KhatmPlan.load())!.read, 10);
+      expect(find.text('Juz 1 · Part 1'), findsNothing);
+      await tap(t, find.text('Show 10 completed parts'));
+      expect(find.text('Juz 1 · Part 1'), findsOneWidget);
+      await tap(t, find.text('Hide earlier parts'));
+      await tap(t, find.text('Show 10 completed parts'));
+      await tap(t, find.byTooltip('Mark Juz 3 · Part 3 as read'));
+      expect(
+        find.byTooltip('Mark Juz 3 · Part 4 as read').hitTestable(),
+        findsOneWidget,
+      );
+      await tap(t, find.byTooltip('Undo last checkmark'));
+      await tap(t, find.byTooltip('Undo last checkmark'));
+      expect(find.text('Show 9 completed parts'), findsOneWidget);
+      expect(
+        find.byTooltip('Mark Juz 3 · Part 2 as read').hitTestable(),
+        findsOneWidget,
+      );
+      expect((await KhatmPlan.load())!.read, 9);
+    },
+  );
+
+  testWidgets(
+    'copying one assignment fixes all its ranges until a confirmed reset',
+    (t) async {
+      String? copied;
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = call.arguments['text'] as String;
+          }
+          return null;
+        },
+      );
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      Future<void> open(String mushaf) async {
+        await t.pumpWidget(const SizedBox.shrink());
+        await t.pumpWidget(
+          MaterialApp(
+            theme: AppPalette.emerald.toThemeData(),
+            home: KhatmPage(mushaf: mushaf),
+          ),
+        );
+        await t.pumpAndSettle();
+        await tap(t, find.text('Group'));
+      }
+
+      await open('madani');
+      await tap(t, find.byTooltip('One more reader'));
+      await tap(t, find.byTooltip('Copy reader 2 assignment'));
+      final initial = (await GroupPlan.load())!;
+      expect(copied, contains('11 readers'));
+      expect(initial.assigned, isTrue);
+      expect(initial.checked, isEmpty);
+      t.view.physicalSize = const Size(844, 390);
+      await open('indopak_tajweed');
+      expect(find.byTooltip('One more reader'), findsNothing);
+      await tap(t, find.byTooltip('Confirm reader 2'));
+      await tap(t, find.text('Remaining (10)'));
+      expect(find.byTooltip('Undo reader 2 confirmation'), findsNothing);
+      await tap(t, find.text('Pin my reading'));
+      await tap(
+        t,
+        find.descendant(
+          of: find.byType(PopupMenuItem<int>),
+          matching: find.textContaining('Reader 2 ·'),
+        ),
+      );
+      expect(find.text('My reading · Confirmed'), findsOneWidget);
+      await tap(t, find.byTooltip('Undo reader 2 confirmation'));
+      await open('madani');
+      expect(find.text('Open my reading'), findsOneWidget);
+      await tap(t, find.text('My reading · 2'));
+      await tap(t, find.text('Unpin my reading'));
+      expect(find.byTooltip('One more reader'), findsNothing);
+      expect((await GroupPlan.load())!.portion(2), initial.portion(2));
+      await tap(t, find.text('New group reading'));
+      await tap(t, find.text('Start again'));
+      expect(find.byTooltip('One more reader'), findsOneWidget);
+      expect((await GroupPlan.load())!.assigned, isFalse);
+    },
+  );
 }

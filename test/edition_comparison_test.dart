@@ -27,6 +27,80 @@ void main() {
   }
 
   testWidgets(
+    'the comparison list expands on rotation and closes without replacing either sample',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(844, 390);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          home: EditionComparison(
+            edition: MushafEdition.of('madani_1441h_15'),
+            current: 'indopak_tajweed',
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await tap(t, find.byTooltip('Change comparison edition'));
+      expect(find.text('In use'), findsOneWidget);
+      final bottom = find.byKey(const ValueKey('compare-madani_shamarly_15'));
+      final sheet = find.byType(BottomSheet);
+      final short = t.getSize(sheet).height;
+      expect(bottom.hitTestable(), findsNothing);
+      t.view.physicalSize = const Size(390, 844);
+      await t.pumpAndSettle();
+      expect(t.getSize(sheet).height, greaterThan(short * 1.5));
+      await t.ensureVisible(bottom);
+      await t.pumpAndSettle();
+      expect(bottom.hitTestable(), findsOneWidget);
+      await tap(t, find.byType(CloseButton));
+      expect(find.text('Compare with'), findsNothing);
+      expect(find.text('Indo-Pak Tajweed (13 lines)'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'matcher retains the script and filters when a preview is closed',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(844, 390);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        const MaterialApp(home: MushafPicker(selected: 'madani_1441h_15')),
+      );
+      await t.pumpAndSettle();
+      await tap(t, find.text('Indo-Pak'));
+      await tap(t, find.byTooltip('Match my printed Mushaf'));
+      expect(find.text('7 possible matches'), findsOneWidget);
+      await tap(t, find.text('11'));
+      await tap(t, find.text('Yes'));
+      expect(find.text('Different tajweed colours'), findsOneWidget);
+      expect(find.text('Different line count'), findsWidgets);
+      await tap(t, find.byKey(const ValueKey('match-indopak_classic_11')));
+      t.view.physicalSize = const Size(390, 844);
+      await t.pumpAndSettle();
+      await tap(t, find.text('Cancel'));
+      expect(find.textContaining('No exact match'), findsOneWidget);
+      await tap(t, find.text('No'));
+      expect(find.text('1 possible match'), findsOneWidget);
+      await tap(t, find.byKey(const ValueKey('match-indopak_classic_11')));
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('1 possible match'), findsOneWidget);
+      await tap(t, find.byTooltip('Reset choices'));
+      expect(find.text('All 10 editions'), findsOneWidget);
+      await tap(t, find.text('Madani'));
+      await tap(t, find.text('11'));
+      await tap(t, find.text('Yes'));
+      expect(find.text('No exact match · 1 close alternative'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.text('Madani 1441H'), findsNothing);
+      expect(await StorageManager.getMushaf(), 'madani_1441h_15');
+    },
+  );
+
+  testWidgets(
     'match a printed copy, rotate and preview either edition without changing the reader',
     (t) async {
       t.view.devicePixelRatio = 1;

@@ -110,7 +110,7 @@ class _DuaReadingState extends State<DuaReading> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Choose a translation',
+                    'Translation or transliteration',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: p.text,
@@ -194,66 +194,7 @@ class _DuaReadingState extends State<DuaReading> {
                   title: widget.dua.title,
                   detail: widget.citation,
                 ),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (widget.next != null || widget.previous != null)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'Previous dua',
-                            onPressed: widget.previous,
-                            icon: const Icon(Icons.chevron_left_rounded),
-                          ),
-                          IconButton(
-                            tooltip: 'Next dua',
-                            onPressed: widget.next,
-                            icon: const Icon(Icons.chevron_right_rounded),
-                          ),
-                        ],
-                      ),
-                    if (passage != null)
-                      if (!_showTranslation)
-                        Tooltip(
-                          message: 'Show translation',
-                          child: TextButton.icon(
-                            icon: const Icon(Icons.visibility_outlined),
-                            onPressed: _toggleTranslation,
-                            label: const Text('Show translation'),
-                          ),
-                        )
-                      else
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: TextButton(
-                                onPressed: () => _chooseSource(passage.source),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        passage.source,
-                                        textAlign: TextAlign.center,
-                                      ),
-                                    ),
-                                    const Icon(Icons.expand_more_rounded),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Hide translation',
-                              icon: const Icon(Icons.visibility_off_outlined),
-                              onPressed: _toggleTranslation,
-                            ),
-                          ],
-                        ),
-                  ],
-                ),
+                if (passage != null) _sourceControls(passage.source),
               ];
               final content = snapshot.connectionState != ConnectionState.done
                   ? const Padding(
@@ -276,14 +217,7 @@ class _DuaReadingState extends State<DuaReading> {
                       ],
                     )
                   : _reading(p, passage);
-              final read = FilledButton.icon(
-                onPressed: () => Navigator.pop(context, true),
-                icon: const Icon(Icons.menu_book_rounded, size: 20),
-                label: const Text(
-                  'Read in context',
-                  textAlign: TextAlign.center,
-                ),
-              );
+              final read = _navigation(context);
               Widget scroll(List<Widget> children) => SingleChildScrollView(
                 primary: false,
                 padding: const EdgeInsets.fromLTRB(0, 6, 0, 20),
@@ -329,6 +263,89 @@ class _DuaReadingState extends State<DuaReading> {
     ),
   );
 
+  Widget _sourceControls(String source) {
+    final kind = source == 'English Transliteration'
+        ? 'transliteration'
+        : 'translation';
+    if (!_showTranslation) {
+      return Tooltip(
+        message: 'Show $kind',
+        child: TextButton.icon(
+          icon: const Icon(Icons.visibility_outlined),
+          onPressed: _toggleTranslation,
+          label: Text('Show $kind'),
+        ),
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: TextButton(
+            onPressed: () => _chooseSource(source),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.start,
+              children: [
+                Flexible(child: Text(source)),
+                const Icon(Icons.expand_more_rounded),
+              ],
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Hide $kind',
+          icon: const Icon(Icons.visibility_off_outlined),
+          onPressed: _toggleTranslation,
+        ),
+      ],
+    );
+  }
+
+  // Keep sequence controls reachable at the end of a long passage.
+  Widget _navigation(BuildContext context) {
+    final read = FilledButton.icon(
+      onPressed: () => Navigator.pop(context, true),
+      icon: const Icon(Icons.menu_book_rounded, size: 20),
+      label: const Text('Read in context', textAlign: TextAlign.center),
+    );
+    if (widget.previous == null && widget.next == null) return read;
+    final previous = IconButton.filledTonal(
+      tooltip: 'Previous dua',
+      onPressed: widget.previous,
+      icon: const Icon(Icons.chevron_left_rounded),
+    );
+    final next = IconButton.filledTonal(
+      tooltip: 'Next dua',
+      onPressed: widget.next,
+      icon: const Icon(Icons.chevron_right_rounded),
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < 112 + MediaQuery.textScalerOf(context).scale(190)) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [previous, next],
+              ),
+              const SizedBox(height: 6),
+              read,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            previous,
+            const SizedBox(width: 8),
+            Expanded(child: read),
+            const SizedBox(width: 8),
+            next,
+          ],
+        );
+      },
+    );
+  }
+
   Widget _reading(AppPalette palette, _Passage passage) => Material(
     borderRadius: BorderRadius.circular(24),
     color: palette.surfaceRaised,
@@ -350,7 +367,7 @@ class _DuaReadingState extends State<DuaReading> {
               ),
             ),
           for (var n = widget.dua.first; n <= widget.dua.last; n++) ...[
-            if (n != widget.dua.first) const Divider(height: 20),
+            if (n != widget.dua.first) const Divider(height: 16),
             _verse(palette, passage, n),
           ],
         ],
@@ -363,7 +380,7 @@ class _DuaReadingState extends State<DuaReading> {
     final reference = '${dua.surah}:$ayah';
     final urdu = passage.source.contains('Urdu');
     return Padding(
-      padding: const EdgeInsets.only(top: 14),
+      padding: EdgeInsets.only(top: ayah == dua.first ? 12 : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -388,7 +405,7 @@ class _DuaReadingState extends State<DuaReading> {
             ),
           ),
           if (_showTranslation) ...[
-            const SizedBox(height: 12),
+            SizedBox(height: dua.first == dua.last ? 12 : 6),
             TranslationExposure(
               verse: reference,
               seen: _seen,

@@ -31,7 +31,7 @@ class _GroupKhatmState extends State<GroupKhatm> {
   int? _draft;
   bool _remainingOnly = false;
   bool _busy = false, _failed = false;
-  bool _invalid = false, _persisted = false;
+  bool _invalid = false;
 
   GroupPlan _fresh(int size) => GroupPlan(
     portions: size,
@@ -50,7 +50,6 @@ class _GroupKhatmState extends State<GroupKhatm> {
       if (mounted) {
         setState(() {
           _failed = false;
-          _persisted = circle != null;
           _plan = circle ?? _fresh(10);
         });
       }
@@ -70,14 +69,20 @@ class _GroupKhatmState extends State<GroupKhatm> {
       _busy = false;
       _draft = null;
       if (ok) {
-        _plan = next;
-        if (next.checked.isEmpty || next.checked.length == next.portions) {
+        if (next.checked.isEmpty ||
+            next.checked.length == next.portions ||
+            (next.mine != _plan?.mine && next.checked.contains(next.mine))) {
           _remainingOnly = false;
         }
+        _plan = next;
         _invalid = false;
-        _persisted = true;
       }
     });
+    if (ok &&
+        next.checked.length == next.portions &&
+        widget.controller.hasClients) {
+      widget.controller.jumpTo(0);
+    }
     if (!ok) _message('Couldn’t save group progress. Try again.');
     return ok;
   }
@@ -91,6 +96,12 @@ class _GroupKhatmState extends State<GroupKhatm> {
   }
 
   Future<void> _reset() async {
+    final confirmations = _plan?.checked.length ?? 0;
+    final clearing = [
+      if (confirmations > 0)
+        '$confirmations ${confirmations == 1 ? 'confirmation' : 'confirmations'}',
+      if (_plan?.mine != null) 'your pinned reading',
+    ].join(' and ');
     final clear = await showDialog<bool>(
       context: context,
       animationStyle: AppMotion.style(context),
@@ -100,7 +111,7 @@ class _GroupKhatmState extends State<GroupKhatm> {
         content: Text(
           _invalid
               ? 'This replaces the unreadable group reading and clears its checkmarks. Your personal plan stays the same.'
-              : 'This clears ${_plan!.checked.length} of ${_plan!.portions} confirmations${_plan!.mine != null ? ' and your pinned reading' : ''}. Your personal plan stays the same.',
+              : 'This replaces all ${_plan!.portions} assignments${clearing.isEmpty ? '' : ' and clears $clearing'}. Your personal plan stays the same.',
         ),
         actions: [
           TextButton(
@@ -122,7 +133,7 @@ class _GroupKhatmState extends State<GroupKhatm> {
 
   Future<void> _copy(String text, String message) async {
     // Pin the division on the first handoff. A later copy is read-only.
-    if (!_persisted && !await _save(_plan!)) return;
+    if (!_plan!.assigned && !await _save(_plan!.assign())) return;
     try {
       await Clipboard.setData(ClipboardData(text: text));
     } catch (_) {
@@ -176,6 +187,11 @@ class _GroupKhatmState extends State<GroupKhatm> {
     final convention = division.madani ? 'Madani' : 'Indo-Pak';
     final done = division.checked.length;
     final waiting = done < count;
+    final instruction = !waiting
+        ? 'All 30 juz covered. Tap a checkmark to correct it.'
+        : plan.assigned
+        ? 'Tap to read. Confirmations stay on this device.'
+        : 'Tap to read. Copying locks these assignments.';
     final enabled = !_busy && _draft == null;
     final numbers = [for (int i = 1; i <= count; i++) i];
     final mine = division.mine;
@@ -214,7 +230,7 @@ class _GroupKhatmState extends State<GroupKhatm> {
               ? _size(count)
               : '$done of $count readings confirmed',
         ),
-        if (done == 0 && mine == null) ...[
+        if (!plan.assigned && mine == null) ...[
           const SizedBox(height: 10),
           GlassPanel(
             child: Row(
@@ -257,7 +273,12 @@ class _GroupKhatmState extends State<GroupKhatm> {
           ),
         ],
         const SizedBox(height: 10),
-        if (done == 0)
+        if (!waiting)
+          FilledButton(
+            onPressed: enabled ? _reset : null,
+            child: const Text('New group reading'),
+          )
+        else if (done == 0)
           FilledButton.icon(
             onPressed: enabled
                 ? () => _copy(text(numbers), 'Copied all $count assignments')
@@ -265,22 +286,47 @@ class _GroupKhatmState extends State<GroupKhatm> {
             icon: const Icon(Icons.copy_all_rounded, size: 20),
             label: const Text('Copy all assignments'),
           )
-        else ...[
-          if (waiting)
-            FilledButton.icon(
-              onPressed: enabled
-                  ? () => _copy(
-                      text(
-                        numbers.where((n) => !division.checked.contains(n)),
-                        remaining: true,
-                      ),
-                      'Copied ${count - done} remaining readings',
-                    )
-                  : null,
-              icon: const Icon(Icons.copy_all_rounded, size: 20),
-              label: const Text('Copy remaining'),
-            ),
-        ],
+        else
+          FilledButton.icon(
+            onPressed: enabled
+                ? () => _copy(
+                    text(
+                      numbers.where((n) => !division.checked.contains(n)),
+                      remaining: true,
+                    ),
+                    'Copied ${count - done} remaining readings',
+                  )
+                : null,
+            icon: const Icon(Icons.copy_all_rounded, size: 20),
+            label: const Text('Copy remaining'),
+          ),
+        if (plan.assigned || mine != null)
+          Wrap(
+            alignment: WrapAlignment.spaceEvenly,
+            children: [
+              if (done > 0)
+                TextButton(
+                  onPressed: enabled
+                      ? () => _copy(
+                          text(numbers),
+                          'Copied all $count assignments',
+                        )
+                      : null,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  child: const Text('Copy all assignments'),
+                ),
+              if (waiting)
+                TextButton(
+                  onPressed: enabled ? _reset : null,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  child: const Text('New group reading'),
+                ),
+            ],
+          ),
       ],
       details: [
         Wrap(
@@ -340,11 +386,9 @@ class _GroupKhatmState extends State<GroupKhatm> {
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 2, 6, 12),
           child: Text(
-            waiting
-                ? (30 % count == 0
-                      ? 'Check off confirmed readings. Only this device keeps your progress.'
-                      : 'Q means quarter. Some juz are split. Follow the exact ayah ranges.')
-                : 'All 30 juz covered. Tap a checkmark to correct it.',
+            waiting && 30 % count != 0
+                ? 'Q means quarter. Follow the exact ayah ranges.\n$instruction'
+                : instruction,
             style: TextStyle(color: p.text, height: 1.45, fontSize: 13),
           ),
         ),
@@ -354,96 +398,92 @@ class _GroupKhatmState extends State<GroupKhatm> {
               for (final n in visible) ...[
                 if (n != visible.first)
                   const Divider(indent: 48, endIndent: 14),
-                Row(
-                  children: [
-                    IconButton(
-                      tooltip: division.checked.contains(n)
-                          ? 'Undo reader $n confirmation'
-                          : 'Confirm reader $n',
-                      onPressed: enabled ? () => _save(plan.toggle(n)) : null,
-                      color: division.checked.contains(n)
-                          ? (p.isDark
-                                ? const Color(0xff82d8bf)
-                                : const Color(0xff0e694d))
-                          : p.accent,
-                      icon: Icon(
-                        division.checked.contains(n)
-                            ? Icons.check_circle_rounded
-                            : Icons.radio_button_unchecked_rounded,
+                Material(
+                  color: n == mine ? p.accentSoft : Colors.transparent,
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: division.checked.contains(n)
+                            ? 'Undo reader $n confirmation'
+                            : 'Confirm reader $n',
+                        onPressed: enabled ? () => _save(plan.toggle(n)) : null,
+                        color: division.checked.contains(n)
+                            ? (p.isDark
+                                  ? const Color(0xff82d8bf)
+                                  : const Color(0xff0e694d))
+                            : p.accent,
+                        icon: Icon(
+                          division.checked.contains(n)
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                        ),
                       ),
-                    ),
-                    Expanded(
-                      child: InkWell(
-                        onTap: enabled
-                            ? () => Navigator.pop<ReadingRange>(
-                                context,
-                                division.portion(n),
-                              )
-                            : null,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (n == mine)
+                      Expanded(
+                        child: InkWell(
+                          onTap: enabled
+                              ? () => Navigator.pop<ReadingRange>(
+                                  context,
+                                  division.portion(n),
+                                )
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (n == mine)
+                                  Text(
+                                    division.checked.contains(n)
+                                        ? 'My reading · Confirmed'
+                                        : 'Open my reading',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: p.surfaceMuted,
+                                    ),
+                                  ),
                                 Text(
-                                  'My reading',
+                                  label(n),
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    color: p.accent,
                                     fontWeight: FontWeight.w700,
-                                    color: p.surfaceMuted,
                                   ),
                                 ),
-                              Text(
-                                label(n),
-                                style: TextStyle(
-                                  color: p.accent,
-                                  fontWeight: FontWeight.w700,
+                                const SizedBox(height: 5),
+                                Text(
+                                  detail(n),
+                                  style: TextStyle(
+                                    height: 1.4,
+                                    fontSize: 14.5,
+                                    color: p.surfaceText,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                detail(n),
-                                style: TextStyle(
-                                  height: 1.4,
-                                  fontSize: 14.5,
-                                  color: p.surfaceText,
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: 'Copy reader $n assignment',
-                      icon: Icon(Icons.copy_rounded, color: p.accent, size: 19),
-                      onPressed: enabled
-                          ? () => _copy(
-                              text([n]),
-                              'Copied assignment for reader $n',
-                            )
-                          : null,
-                    ),
-                  ],
+                      IconButton(
+                        tooltip: 'Copy reader $n assignment',
+                        icon: Icon(
+                          Icons.copy_rounded,
+                          color: p.accent,
+                          size: 19,
+                        ),
+                        onPressed: enabled
+                            ? () => _copy(
+                                text([n]),
+                                'Copied assignment for reader $n',
+                              )
+                            : null,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ],
           ),
         ),
-        if (done > 0)
-          TextButton.icon(
-            icon: const Icon(Icons.copy_all_rounded),
-            label: const Text('Copy all assignments'),
-            onPressed: enabled
-                ? () => _copy(text(numbers), 'Copied all $count assignments')
-                : null,
-          ),
-        if (done > 0 || mine != null)
-          TextButton(
-            onPressed: enabled ? _reset : null,
-            child: const Text('New group reading'),
-          ),
       ],
     );
   }

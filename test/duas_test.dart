@@ -114,11 +114,62 @@ void main() {
   );
 
   testWidgets(
+    'the dua list keeps its place and the last topic stays reachable on rotation',
+    (t) async {
+      SharedPreferences.setMockInitialValues({
+        'quran_duas.favourite.1:5': 'damaged entry',
+        'quran_duas.favourite.3:8': true,
+      });
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: AppPalette.emerald.toThemeData(),
+          home: const DuasPage(mushaf: 'madani'),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.byTooltip('Remove Steadfast hearts from favourites'),
+        findsOneWidget,
+      );
+      await t.drag(find.byType(ListView), const Offset(0, -560));
+      await t.pumpAndSettle();
+      ScrollPosition position() => t
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+      final oldPosition = position().pixels;
+      expect(oldPosition, greaterThan(0));
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      expect(position().pixels, closeTo(oldPosition, 1));
+      final topic = find.text('Goodness').first;
+      expect(topic.hitTestable(), findsOneWidget);
+      await t.tap(topic);
+      await t.pumpAndSettle();
+      expect(position().pixels, 0);
+      expect(find.text('Good in this life and the next'), findsOneWidget);
+      t.view.physicalSize = const Size(390, 844);
+      await t.pumpAndSettle();
+      expect(find.text('Good in this life and the next'), findsOneWidget);
+      expect(find.text('The straight path'), findsNothing);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'reading uses all ayahs, changes source locally and jumps to the first',
     (t) async {
       // Only native SQLite is stubbed. Both translations come from the bundle.
       const urdu = 'Fateh Jalandhry (Urdu)';
       const english = 'Muhammad M. Pickthall';
+      const transliteration = 'English Transliteration';
       SharedPreferences.setMockInitialValues({
         'trans_selected': <String>[urdu],
         'font_size': 'Large',
@@ -152,6 +203,7 @@ void main() {
       await t.runAsync(() async {
         await TranslationManager.loadSource(urdu);
         await TranslationManager.loadSource(english);
+        await TranslationManager.loadSource(transliteration);
         await ArabicTextManager.getSurah(1, source: 'indopak');
         await ArabicTextManager.getSurah(3, source: 'indopak');
       });
@@ -250,6 +302,46 @@ void main() {
       }
       await tap('Read in context');
       expect(result, (1, 5));
+
+      // Start a favourites session, remove its first dua and turn the device.
+      // The current dua stays in place until the reader chooses the next one.
+      Future<void> control(String tooltip) async {
+        final button = find.byTooltip(tooltip);
+        await t.ensureVisible(button);
+        await t.pumpAndSettle();
+        await t.tap(button);
+        await t.pump();
+        await t.runAsync(() => Future<void>.delayed(Duration.zero));
+        await t.pumpAndSettle();
+      }
+
+      await tap('Open');
+      await control('Add The straight path to favourites');
+      await control('Add Steadfast hearts to favourites');
+      await tap('Favourites');
+      await tap('Read favourites · 2');
+      await control('Remove The straight path from favourites');
+      expect(find.text('The straight path'), findsOneWidget);
+      await tap(urdu);
+      await tap(transliteration);
+      await control('Hide transliteration');
+      t.view.physicalSize = const Size(390, 844);
+      await t.pumpAndSettle();
+      await control('Next dua');
+      expect(find.text('Steadfast hearts'), findsOneWidget);
+      expect(find.text('Show transliteration'), findsOneWidget);
+      await control('Show transliteration');
+      expect(
+        find.text(TranslationManager.getSurah(3, source: transliteration)[8]!),
+        findsOneWidget,
+      );
+      expect((await TranslationPreferences.load()).translations, [urdu]);
+      await tap('Read in context');
+      expect(result, (3, 8));
+      await tap('Open');
+      await tap('Favourites');
+      expect(find.text('Read favourites · 1'), findsOneWidget);
+      expect(find.text('The straight path'), findsNothing);
       expect(t.takeException(), isNull);
     },
   );

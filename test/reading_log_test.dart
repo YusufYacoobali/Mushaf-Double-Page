@@ -146,6 +146,78 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Back first cancels removal, then returns to the same day in history',
+    (tester) async {
+      final today = DateTime.now();
+      await (await ReadingLog.load()).save(Passage(today, (2, 1), (2, 5)));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppPalette.emerald.toThemeData(),
+          home: const ProgressPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('All logged passages'));
+      await tap(tester, find.byTooltip('Edit Al-Baqarah 2:1–5'));
+      await tap(tester, find.text('Last ayah'));
+      await tap(
+        tester,
+        find.descendant(of: find.byType(Dialog), matching: find.text('7')),
+      );
+      await tap(tester, find.byTooltip('Remove passage'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Edit passage'), findsOneWidget);
+      expect(find.text('7 ayahs'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('All logged passages'), findsOneWidget);
+      expect(find.byTooltip('Edit Al-Baqarah 2:1–5'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect((await ReadingLog.load()).entries.single.last, (2, 5));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'long history builds visible rows and Back restores a scrolled entry',
+    (tester) async {
+      final today = DateTime.now();
+      var log = await ReadingLog.load();
+      for (int i = 1; i <= 75; i++) {
+        log = await log.save(Passage(today, (2, i), (2, i)));
+      }
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppPalette.emerald.toThemeData(),
+          home: const ProgressPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('All logged passages'));
+      final edit = find.byTooltip('Edit Al-Baqarah 2:38');
+      expect(edit, findsNothing);
+      await tester.scrollUntilVisible(
+        edit,
+        300,
+        scrollable: find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, edit);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(edit.hitTestable(), findsOneWidget);
+      expect((await ReadingLog.load()).entries, hasLength(75));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('large text editor survives rotation and backdating', (
     tester,
   ) async {
@@ -177,9 +249,10 @@ void main() {
         matching: find.text('Log a passage'),
       ),
     );
+    await tap(tester, find.text('Last ayah'));
     tester.view.physicalSize = const Size(568, 320);
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Through end of surah'));
+    await tap(tester, find.text('286'));
     await tap(tester, find.text('Save passage'));
     final last = (await ReadingLog.load()).entries.last;
     expect(last.day, Passage.civilDate(then));
@@ -249,10 +322,9 @@ void main() {
           matching: find.text('OK'),
         ),
       );
-      final dropdowns = find.byType(DropdownButtonFormField<int>);
-      await tap(tester, dropdowns.at(2));
-      await tap(tester, find.text('2  Al-Baqarah').last);
-      await tap(tester, dropdowns.at(3));
+      await tap(tester, find.text('Through surah'));
+      await tap(tester, find.text('Al-Baqarah').last);
+      await tap(tester, find.text('Last ayah'));
       await tap(tester, find.text('4').last);
       expect(find.text('11 ayahs'), findsOneWidget);
       await tap(tester, find.text('Save passage'));

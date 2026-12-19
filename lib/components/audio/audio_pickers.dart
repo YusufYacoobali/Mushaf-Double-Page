@@ -132,7 +132,7 @@ class _ChoiceList extends StatefulWidget {
   final bool jumps;
   final int count;
   final int selected;
-  final Widget Function(int index) build;
+  final _Choice Function(int index) build;
   @override
   State<_ChoiceList> createState() => _ChoiceListState();
 }
@@ -140,7 +140,8 @@ class _ChoiceList extends StatefulWidget {
 class _ChoiceListState extends State<_ChoiceList> {
   ScrollController? _controller;
   int _columns = 1;
-  double _extent = 64;
+  List<double> _offsets = const [0];
+  (double, TextScaler, TextStyle, bool, int)? _metrics;
 
   @override
   void dispose() {
@@ -148,34 +149,94 @@ class _ChoiceListState extends State<_ChoiceList> {
     super.dispose();
   }
 
+  // Measure the same labels used by the tiles. A guessed fixed row height
+  // drifts by many surahs at larger system text sizes. Reserve the badge
+  // column so toggling a queue item never moves the surrounding rows.
+  void _measure(BuildContext context, double width) {
+    final style = Theme.of(context).textTheme.bodyMedium!;
+    final scaler = MediaQuery.textScalerOf(context);
+    final bold = MediaQuery.boldTextOf(context);
+    final metrics = (width, scaler, style, bold, widget.count);
+    if (_metrics == metrics) return;
+    _metrics = metrics;
+    final controller = _controller;
+    final top = controller?.hasClients == true ? controller!.offset : 0.0;
+    final first =
+        math.max(0, _offsets.lastIndexWhere((y) => y <= top)) * _columns;
+    _columns = width >= 580 ? 2 : 1;
+    final rows = (widget.count / _columns).ceil();
+    final textWidth = math.max(1.0, width / _columns - 6 - 24 - 30);
+    final painter = TextPainter(
+      textScaler: scaler,
+      textDirection: Directionality.of(context),
+    );
+    double height(String text, TextStyle textStyle) {
+      painter.text = TextSpan(
+        text: text,
+        style: style
+            .merge(textStyle)
+            .copyWith(
+              fontWeight: bold ? FontWeight.bold : textStyle.fontWeight,
+            ),
+      );
+      painter.layout(maxWidth: textWidth);
+      return painter.height.ceilToDouble();
+    }
+
+    _offsets = [0];
+    for (var row = 0; row < rows; row++) {
+      var extent = 60.0;
+      for (var col = 0; col < _columns; col++) {
+        final i = row * _columns + col;
+        if (i >= widget.count) break;
+        final tile = widget.build(i);
+        extent = math.max(
+          extent,
+          16 +
+              height(tile.title, _Choice.titleStyle) +
+              2 +
+              height(tile.detail, _Choice.detailStyle),
+        );
+      }
+      _offsets.add(_offsets.last + extent + 4);
+    }
+    painter.dispose();
+    if (controller?.hasClients == true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _metrics == metrics && controller!.hasClients) {
+          _jump(first);
+        }
+      });
+    }
+  }
+
+  void _jump(int index) {
+    final controller = _controller!;
+    final row = (index ~/ _columns).clamp(0, _offsets.length - 2);
+    controller.jumpTo(
+      _offsets[row].clamp(0, controller.position.maxScrollExtent),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final columns = box.maxWidth >= 580 ? 2 : 1;
-      final extent = math.max(64.0, MediaQuery.textScalerOf(context).scale(54));
-      if (_controller case final old?) {
-        if (old.hasClients && (columns != _columns || extent != _extent)) {
-          final first = (old.offset / _extent).floor() * _columns;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && old.hasClients) {
-              old.jumpTo(
-                ((first ~/ columns) * extent).clamp(
-                  0,
-                  old.position.maxScrollExtent,
-                ),
-              );
-            }
-          });
-        }
-      }
-      _columns = columns;
-      _extent = extent;
-      final rows = (widget.count / columns).ceil();
-      final max = math.max(0.0, rows * extent - box.maxHeight);
+      _measure(context, box.maxWidth);
+      final columns = _columns;
+      final rows = _offsets.length - 1;
+      final jumps =
+          widget.jumps &&
+          box.maxHeight >= 230 &&
+          box.maxWidth >= MediaQuery.textScalerOf(context).scale(220);
+      final height = box.maxHeight - (jumps ? 54 : 0);
+      final selected = widget.selected ~/ columns;
+      final initial =
+          _offsets[selected] +
+          (_offsets[selected + 1] - _offsets[selected] - height) / 2;
       _controller ??= ScrollController(
-        initialScrollOffset: ((widget.selected ~/ columns - 1) * extent).clamp(
+        initialScrollOffset: initial.clamp(
           0,
-          max,
+          math.max(0.0, _offsets.last - height),
         ),
       );
       final p = AppPalette.of(context);
@@ -186,8 +247,10 @@ class _ChoiceListState extends State<_ChoiceList> {
         child: ListView.builder(
           controller: _controller,
           itemCount: rows,
-          // Keep full names visible at large scales, including long reciter names.
+          itemExtentBuilder: (row, _) =>
+              row < rows ? _offsets[row + 1] - _offsets[row] : null,
           itemBuilder: (context, i) => Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var column = 0; column < columns; column++)
                 Expanded(
@@ -202,11 +265,7 @@ class _ChoiceListState extends State<_ChoiceList> {
           ),
         ),
       );
-      if (!widget.jumps ||
-          box.maxHeight < 230 ||
-          box.maxWidth < MediaQuery.textScalerOf(context).scale(245)) {
-        return list;
-      }
+      if (!jumps) return list;
       return Column(
         children: [
           Padding(
@@ -214,21 +273,46 @@ class _ChoiceListState extends State<_ChoiceList> {
             child: Row(
               children: [
                 const SizedBox(width: 8),
-                Icon(Icons.low_priority_rounded, size: 20, color: p.accent),
+                if (box.maxWidth < MediaQuery.textScalerOf(context).scale(310))
+                  Icon(
+                    Icons.low_priority_rounded,
+                    color: p.surfaceText,
+                    size: 20,
+                    semanticLabel: 'Jump to surah',
+                  )
+                else
+                  Text(
+                    'Jump to',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                      color: p.surfaceText,
+                    ),
+                  ),
                 for (final n in [1, 30, 60, 90, 110])
                   Expanded(
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        foregroundColor: p.surfaceText,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 5),
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          backgroundColor: p.surfaceRaised,
+                          foregroundColor: p.surfaceText,
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 36),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () => _jump(n - 1),
+                        child: Text(
+                          '$n',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          semanticsLabel: 'Jump to surah $n',
+                        ),
                       ),
-                      onPressed: () {
-                        final dest = ((n - 1) ~/ columns) * extent;
-                        _controller!.jumpTo(
-                          dest.clamp(0, _controller!.position.maxScrollExtent),
-                        );
-                      },
-                      child: Text('$n', semanticsLabel: 'Jump to surah $n'),
                     ),
                   ),
               ],
@@ -242,6 +326,12 @@ class _ChoiceListState extends State<_ChoiceList> {
 }
 
 class _Choice extends StatelessWidget {
+  static const titleStyle = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    height: 1.35,
+  );
+  static const detailStyle = TextStyle(fontSize: 12, height: 1.35);
   const _Choice({
     this.order,
     required this.title,
@@ -277,45 +367,160 @@ class _Choice extends StatelessWidget {
                     children: [
                       Text(
                         title,
-                        style: TextStyle(
+                        style: titleStyle.copyWith(
                           color: selected ? Colors.white : p.surfaceText,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         detail,
-                        style: TextStyle(
+                        style: detailStyle.copyWith(
                           color: selected
                               ? _pale
                               : Color.lerp(p.surfaceMuted, p.surfaceText, .28),
-                          fontSize: 12,
                         ),
                       ),
                     ],
                   ),
                 ),
                 if (order != null)
-                  CircleAvatar(
-                    radius: 15,
-                    backgroundColor: _gold,
-                    child: FittedBox(
-                      child: Text(
-                        '$order',
-                        semanticsLabel: 'Queue position $order',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: _jade,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  )
+                  _QueuePosition(order!)
                 else if (selected)
                   const Icon(Icons.check_rounded, size: 22, color: _gold),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QueuePosition extends StatelessWidget {
+  const _QueuePosition(this.number);
+  final int number;
+
+  @override
+  Widget build(BuildContext context) => CircleAvatar(
+    radius: 15,
+    backgroundColor: _gold,
+    child: Padding(
+      padding: const EdgeInsets.all(3),
+      child: FittedBox(
+        child: Text(
+          '$number',
+          semanticsLabel: 'Queue position $number',
+          style: const TextStyle(
+            fontSize: 14,
+            color: _jade,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _QueueRow extends StatelessWidget {
+  const _QueueRow({
+    super.key,
+    required this.index,
+    required this.surah,
+    required this.count,
+    required this.onMove,
+    required this.onRemove,
+  });
+
+  final int index, surah, count;
+  final void Function(int index, int destination) onMove;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final name = quranSurahs[surah - 1].name;
+    final title = Row(
+      children: [
+        // Keep the name free for scrolling through a long queue.
+        ReorderableDragStartListener(
+          index: index,
+          child: SizedBox(
+            height: 48,
+            child: Row(
+              children: [
+                Icon(
+                  Icons.drag_indicator_rounded,
+                  size: 18,
+                  color: p.surfaceMuted,
+                ),
+                const SizedBox(width: 4),
+                _QueuePosition(index + 1),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                style: _Choice.titleStyle.copyWith(color: p.surfaceText),
+              ),
+              Text(
+                'Surah $surah',
+                style: _Choice.detailStyle.copyWith(color: p.surfaceMuted),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Move $name up',
+          onPressed: index == 0 ? null : () => onMove(index, index - 1),
+          icon: const Icon(Icons.arrow_upward_rounded, size: 19),
+        ),
+        IconButton(
+          tooltip: 'Move $name down',
+          onPressed: index + 1 == count ? null : () => onMove(index, index + 1),
+          icon: const Icon(Icons.arrow_downward_rounded, size: 19),
+        ),
+        IconButton(
+          tooltip: 'Remove $name',
+          onPressed: onRemove,
+          icon: const Icon(Icons.close_rounded, size: 19),
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Material(
+        color: p.surfaceRaised,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 2, 6),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final narrow =
+                  box.maxWidth <
+                  178 + MediaQuery.textScalerOf(context).scale(120);
+              return narrow
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [title, actions],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: title),
+                        actions,
+                      ],
+                    );
+            },
           ),
         ),
       ),
@@ -370,71 +575,14 @@ class _QueuePickerState extends State<_QueuePicker> {
                   itemCount: _queue.length,
                   onReorder: (i, to) => _move(i, to > i ? to - 1 : to),
                   itemBuilder: (context, i) {
-                    final s = _queue[i];
-                    final name = quranSurahs[s - 1].name;
-                    return Padding(
-                      key: ValueKey(s),
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Material(
-                        color: p.surfaceRaised,
-                        borderRadius: BorderRadius.circular(14),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 6, 2, 6),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: ReorderableDragStartListener(
-                                  index: i,
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.drag_indicator_rounded,
-                                        size: 18,
-                                        color: p.surfaceMuted,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: Text(
-                                          '${i + 1}. $name',
-                                          style: TextStyle(
-                                            color: p.surfaceText,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Move $name up',
-                                onPressed: i == 0
-                                    ? null
-                                    : () => _move(i, i - 1),
-                                icon: const Icon(
-                                  Icons.arrow_upward_rounded,
-                                  size: 19,
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Move $name down',
-                                onPressed: i + 1 == _queue.length
-                                    ? null
-                                    : () => _move(i, i + 1),
-                                icon: const Icon(
-                                  Icons.arrow_downward_rounded,
-                                  size: 19,
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Remove $name',
-                                onPressed: () => _toggle(s),
-                                icon: const Icon(Icons.close_rounded, size: 19),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                    final surah = _queue[i];
+                    return _QueueRow(
+                      key: ValueKey(surah),
+                      index: i,
+                      surah: surah,
+                      count: count,
+                      onMove: _move,
+                      onRemove: () => _toggle(surah),
                     );
                   },
                 );
@@ -473,6 +621,15 @@ class _QueuePickerState extends State<_QueuePicker> {
                 choose: (i) => setState(() => _ordering = i == 1),
               ),
               const SizedBox(height: 8),
+              if (_ordering && count > 1 && box.maxHeight >= 360)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12, top: 4),
+                  child: Text(
+                    'Drag a number or use the arrows to reorder.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: p.surfaceText, fontSize: 13),
+                  ),
+                ),
               Expanded(
                 child: IndexedStack(
                   index: _ordering ? 1 : 0,

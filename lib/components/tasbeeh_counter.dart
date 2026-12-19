@@ -36,20 +36,33 @@ class TasbeehCounter extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               excludeFromSemantics: true,
-              onTap: tap,
+              // Check the count at tap time. The first count and an undo
+              // can both land before the next frame refreshes the buttons.
+              onTap: tap ?? () {},
               child: Column(
                 children: [
                   Expanded(
-                    child: IconButton(
-                      tooltip: label,
-                      onPressed: tap,
-                      style: IconButton.styleFrom(
-                        backgroundColor: const Color(0xffe9e1d0),
-                        foregroundColor: const Color(0xff3d3831),
-                        padding: EdgeInsets.zero,
-                        side: const BorderSide(color: Color(0xffac9873)),
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: IconButton(
+                          tooltip: label,
+                          onPressed: value == '00000' ? null : tap,
+                          style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xffe9e1d0),
+                            foregroundColor: const Color(0xff3d3831),
+                            disabledBackgroundColor: const Color(0xffadb7aa),
+                            disabledForegroundColor: const Color(0xff405349),
+                            shape: const CircleBorder(),
+                            padding: EdgeInsets.zero,
+                            side: const BorderSide(color: Color(0xffac9873)),
+                          ),
+                          icon: Icon(
+                            icon,
+                            size: (21 * scale).clamp(18.0, 24.0),
+                          ),
+                        ),
                       ),
-                      icon: Icon(icon, size: (21 * scale).clamp(18.0, 24.0)),
                     ),
                   ),
                   SizedBox(height: 3 * scale),

@@ -22,6 +22,8 @@ class DuasPage extends StatefulWidget {
 
 class _DuasPageState extends State<DuasPage> {
   final _favourites = ValueNotifier(<String>{});
+  // Keep the list position when its parent changes between columns and panes.
+  final _listKey = GlobalKey();
   final _saving = <String>{};
   SharedPreferences? _prefs;
   DuaTopic? _topic;
@@ -42,7 +44,7 @@ class _DuasPageState extends State<DuasPage> {
       final restored = {
         for (final topic in DuaTopic.values)
           for (final dua in topic.duas)
-            if (prefs.getBool(_key(dua.id)) == true) dua.id,
+            if (prefs.get(_key(dua.id)) == true) dua.id,
       };
       if (!mounted) return;
       _prefs = prefs;
@@ -176,39 +178,10 @@ class _DuasPageState extends State<DuasPage> {
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(16, 8, 0, 18),
                         primary: false,
-                        child: GlassPanel(
-                          child: ValueListenableBuilder(
-                            valueListenable: _favourites,
-                            builder: (context, favourites, _) => Column(
-                              children: [
-                                _category(
-                                  context,
-                                  'All',
-                                  Icons.apps_rounded,
-                                  DuaTopic.values.fold<int>(
-                                    0,
-                                    (total, t) => total + t.duas.length,
-                                  ),
-                                ),
-                                _category(
-                                  context,
-                                  'Favourites',
-                                  Icons.favorite_border_rounded,
-                                  favourites.length,
-                                  favourites: true,
-                                ),
-                                const Divider(indent: 14, endIndent: 14),
-                                for (final topic in DuaTopic.values)
-                                  _category(
-                                    context,
-                                    topic.label,
-                                    _icon(topic),
-                                    topic.duas.length,
-                                    topic: topic,
-                                  ),
-                              ],
-                            ),
-                          ),
+                        child: ValueListenableBuilder(
+                          valueListenable: _favourites,
+                          builder: (context, favourites, _) =>
+                              _categories(context, favourites.length),
                         ),
                       ),
                     ),
@@ -263,17 +236,29 @@ class _DuasPageState extends State<DuasPage> {
               ),
               const SizedBox(height: 16),
               GlassPanel(
-                child: Column(
-                  children: [
-                    for (final t in DuaTopic.values)
-                      ListTile(
-                        leading: Icon(_icon(t)),
-                        title: Text(t.label),
-                        selected: t == _topic,
-                        trailing: Text('${t.duas.length} duas'),
-                        onTap: () => Navigator.pop(context, t),
-                      ),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final pair =
+                        box.maxWidth >= 528 &&
+                        MediaQuery.textScalerOf(context).scale(14) < 18;
+                    return Wrap(
+                      children: [
+                        for (final t in DuaTopic.values)
+                          SizedBox(
+                            width: pair ? box.maxWidth / 2 : box.maxWidth,
+                            child: ListTile(
+                              leading: Icon(_icon(t)),
+                              minLeadingWidth: 20,
+                              horizontalTitleGap: 10,
+                              title: Text(t.label),
+                              selected: t == _topic,
+                              trailing: Text('${t.duas.length} duas'),
+                              onTap: () => Navigator.pop(context, t),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ],
@@ -298,39 +283,112 @@ class _DuasPageState extends State<DuasPage> {
     DuaTopic.goodness => Icons.volunteer_activism_outlined,
   };
 
-  Widget _category(
-    BuildContext context,
-    String label,
-    IconData icon,
-    int count, {
-    DuaTopic? topic,
-    bool favourites = false,
-  }) {
+  Widget _categories(BuildContext context, int favourites) {
     final p = AppPalette.of(context);
-    final active = _topic == topic && _onlyFavourites == favourites;
-    return ListTile(
-      selected: active,
-      selectedColor: p.onAccent,
-      selectedTileColor: p.accent,
-      leading: Icon(icon, size: 20),
-      minLeadingWidth: 18,
-      horizontalTitleGap: 10,
-      minTileHeight: 48,
-      title: Text(
+    final grid =
+        MediaQuery.sizeOf(context).height < 500 &&
+        MediaQuery.sizeOf(context).width >= 720 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 16;
+    Widget category(
+      String label,
+      IconData icon,
+      int count, {
+      DuaTopic? topic,
+      bool saved = false,
+    }) {
+      final active = _topic == topic && _onlyFavourites == saved;
+      void select() => setState(() {
+        _topic = topic;
+        _onlyFavourites = saved;
+      });
+      final color = active ? p.onAccent : p.surfaceText;
+      final title = Text(
         label,
         style: TextStyle(
+          color: color,
           fontWeight: active ? FontWeight.w700 : FontWeight.w500,
         ),
+      );
+      if (!grid) {
+        return ListTile(
+          selected: active,
+          selectedColor: p.onAccent,
+          selectedTileColor: p.accent,
+          leading: Icon(icon, size: 20),
+          minLeadingWidth: 18,
+          horizontalTitleGap: 10,
+          minTileHeight: 48,
+          title: title,
+          trailing: Text('$count'),
+          onTap: select,
+        );
+      }
+      return Semantics(
+        button: true,
+        selected: active,
+        child: Material(
+          color: active ? p.accent : p.surfaceRaised,
+          borderRadius: BorderRadius.circular(18),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: select,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, color: active ? color : p.accent, size: 20),
+                      if (topic == null) ...[
+                        const SizedBox(width: 5),
+                        Text('$count', style: TextStyle(color: color)),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  title,
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final choices = [
+      category(
+        'All',
+        Icons.apps_rounded,
+        DuaTopic.values.fold<int>(
+          0,
+          (total, topic) => total + topic.duas.length,
+        ),
       ),
-      trailing: Text('$count'),
-      onTap: () => setState(() {
-        _topic = topic;
-        _onlyFavourites = favourites;
-      }),
+      category(
+        'Favourites',
+        Icons.favorite_border_rounded,
+        favourites,
+        saved: true,
+      ),
+      for (final topic in DuaTopic.values)
+        category(topic.label, _icon(topic), topic.duas.length, topic: topic),
+    ];
+    if (!grid) return GlassPanel(child: Column(children: choices));
+    return LayoutBuilder(
+      builder: (context, box) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final choice in choices)
+            SizedBox(width: (box.maxWidth - 8) / 2, child: choice),
+        ],
+      ),
     );
   }
 
   Widget _list() => ValueListenableBuilder(
+    key: _listKey,
     valueListenable: _favourites,
     builder: (context, favourites, _) {
       final groups = {

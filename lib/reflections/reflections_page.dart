@@ -44,6 +44,7 @@ class ReflectionsPage extends StatefulWidget {
 
 class _ReflectionsPageState extends State<ReflectionsPage> {
   final _query = TextEditingController();
+  final _searchKey = GlobalKey();
   bool _byVerse = false;
   late Future<List<Reflection>> _entries = ReflectionStore.all();
 
@@ -57,11 +58,12 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
     _entries = ReflectionStore.all();
   });
 
-  Future<void> _edit(int surah, int ayah) async {
+  Future<void> _edit(int surah, int ayah, {bool lastMatch = false}) async {
     FocusScope.of(context).unfocus();
     final changed = await _openEditor(context, widget.mushaf, surah, ayah);
     if (mounted && changed != null) {
-      // Preserve the current search when returning from a matching note.
+      // A stale search could hide the first note added after an empty journal.
+      if (changed == _EditResult.deleted && lastMatch) _query.clear();
       _reload();
     }
   }
@@ -130,6 +132,14 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
     final wide =
         MediaQuery.sizeOf(context).width >= 640 &&
         MediaQuery.textScalerOf(context).scale(14) <= 22;
+    final preview = searching && count == 1
+        ? _AyahPreview(
+            ordered.first.surah,
+            ordered.first.ayah,
+            _label(widget.mushaf, ordered.first.surah, ordered.first.ayah),
+            key: ValueKey(ordered.first.reference),
+          )
+        : null;
     final header = SliverPadding(
       padding: EdgeInsets.fromLTRB(16, 8, wide ? 0 : 16, 12),
       sliver: SliverList.list(
@@ -199,6 +209,7 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
           else ...[
             SizedBox(height: searching ? 0 : 16),
             TextField(
+              key: _searchKey,
               controller: _query,
               autocorrect: false,
               enableIMEPersonalizedLearning: false,
@@ -252,20 +263,8 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
                   'Try a different word, surah name or reference such as 2:255.',
                 ),
               ),
-            if (wide && searching && count == 1)
-              Padding(
-                padding: const EdgeInsets.only(top: 14),
-                child: _AyahPreview(
-                  ordered.first.surah,
-                  ordered.first.ayah,
-                  _label(
-                    widget.mushaf,
-                    ordered.first.surah,
-                    ordered.first.ayah,
-                  ),
-                  key: ValueKey(ordered.first.reference),
-                ),
-              ),
+            if (wide && preview != null)
+              Padding(padding: const EdgeInsets.only(top: 14), child: preview),
           ],
         ],
       ),
@@ -292,7 +291,8 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
                   entry: entry,
                   query: _query.text,
                   label: _label(widget.mushaf, entry.surah, entry.ayah),
-                  onEdit: () => _edit(entry.surah, entry.ayah),
+                  onEdit: () =>
+                      _edit(entry.surah, entry.ayah, lastMatch: count == 1),
                   onOpen: () =>
                       Navigator.pop(context, (entry.surah, entry.ayah)),
                 );
@@ -311,7 +311,15 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
               Expanded(flex: 59, child: pane([body])),
             ],
           )
-        : pane([header, body]);
+        : pane([
+            header,
+            body,
+            if (preview != null)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                sliver: SliverToBoxAdapter(child: preview),
+              ),
+          ]);
   }
 }
 
@@ -332,6 +340,7 @@ class _ReflectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
+    final snippet = entry.excerpt(query);
     return Material(
       color: p.surfaceRaised,
       borderRadius: BorderRadius.circular(22),
@@ -366,8 +375,22 @@ class _ReflectionCard extends StatelessWidget {
                   ),
                 ],
               ),
-              Text(
-                entry.excerpt(query),
+              Text.rich(
+                TextSpan(
+                  text: snippet.before,
+                  children: [
+                    if (snippet.match.isNotEmpty) ...[
+                      TextSpan(
+                        text: snippet.match,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          backgroundColor: p.accentSoft,
+                        ),
+                      ),
+                      TextSpan(text: snippet.after),
+                    ],
+                  ],
+                ),
                 textDirection: _direction(entry.body),
                 style: TextStyle(
                   color: p.surfaceText,

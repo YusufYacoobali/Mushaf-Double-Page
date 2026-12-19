@@ -11,6 +11,7 @@ import 'package:mushaf_two_page/pages/settings.dart';
 import 'package:mushaf_two_page/pages/study_tools.dart';
 import 'package:mushaf_two_page/plan/khatm_plan.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
+import 'package:mushaf_two_page/utils/cache.dart';
 import 'package:mushaf_two_page/utils/page_ayah_index.dart';
 import 'package:mushaf_two_page/utils/reader_highlight_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -113,10 +114,47 @@ void main() {
         ),
         findsOneWidget,
       );
+      Future<void> openMarginJump() async {
+        final header = tester.widget<ReaderLocation>(
+          find.byType(ReaderLocation),
+        );
+        await tester.tapAt(tester.getCenter(find.byKey(header.pageKey!)));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('go-to-ayah')), findsOneWidget);
+      }
+
+      await openMarginJump();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('go-to-ayah')))
+            .controller!
+            .text,
+        '3',
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        (await ReaderHighlightPreferences.load(mushaf))?.identity,
+        initial.identity,
+      );
       await tap(find.byTooltip('Study tools'));
       expect(find.byType(StudyTools), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
+
+      // Restoring the same edition from Settings replaces the files in
+      // place. Even a cached failure must get a fresh stream on return.
+      final currentImage = find.descendant(
+        of: find.byKey(const ValueKey('quran-page-4')),
+        matching: find.byType(Image),
+      );
+      final oldImage = tester.state(currentImage);
+      await tap(settings);
+      QuranPageCache.evictDirectory(Directory('${dir.path}/$mushaf'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(tester.state(currentImage), isNot(same(oldImage)));
+      expect(await StorageManager.getCurrentPage(), initial.page);
 
       await openTools();
       await tester.pageBack();
@@ -154,6 +192,15 @@ void main() {
       expect(pages().endMarkerFor, isNull);
       expect(await StorageManager.getCurrentPage(), 12);
       expect((await KhatmPlan.load())?.read, 1);
+      await openMarginJump();
+      await tester.enterText(find.byKey(const ValueKey('go-to-ayah')), '١:٣');
+      await tester.pumpAndSettle();
+      await tap(find.text('Go'));
+      expect(
+        (await ReaderHighlightPreferences.load(mushaf))?.identity,
+        initial.identity,
+      );
+      expect(await StorageManager.getCurrentPage(), initial.page);
       expect(tester.takeException(), isNull);
     },
   );

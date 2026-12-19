@@ -18,18 +18,22 @@ The app is live and actively maintained.
   filters, recommended editions, zoomable previews and offline availability.
   To find a familiar printed copy, open **Match my Mushaf** and choose its
   script, line count and use of colour for tajweed. Leave uncertain choices
-  on **Any**. Use **Compare editions** to inspect two page styles together.
+  on **Any**. When no copy matches, the closest results explain what differs.
+  Back from a preview restores your filters. Use **Compare editions** to
+  inspect two page styles together.
   Zooming either preview adjusts both without changing the installed Mushaf.
   To free space, open an inactive edition and choose **Remove download**.
   Bookmarks, reading position and recitation audio stay on the device.
 - Madani 1441H replaces Classic. Both editions place all 6,236 ayahs on
   files 4–607. Classic readers with a verified 1441H copy and no conflicting
-  position resume automatically on matching pages. Others can upgrade now or
-  keep reading offline and switch later. Cover and appendix bookmarks stay
-  stored separately. If the active edition is damaged and no current edition
-  is installed, a verified Classic copy remains available for offline recovery
-  at its original position. An inactive Classic download can be removed from the
-  bottom of **Pick Mushaf**. Classic is no longer offered for download.
+  position resume automatically on matching pages unless they chose to keep
+  reading Classic offline. You can switch later from **Pick Mushaf**. If
+  both copies have a saved position, choose which to resume. Cover and
+  appendix bookmarks stay separate. If the active edition is damaged and
+  no current edition is installed, a verified Classic copy remains available
+  for offline recovery at its original position. You can remove an inactive
+  Classic download from the bottom of **Pick Mushaf**. Classic is no longer
+  offered for download.
 - **Settings → Appearance** offers Day and Night presets. Reader glass opacity previews the controls on
   the current Mushaf. Adjust the tint from 45% to 100% or reset to 65%.
   Increase Contrast has its own setting and also starts at 65% on new installs.
@@ -37,7 +41,8 @@ The app is live and actively maintained.
   supports them, and display-region handling for foldable devices.
   Facing scans share a height even when marginal symbols make one page wider.
   With the controls open, an available portrait margin shows the printed page,
-  verse range and current quarter of the juz. **Quran → Go to ayah or page**
+  verse range and current quarter of the juz. Tap the page number to jump.
+  Tap the × beside a selected reference to clear it. **Quran → Go to ayah or page**
   accepts Western, Arabic and Persian digits, including pasted references
   such as `٢:٢٥٥`. Choose **Page → Page in another edition** when someone
   gives you a page number from a different Mushaf. It matches whole ayahs
@@ -51,7 +56,8 @@ The app is live and actively maintained.
   Choose **Audio → Saved → Save current setup** to reuse a passage or a queue
   with the same reciter and repeat pattern. Loading a saved setup leaves
   playback alone until you press Play. New profiles play once by default.
-  Previously saved repeat choices still apply.
+  Previously saved repeat choices still apply. If a recording fails, you can
+  retry it or choose another reciter and press **Play selection**.
 - **Audio → Listen & recall** plays one ayah once or three times, then waits
   while you recite. Reveal the Arabic to check yourself. Mark difficult ayahs
   for another round in this session. The app never records or grades your voice.
@@ -60,13 +66,15 @@ The app is live and actively maintained.
 - **Study** opens the selected ayah with translations, expandable tafsir and
   surah summaries. Tap the reference to return to the printed verse. Copy or
   share the ayah with its reference and translation credits. Tafsir is available
-  separately under **Copy with tafsir**.
+  separately under **Copy with tafsir**. Tap the page number to jump directly.
+  If you scroll to another ayah, **Tools** opens at the verse in view.
 - **Read without downloading** opens the bundled text and translations from
   the welcome screen or edition picker. It remembers a separate place using
   the 604-page Madani layout. Tap a verse pin or choose **Resume from here**
   in the ayah menu to resume at a particular ayah on that page. Moving to
   another page updates this reading position. Tap the surah name and choose
-  **Go to** for a specific ayah or printed page.
+  **Go to** for a specific ayah or printed page. Changing the font or
+  translation keeps the verse in view and leaves your pin in place.
 - **Saved** keeps optional names on page and ayah bookmarks in their edition.
   Choose **New** to keep separate, colour-coded reading positions across
   editions. Each starts at the selected ayah or the first ayah on the page.
@@ -75,7 +83,8 @@ The app is live and actively maintained.
   in page order, newest first or by name.
 - **Your Quran Journey** displays activity by month alongside reading and
   listening totals. Under **What I read**, record a dated ayah range, including
-  passages read on paper. The log keeps repeated readings, counts distinct
+  passages read on paper. Choose each end from the surah list and numbered
+  ayah grid. The log keeps repeated readings, counts distinct
   ayahs separately and lets you resume after your latest passage. The app
   only adds passages you enter. You can edit or remove them on this device.
 - Tasbeeh keeps separate counts for each dhikr and preserves the count when
@@ -93,13 +102,15 @@ audio controls are idle.
   to recall the meaning before revealing it. Switch to Arabic text for a
   reflowable view, or use the page links to follow a long ayah across leaves.
   The open-book button returns to the selected leaf. Back keeps your old
-  position. Tap the source name to compare two translations for this session.
+  position. Tap the source name to compare two translations for this session
+  or swap their order. Arabic text and meaning scroll independently.
   You can also enter from **Translate ayah** in the reader.
 - **Follow a lesson** works with a downloaded copy or in the text reader.
   Choose **Go to** for the teacher’s reference. After a page jump the next
   jump starts in the same source edition. Tap **Keep** to collect ayahs in
-  teaching order. Open **List** to revisit one, copy the numbered references
-  or clear the list. Kept references stay on this device between sessions.
+  teaching order. Open **List** to revisit one, remove it, copy the numbered
+  references or clear the list. **Undo** returns a removed ayah to its
+  original slot. Kept references stay on this device between sessions.
   Back leaves your personal reading place alone. Use the book button when
   you want to move there.
 - **Memorisation** lets you choose a passage, recite from memory and uncover a
@@ -126,13 +137,16 @@ audio controls are idle.
   confirming. You can undo each step. Under **Group**, divide the complete
   Quran among 2–30 readers and copy one or all inclusive ayah ranges. Pin
   your own assignment, tick a reading when that reader confirms it, undo
-  mistakes and use **Copy remaining** to follow up. Only the organiser’s
+  mistakes and use **Copy remaining** to follow up. The first copy or
+  confirmation locks the division so that further changes to the group
+  size require **New group reading**. Only the organiser’s
   device keeps the numbered assignments and checkmarks. Nothing is sent
   automatically.
 - **Reflections** keeps notes by ayah across editions. The app stores them in
   a separate local database and excludes them from shared ayahs. Device
   backups may include the database. In landscape you can read the ayah and
-  translation beside the note while editing.
+  translation beside the note while editing. When you return to a filtered
+  journal, your search is still there.
 - **Quranic duas** offers 24 passages by topic. Save favourites, change the
   translation, show Arabic alone or open the full passage in context. Move directly between
   duas in the current topic or your favourites.

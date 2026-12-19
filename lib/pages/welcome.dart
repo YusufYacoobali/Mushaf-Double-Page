@@ -127,8 +127,8 @@ class _WelcomePageState extends State<WelcomePage>
                       .63,
                       Text(
                         wide
-                            ? 'Choose from $count editions for two-page reading, or open the Quran text right away.'
-                            : 'Choose from $count editions and turn sideways for two pages, or open the Quran text right away.',
+                            ? 'Choose from $count editions, or start reading the Quran text now.'
+                            : 'Choose from $count editions. Turn your phone sideways to read two pages together.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: palette.text.withValues(alpha: .84),

@@ -85,7 +85,7 @@ class _PracticePageState extends State<PracticePage> {
     int? reviewSurah,
     bool fromCue = false,
   }) async {
-    if (_opening) return;
+    if (_opening || ModalRoute.isCurrentOf(context) == false) return;
     final previous = _progress!.passage;
     if (!fromCue &&
         passage != null &&
@@ -140,6 +140,13 @@ class _PracticePageState extends State<PracticePage> {
         if (!mounted || !saved || ModalRoute.isCurrentOf(context) != true) {
           return;
         }
+      }
+      // Going back after resuming or advancing should leave the setup on
+      // the passage just practised, even when it came from another surah.
+      if (passage != null && !fromCue) {
+        _surah = passage.surah;
+        _first = passage.first;
+        _last = passage.last;
       }
       final cues = fromCue && passage != null
           ? continuationCues(
@@ -228,11 +235,31 @@ class _PracticePageState extends State<PracticePage> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(switch (label) {
-                            'From' => 'First ayah',
-                            'Through' => 'Last ayah',
-                            _ => label,
-                          }, style: Theme.of(ctx).textTheme.titleMedium),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                switch (label) {
+                                  'From' => 'First ayah',
+                                  'Through' => 'Last ayah',
+                                  _ => 'Choose a surah',
+                                },
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  color: palette.surfaceText,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (label != 'Surah')
+                                Text(
+                                  '${_name(_surah)} · $min–$max',
+                                  style: TextStyle(
+                                    color: palette.surfaceMuted,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                         CloseButton(onPressed: () => Navigator.pop(ctx)),
                       ],
@@ -330,38 +357,55 @@ class _PracticePageState extends State<PracticePage> {
     final intro = RecallCover(
       onTap: current == null ? null : () => _start(passage: current),
       child: Padding(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Icon(
-                current == null
-                    ? Icons.auto_stories_rounded
-                    : Icons.play_circle_outline_rounded,
-                size: 29,
-                color: RecallCover.gold,
-              ),
+            Row(
+              children: [
+                Icon(
+                  current == null
+                      ? Icons.auto_stories_outlined
+                      : Icons.play_circle_fill_rounded,
+                  size: 27,
+                  color: RecallCover.gold,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    current == null ? 'Choose a passage' : 'Resume practice',
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -.5,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 18),
-            Text(
-              current == null ? 'Choose a passage' : 'Resume practice',
-              style: const TextStyle(
-                fontSize: 23,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -.6,
-              ),
-            ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             if (current == null)
               const Text(
-                'Recite each ayah, then reveal it to check your recall.',
+                'Recite from memory, then reveal each ayah to check it.',
               )
             else ...[
-              Text(
-                '${_name(current.surah)} · ${current.surah}:${current.current}',
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    '${_name(current.surah)} · ${current.surah}:${current.current}',
+                  ),
+                  Text(
+                    remaining == 1 ? '1 ayah left' : '$remaining ayahs left',
+                    style: const TextStyle(
+                      color: RecallCover.gold,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               LinearProgressIndicator(
@@ -370,18 +414,25 @@ class _PracticePageState extends State<PracticePage> {
                     (current.last - current.first + 1),
                 color: RecallCover.gold,
                 backgroundColor: Colors.white24,
+                semanticsLabel: 'Passage completed',
                 borderRadius: BorderRadius.circular(6),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                remaining == 1 ? '1 ayah left' : '$remaining ayahs left',
-                style: const TextStyle(color: RecallCover.gold, fontSize: 13),
               ),
             ],
           ],
         ),
       ),
     );
+    final start = restarting
+        ? OutlinedButton.icon(
+            onPressed: () => _start(passage: range),
+            icon: const Icon(Icons.replay_rounded),
+            label: const Text('Restart passage', textAlign: TextAlign.center),
+          )
+        : FilledButton.icon(
+            onPressed: () => _start(passage: range),
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('Start practice', textAlign: TextAlign.center),
+          );
     final form = GlassPanel(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -411,14 +462,8 @@ class _PracticePageState extends State<PracticePage> {
                 );
               },
             ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => _start(passage: range),
-              child: Text(
-                restarting ? 'Restart passage' : 'Start practice',
-                textAlign: TextAlign.center,
-              ),
-            ),
+            const SizedBox(height: 14),
+            start,
           ],
         ),
       ),
@@ -436,7 +481,7 @@ class _PracticePageState extends State<PracticePage> {
               ? 'Choose at least two ayahs.'
               : _last - _first == 1
               ? 'Read the first ayah. Recite the next.'
-              : 'Recite what follows ${(_last - _first).clamp(1, 5)} shuffled prompts. Your place stays saved.',
+              : '${(_last - _first).clamp(1, 5)} shuffled prompts · Recite what comes next.',
         ),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: _first == _last
@@ -444,76 +489,78 @@ class _PracticePageState extends State<PracticePage> {
             : () => _start(passage: range, fromCue: true),
       ),
     );
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
-      children: [
-        LayoutBuilder(
-          builder: (context, box) {
-            if (box.maxWidth < 630 ||
-                MediaQuery.textScalerOf(context).scale(16) > 22) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  intro,
-                  const SizedBox(height: 14),
-                  form,
-                  const SizedBox(height: 14),
-                  cue,
-                ],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 10,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [intro, const SizedBox(height: 12), cue],
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(flex: 11, child: form),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 24),
+    final review = <Widget>[
+      if (surahs.isNotEmpty)
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
+          padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
           child: Text(
-            'Review again',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            'Saved for review',
+            style: TextStyle(
+              fontSize: 16,
               fontWeight: FontWeight.w700,
               color: palette.text,
             ),
           ),
+        )
+      else
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Text(
+            'Mark an ayah “Again” to save it here for review.',
+            style: TextStyle(color: palette.muted, height: 1.45),
+          ),
+        ),
+      for (final s in surahs) ...[
+        GlassPanel(
+          child: ListTile(
+            leading: const GlassIcon(Icons.replay_rounded),
+            title: Text(_name(s)),
+            subtitle: Text(
+              progress.review[s]!.length == 1
+                  ? 'Ayah ${progress.review[s]!.single}'
+                  : '${progress.review[s]!.length} ayahs',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _start(reviewSurah: s),
+          ),
         ),
         const SizedBox(height: 10),
-        if (surahs.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 6),
-            child: Text(
-              'Ayahs you mark “Again” will appear here on this device.',
-            ),
-          ),
-        for (final s in surahs) ...[
-          GlassPanel(
-            child: ListTile(
-              leading: const GlassIcon(Icons.replay_rounded),
-              title: Text(_name(s)),
-              subtitle: Text(
-                progress.review[s]!.length == 1
-                    ? 'Ayah ${progress.review[s]!.single}'
-                    : '${progress.review[s]!.length} ayahs',
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => _start(reviewSurah: s),
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
       ],
+    ];
+    const gap = SizedBox(height: 12);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide =
+            box.maxWidth >= 630 &&
+            MediaQuery.textScalerOf(context).scale(16) <= 22;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+          children: [
+            if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 10,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [intro, gap, cue],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 11, child: form),
+                ],
+              )
+            else
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [intro, gap, form, gap, cue],
+              ),
+            gap,
+            ...review,
+          ],
+        );
+      },
     );
   }
 

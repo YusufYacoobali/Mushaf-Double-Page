@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, listEquals;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -180,23 +180,76 @@ class StorageManager {
       // original location even after the global selection changes.
       if (from.legacy &&
           !prefs.containsKey(_pageKey(from.id)) &&
-          !await prefs.setInt(_pageKey(from.id), current)) {
+          !await writePreference(
+            prefs,
+            () => prefs.setInt(_pageKey(from.id), current),
+          )) {
         throw StateError('Could not preserve the Classic page');
       }
     }
-    // Write both pieces before publishing the new selection. The mapped
-    // page guard above also rejects a stale origin after a partial write.
-    if (!await prefs.setInt(_pageKey(target.id), mapped)) {
-      throw StateError('Could not save the new reading position');
+    // The destination can have its own saved place. Publish the selection
+    // last and undo any partial writes if switching fails.
+    final pageKey = _pageKey(target.id);
+    final originKey = _originKey(target.id);
+    final before = {
+      pageKey: prefs.get(pageKey),
+      originKey: prefs.get(originKey),
+      'mushaf': prefs.get('mushaf'),
+    };
+    try {
+      if (!await prefs.setInt(pageKey, mapped)) {
+        throw StateError('Could not save the new reading position');
+      }
+      if (!await prefs.setStringList(originKey, [
+        '$mapped',
+        origin.id,
+        '$originPage',
+      ])) {
+        throw StateError('Could not save the original reading position');
+      }
+      await saveMushaf(target.id);
+    } catch (_) {
+      await _restoreSelection(prefs, before);
+      rethrow;
     }
-    if (!await prefs.setStringList(_originKey(target.id), [
-      '$mapped',
-      origin.id,
-      '$originPage',
-    ])) {
-      throw StateError('Could not save the original reading position');
+  }
+
+  static Future<void> _restoreSelection(
+    SharedPreferences prefs,
+    Map<String, Object?> before,
+  ) async {
+    // A setter updates the cache even when its platform write is rejected.
+    // Read back what actually changed before issuing compensating writes.
+    try {
+      await prefs.reload();
+    } catch (_) {
+      // Still try to restore all changed keys from the in-memory snapshot.
     }
-    await saveMushaf(target.id);
+    for (final MapEntry(:key, :value) in before.entries) {
+      final current = prefs.get(key);
+      if (current == value ||
+          current is List && value is List && listEquals(current, value)) {
+        continue;
+      }
+      try {
+        final restored = await writePreference(
+          prefs,
+          () => switch (value) {
+            null => prefs.remove(key),
+            int n => prefs.setInt(key, n),
+            String s => prefs.setString(key, s),
+            List rows => prefs.setStringList(key, rows.cast<String>()),
+            bool b => prefs.setBool(key, b),
+            double d => prefs.setDouble(key, d),
+            _ => Future.value(false),
+          },
+        );
+        if (!restored) debugPrint('Could not restore $key after switching');
+      } catch (error) {
+        // Try the remaining keys and report the original switch failure.
+        debugPrint('Could not restore $key after switching: $error');
+      }
+    }
   }
 
   static Iterable<String> _storedBookmarks(SharedPreferences prefs) {
@@ -454,10 +507,8 @@ class StorageManager {
     return value is bool ? value : true;
   }
 
-  static Future<void> saveAyahHighlightingEnabled(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_ayahHighlightingKey, value);
-  }
+  static Future<void> saveAyahHighlightingEnabled(bool value) =>
+      _saveAppearance(_ayahHighlightingKey, value);
 
   static Future<bool> getFitPortraitText() async {
     final prefs = await SharedPreferences.getInstance();
@@ -465,10 +516,8 @@ class StorageManager {
     return value is bool ? value : true;
   }
 
-  static Future<void> saveFitPortraitText(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('reader_fit_portrait_text', value);
-  }
+  static Future<void> saveFitPortraitText(bool value) =>
+      _saveAppearance('reader_fit_portrait_text', value);
 
   static Future<bool> getControlsArrowOnly() async {
     final prefs = await SharedPreferences.getInstance();
@@ -476,10 +525,8 @@ class StorageManager {
     return value is bool ? value : false;
   }
 
-  static Future<void> saveControlsArrowOnly(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('reader_controls_arrow_only', value);
-  }
+  static Future<void> saveControlsArrowOnly(bool value) =>
+      _saveAppearance('reader_controls_arrow_only', value);
 
   static Future<bool> getReaderWhiteBackground() async {
     final prefs = await SharedPreferences.getInstance();

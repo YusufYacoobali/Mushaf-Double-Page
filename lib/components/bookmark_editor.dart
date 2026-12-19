@@ -24,6 +24,8 @@ class BookmarkEditor extends StatefulWidget {
     this.current,
     this.creating = false,
     this.moving = false,
+    this.usedNames = const {},
+    this.onSave,
   });
 
   final String? name;
@@ -32,6 +34,8 @@ class BookmarkEditor extends StatefulWidget {
   final Bookmark? current;
   final bool creating;
   final bool moving;
+  final Set<String> usedNames;
+  final Future<bool> Function(BookmarkEdit edit)? onSave;
 
   Future<BookmarkEdit?> open(BuildContext context) => showDialog<BookmarkEdit>(
     context: context,
@@ -48,6 +52,8 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
   late PositionColour? _colour = widget.colour;
   late bool _move = widget.moving;
   bool _deleting = false;
+  bool _saving = false;
+  bool _failed = false;
   bool get _position => _colour != null;
 
   @override
@@ -56,19 +62,46 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
     super.dispose();
   }
 
-  void _finish({bool delete = false}) {
-    if (!delete && _position && _name.text.trim().isEmpty) return;
-    Navigator.pop(context, (
+  Future<void> _finish({bool delete = false}) async {
+    if (_saving || (!delete && _position && _name.text.trim().isEmpty)) return;
+    final edit = (
       name: _name.text.trim(),
       colour: _colour,
       move: _move,
       delete: delete,
-    ));
+    );
+    final save = widget.onSave;
+    if (save != null) {
+      setState(() {
+        _saving = true;
+        _failed = false;
+      });
+      final saved = await save(edit);
+      if (!mounted) return;
+      if (!saved) {
+        setState(() {
+          _saving = false;
+          _failed = true;
+        });
+        return;
+      }
+    }
+    Navigator.pop(context, edit);
   }
 
   void _delete() {
     FocusScope.of(context).unfocus();
-    setState(() => _deleting = true);
+    setState(() {
+      _failed = false;
+      _deleting = true;
+    });
+  }
+
+  void _cancelDelete() {
+    setState(() {
+      _failed = false;
+      _deleting = false;
+    });
   }
 
   String _location(Bookmark mark) =>
@@ -83,7 +116,7 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
     final destination = widget.current;
     void cancel() {
       if (_deleting) {
-        setState(() => _deleting = false);
+        _cancelDelete();
       } else {
         Navigator.pop(context);
       }
@@ -121,7 +154,7 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
     return PopScope(
       canPop: !_deleting,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _deleting) cancel();
+        if (!didPop && _deleting && !_saving) cancel();
       },
       child: Dialog(
         backgroundColor: Colors.transparent,
@@ -130,97 +163,102 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
         child: GlassPanel(
           floating: true,
           radius: 28,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      color: p.text,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                if (widget.name != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
+          child: ColoredBox(
+            color: p.surface.withValues(alpha: .82),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    header: true,
                     child: Text(
-                      widget.name!,
+                      title,
                       style: TextStyle(
                         color: p.text,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: p.surfaceRaised,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Column(
-                    children: [
-                      location(
-                        widget.location,
-                        _deleting ? 'Saved at' : 'From',
-                        Icons.bookmark_outline_rounded,
+                  if (widget.name != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        widget.name!,
+                        style: TextStyle(
+                          color: p.text,
+                          fontSize: 16,
+                          fontFamilyFallback: const ['NotoNaskh'],
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      if (!_deleting && destination != null) ...[
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 10),
-                          child: Divider(),
-                        ),
+                    ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: p.surfaceRaised,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Column(
+                      children: [
                         location(
-                          destination,
-                          'To this place',
-                          Icons.near_me_outlined,
+                          widget.location,
+                          _deleting ? 'Saved at' : 'From',
+                          Icons.bookmark_outline_rounded,
                         ),
+                        if (!_deleting && destination != null) ...[
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 10),
+                            child: Divider(),
+                          ),
+                          location(
+                            destination,
+                            'To this place',
+                            Icons.near_me_outlined,
+                          ),
+                        ],
                       ],
+                    ),
+                  ),
+                  if (_failed) _failure(),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: p.surfaceText,
+                            padding: EdgeInsets.zero,
+                          ),
+                          onPressed: cancel,
+                          child: const Text('Cancel'),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _deleting
+                                ? error
+                                : const Color(0xff17483e),
+                            foregroundColor: _deleting
+                                ? Theme.of(context).colorScheme.onError
+                                : Colors.white,
+                          ),
+                          onPressed: () => _finish(delete: _deleting),
+                          child: Text(
+                            _deleting ? 'Delete' : 'Move and save',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          foregroundColor: p.surfaceText,
-                          padding: EdgeInsets.zero,
-                        ),
-                        onPressed: cancel,
-                        child: const Text('Cancel'),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _deleting
-                              ? error
-                              : const Color(0xff17483e),
-                          foregroundColor: _deleting
-                              ? Theme.of(context).colorScheme.onError
-                              : Colors.white,
-                        ),
-                        onPressed: () => _finish(delete: _deleting),
-                        child: Text(
-                          _deleting ? 'Delete' : 'Move and save',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -230,6 +268,11 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
 
   Widget _details(AppPalette p) {
     final mark = widget.location;
+    final presets = [
+      'Daily reading',
+      'Hifdh',
+      'Revision',
+    ].where((name) => !widget.usedNames.contains(name.toLowerCase()));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -256,7 +299,9 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
         const SizedBox(height: 20),
         TextField(
           controller: _name,
+          style: const TextStyle(fontFamilyFallback: ['NotoNaskh']),
           maxLength: 48,
+          textInputAction: TextInputAction.done,
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
             suffixIcon: _name.text.isEmpty
@@ -267,18 +312,18 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
                     icon: const Icon(Icons.clear_rounded),
                   ),
             labelText: _position ? 'Name' : 'Name (optional)',
-            hintText: _position ? 'Daily reading' : 'Add a name',
+            hintText: _position ? 'Name your position' : 'Add a name',
             counterText: '',
           ),
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _finish(),
         ),
-        if (widget.creating) ...[
+        if (widget.creating && presets.isNotEmpty) ...[
           const SizedBox(height: 9),
           Wrap(
             spacing: 6,
             children: [
-              for (final preset in ['Daily reading', 'Hifdh', 'Revision'])
+              for (final preset in presets)
                 ActionChip(
                   label: Text(
                     preset,
@@ -377,8 +422,27 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
     );
   }
 
+  Widget _failure() => Semantics(
+    liveRegion: true,
+    child: Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Text(
+        'Could not save. Please try again.',
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving && !_deleting,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && _deleting && !_saving) _cancelDelete();
+    },
+    child: AbsorbPointer(absorbing: _saving, child: _dialog(context)),
+  );
+
+  Widget _dialog(BuildContext context) {
     final p = AppPalette.of(context);
     if (_deleting || widget.moving) return _confirmation(p);
     final title = widget.creating
@@ -439,6 +503,7 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
                     );
                   },
                 ),
+                if (_failed) _failure(),
                 SizedBox(height: wide ? 10 : 17),
                 Row(
                   children: [
@@ -472,6 +537,7 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
                               : _move
                               ? 'Move and save'
                               : 'Save changes',
+                          textAlign: TextAlign.center,
                         ),
                       ),
                     ),
