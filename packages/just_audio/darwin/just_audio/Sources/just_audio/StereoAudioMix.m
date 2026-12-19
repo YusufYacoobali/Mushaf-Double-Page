@@ -43,9 +43,14 @@ static void process(MTAudioProcessingTapRef tap, CMItemCount requested, MTAudioP
 void JAInstallStereoPolarityMix(AVPlayerItem *item) {
     AVAssetTrack *track = [item.asset tracksWithMediaType:AVMediaTypeAudio].firstObject;
     if (!track) return;
-    MTAudioProcessingTapCallbacks callbacks = {
-        kMTAudioProcessingTapCallbacksVersion_0, NULL, initialize, finalize, prepare, NULL, process
-    };
+    // MediaToolbox packs this struct on 4-byte boundaries. Assign the callbacks
+    // at runtime so the arm64 linker never needs unaligned pointer fixups.
+    MTAudioProcessingTapCallbacks callbacks = {0};
+    callbacks.version = kMTAudioProcessingTapCallbacksVersion_0;
+    callbacks.init = initialize;
+    callbacks.finalize = finalize;
+    callbacks.prepare = prepare;
+    callbacks.process = process;
     MTAudioProcessingTapRef tap = NULL;
     if (MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PreEffects, &tap) != noErr) return;
     AVMutableAudioMixInputParameters *input = [AVMutableAudioMixInputParameters audioMixInputParametersWithTrack:track];
