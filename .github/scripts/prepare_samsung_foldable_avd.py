@@ -306,6 +306,21 @@ def build_overlay(profile: dict) -> Path:
     return signed
 
 
+def start_qa_adbd(command) -> str:
+    """Handle the disposable AVD closing its transport during adbd restart."""
+    try:
+        return command("root", timeout=30)
+    except RuntimeError as error:
+        if "adb: unable to connect for root: closed" not in str(error):
+            raise
+    # The daemon might already have restarted. Check the same emulator
+    # before retrying the setup request once. The caller still verifies UID.
+    command("wait-for-device", timeout=30)
+    if command("shell", "id", "-u", timeout=10, check=False).strip() == "0":
+        return "adbd already restarted"
+    return command("root", timeout=30)
+
+
 def initialize_guest(args: argparse.Namespace) -> None:
     if not args.profile_metadata or not args.serial:
         raise ValueError("--initialize-guest requires --serial and --profile-metadata")
@@ -363,7 +378,7 @@ def initialize_guest(args: argparse.Namespace) -> None:
         return wait_boot(previous_boot_id=previous_boot_id)
 
     def root() -> None:
-        output = command("root")
+        output = start_qa_adbd(command)
         if "cannot run as root" in output:
             raise RuntimeError("Use a google_apis userdebug image, not a Google Play image")
         # adbd itself may restart here without changing the kernel boot ID.
