@@ -134,7 +134,7 @@ void main() {
                               actions: [
                                 for (final icon in [
                                   Icons.headphones_rounded,
-                                  Icons.chat_outlined,
+                                  Icons.manage_search_rounded,
                                   Icons.menu_book_outlined,
                                   Icons.bookmarks_rounded,
                                   Icons.settings,
@@ -239,7 +239,7 @@ void main() {
 
             for (final label in [
               'Audio',
-              'Translations, tafseer & notes',
+              'Study',
               'Quran',
               'Bookmarks',
               'Settings',

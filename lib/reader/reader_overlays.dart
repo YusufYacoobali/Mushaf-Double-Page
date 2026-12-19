@@ -258,7 +258,7 @@ extension _ReaderOverlays on _MyPDFViewerState {
       onPressed: _showAudioModal,
     ),
     barIcon(
-      icon: Icons.chat_outlined,
+      icon: Icons.manage_search_rounded,
       palette: palette,
       compact: !_bottomDock,
       onPressed: _showTranslationModal,
@@ -288,28 +288,31 @@ extension _ReaderOverlays on _MyPDFViewerState {
       palette: palette,
       compact: !_bottomDock,
       onPressed: () {
-        BookmarksModal.show(
-          context: context,
+        final selected = _selPage;
+        final useSelection =
+            selected != null && _paging!.visiblePages.contains(selected);
+        final page = useSelection ? selected : _logicalPage;
+        BookmarksModal(
           bookmarks: _bookmarks,
-          isPortrait: _singlePage,
-          mushaf: _mushaf,
+          positions: _positions,
+          page: Bookmark(pageNumber: page, mushaf: _mushaf),
+          anchor: ReadingPosition.anchor(
+            mushaf: _mushaf,
+            page: page,
+            surah: useSelection ? _selSurah : null,
+            ayah: useSelection ? _selAyah : null,
+          ),
           previousSurah: _surahHistory.previous,
           onJumpToPreviousSurah: (visit) =>
               _jumpToReadingPage(visit.page, surah: visit.surah),
-          onAddBookmark: _addBookmark,
-          onRemoveBookmark: _removeBookmark,
+          onChanged: _bookmarksChanged,
           onJumpToBookmark: (b) {
-            Navigator.pop(context);
-
             _jumpToReadingPage(b.pageNumber, surah: b.surahNumber);
-
-            // Resume: highlight the bookmarked ayah so you
-            // can see where you left off.
             if (b.isAyah) {
               _highlightAyah(b.pageNumber, b.surahNumber!, b.ayah!);
             }
           },
-        );
+        ).show(context);
       },
     ),
     barIcon(

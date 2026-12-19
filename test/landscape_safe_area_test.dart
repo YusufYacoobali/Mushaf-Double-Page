@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/components/bookmark_modal.dart';
+import 'package:mushaf_two_page/models/bookmark.dart';
 import 'package:mushaf_two_page/components/translation_modal.dart';
 import 'package:mushaf_two_page/pages/settings.dart';
 import 'package:mushaf_two_page/progress/progress_page.dart';
@@ -91,14 +92,14 @@ void main() {
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
-                onPressed: () => BookmarksModal.show(
-                  context: context,
+                onPressed: () => BookmarksModal(
                   bookmarks: [],
-                  isPortrait: false,
-                  onAddBookmark: () {},
-                  onRemoveBookmark: (_) {},
+                  positions: [],
+                  page: Bookmark(pageNumber: 4, mushaf: 'indopak_tajweed'),
+                  anchor: null,
+                  onChanged: (_, _) {},
                   onJumpToBookmark: (_) {},
-                ),
+                ).show(context),
                 child: const Text('Open bookmarks'),
               ),
             ),

@@ -321,7 +321,8 @@ class _SettingsState extends State<Settings> {
               row(
                 Icons.bookmark_rounded,
                 'Bookmarks',
-                hint: 'Save pages while reading and jump back to them later.',
+                hint:
+                    'Open Saved to keep reading positions across Mushafs. Long-press a position to move or rename it.',
               ),
               row(
                 Icons.star_rounded,

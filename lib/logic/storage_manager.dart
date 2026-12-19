@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/bookmark.dart';
+import '../models/reading_position.dart';
 import '../models/mushaf_edition.dart';
 import '../models/quran_audio.dart' show quranAyahCounts;
 import '../utils/cache.dart';
@@ -20,6 +21,7 @@ class StorageManager {
   /// Preference keys
   static const _kCurrentPageKey = 'CurrentPage1';
   static const _kBookmarkKey = 'bookmarks1';
+  static const _positionsKey = 'reading_positions_v1';
   static const _madaniDeferredKey = 'madani_1441_upgrade_deferred';
   static const _darkModeKey = 'dark_mode';
   static const _appDarkModeKey = 'app_dark_mode';
@@ -185,7 +187,10 @@ class StorageManager {
     } on FormatException {
       return null;
     }
-    if (value is! Map<String, dynamic>) return null;
+    return value is Map<String, dynamic> ? _bookmarkFromMap(value) : null;
+  }
+
+  static Bookmark? _bookmarkFromMap(Map<String, dynamic> value) {
     final id = value['mushaf'] ?? 'indopak_tajweed';
     final edition = id is String ? MushafEdition.find(id) : null;
     if (edition == null) return null;
@@ -216,22 +221,21 @@ class StorageManager {
         PageAyahIndex.supportsMushaf(edition.id)) {
       final matches =
           page != null &&
-          PageAyahIndex.segmentsForPage(
-            page,
-            mushaf: edition.id,
-          ).any((s) => s[0] == surah && s[1] <= ayah && ayah <= s[2]);
+          PageAyahIndex.containsAyah(page, surah, ayah, mushaf: edition.id);
       if (!matches) {
         page = PageAyahIndex.pageOfAyah(surah, ayah, mushaf: edition.id);
       }
     }
     if (page == null) return null;
     final name = page == rawPage ? value['surah'] : null;
+    final label = value['name'];
     return Bookmark(
       pageNumber: page,
       mushaf: edition.id,
       surahNumber: surah as int?,
       ayah: ayah as int?,
       surah: name is String ? name : null,
+      name: label is String && label.trim().isNotEmpty ? label.trim() : null,
     );
   }
 
@@ -248,10 +252,78 @@ class StorageManager {
     final prefs = await SharedPreferences.getInstance();
     // Leave other editions and unreadable entries untouched. Reading and
     // updating a healthy bookmark must never depend on decoding every row.
-    await prefs.setStringList(_kBookmarkKey, [
+    await _writeRows(prefs, _kBookmarkKey, [
       for (final row in _storedBookmarks(prefs))
         if (_readBookmark(row)?.mushaf != target) row,
       for (final bookmark in bookmarks) jsonEncode(bookmark.toMap()),
+    ]);
+  }
+
+  static Future<void> _writeRows(
+    SharedPreferences prefs,
+    String key,
+    List<String> rows,
+  ) async {
+    try {
+      if (!await prefs.setStringList(key, rows)) {
+        throw StateError('Could not save reading locations');
+      }
+    } catch (_) {
+      await prefs.reload();
+      rethrow;
+    }
+  }
+
+  static ReadingPosition? _readPosition(String row) {
+    try {
+      final value = jsonDecode(row);
+      if (value is! Map<String, dynamic>) return null;
+      final id = value['id'], name = value['label'];
+      if (id is! String ||
+          id.isEmpty ||
+          name is! String ||
+          name.trim().isEmpty) {
+        return null;
+      }
+      final origin = _bookmarkFromMap(value);
+      if (origin == null || !origin.isAyah) return null;
+      return ReadingPosition(
+        id: id,
+        name: name.trim(),
+        colour: PositionColour.values.firstWhere(
+          (colour) => colour.name == value['colour'],
+          orElse: () => PositionColour.teal,
+        ),
+        origin: origin,
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static Iterable<String> _positionRows(SharedPreferences prefs) {
+    final rows = prefs.get(_positionsKey);
+    return rows is List ? rows.whereType<String>() : const [];
+  }
+
+  static Future<List<ReadingPosition>> getReadingPositions() async {
+    final prefs = await SharedPreferences.getInstance();
+    final ids = <String>{};
+    return _positionRows(prefs)
+        .map(_readPosition)
+        .whereType<ReadingPosition>()
+        .where((position) => ids.add(position.id))
+        .toList();
+  }
+
+  static Future<void> saveReadingPositions(
+    List<ReadingPosition> positions,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await _writeRows(prefs, _positionsKey, [
+      for (final row in _positionRows(prefs))
+        if (_readPosition(row) == null) row,
+      for (final position in positions) jsonEncode(position.toMap()),
     ]);
   }
 

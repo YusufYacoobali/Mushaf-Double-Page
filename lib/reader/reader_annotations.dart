@@ -3,13 +3,13 @@ part of 'reader_screen.dart';
 mixin _ReaderAnnotations on State<MyPDFViewer> {
   late final _audio = widget.audioController ?? QuranAudioController.instance;
   String get _mushaf;
-  int get _logicalPage;
   bool get _ayahHighlightingEnabled;
 
   ReadingProgress? _dailyWelcome;
   bool _recordingProgress = false;
   Timer? _welcomeTimer;
-  final List<Bookmark> _bookmarks = [];
+  List<Bookmark> _bookmarks = [];
+  List<ReadingPosition> _positions = [];
   // The ayah currently highlighted on the page (tap selection / bookmark resume).
   int? _selPage;
   int _selSurah = 0;
@@ -17,20 +17,23 @@ mixin _ReaderAnnotations on State<MyPDFViewer> {
   String? _savedHighlightIdentity;
 
   Future<void> _loadBookmarks() async {
-    final data = await StorageManager.getBookmarks(_mushaf);
-    _bookmarks
-      ..clear()
-      ..addAll(data);
+    final edition = _mushaf;
+    final bookmarks = await StorageManager.getBookmarks(edition);
+    final positions = await StorageManager.getReadingPositions();
+    if (!mounted || edition != _mushaf) return;
+    _bookmarks = bookmarks;
+    _positions = positions;
   }
 
-  void _addBookmark() {
-    final pageNumber = _logicalPage;
-    if (_bookmarks.any((b) => !b.isAyah && b.pageNumber == pageNumber)) return;
-
-    setState(
-      () => _bookmarks.add(Bookmark(pageNumber: pageNumber, mushaf: _mushaf)),
-    );
-    StorageManager.saveBookmarks(_bookmarks, mushaf: _mushaf);
+  void _bookmarksChanged(
+    List<Bookmark> bookmarks,
+    List<ReadingPosition> positions,
+  ) {
+    if (!mounted) return;
+    setState(() {
+      _bookmarks = bookmarks;
+      _positions = positions;
+    });
   }
 
   Future<void> _recordProgress() async {
@@ -126,30 +129,46 @@ mixin _ReaderAnnotations on State<MyPDFViewer> {
   }
 
   /// Add or remove a single-ayah bookmark (toggled from the translation view).
-  void _toggleAyahBookmark(int surah, int ayah, int page, bool add) {
+  Future<void> _toggleAyahBookmark(
+    int surah,
+    int ayah,
+    int page,
+    bool add,
+  ) async {
+    final edition = _mushaf;
+    final before = _bookmarks;
+    final next = [...before];
     setState(() {
       if (add) {
         final bookmarkPage =
-            PageAyahIndex.pageOfAyah(surah, ayah, mushaf: _mushaf) ?? page;
+            PageAyahIndex.containsAyah(page, surah, ayah, mushaf: edition)
+            ? page
+            : PageAyahIndex.pageOfAyah(surah, ayah, mushaf: _mushaf) ?? page;
         final b = Bookmark(
           pageNumber: bookmarkPage,
           mushaf: _mushaf,
           surahNumber: surah,
           ayah: ayah,
         );
-        if (!_bookmarks.any((x) => x.sameAs(b))) _bookmarks.add(b);
+        if (!next.any(b.sameAs)) next.add(b);
       } else {
-        _bookmarks.removeWhere(
+        next.removeWhere(
           (x) => x.isAyah && x.surahNumber == surah && x.ayah == ayah,
         );
       }
+      _bookmarks = next;
     });
-    StorageManager.saveBookmarks(_bookmarks, mushaf: _mushaf);
-  }
-
-  void _removeBookmark(Bookmark bookmark) {
-    setState(() => _bookmarks.remove(bookmark));
-    StorageManager.saveBookmarks(_bookmarks, mushaf: _mushaf);
+    try {
+      await StorageManager.saveBookmarks(next, mushaf: edition);
+    } catch (_) {
+      if (!mounted || !identical(_bookmarks, next)) return;
+      setState(() => _bookmarks = before);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save bookmark changes. Please try again.'),
+        ),
+      );
+    }
   }
 
   void _restoreHighlight(

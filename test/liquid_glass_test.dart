@@ -44,7 +44,7 @@ void main() {
         final visits = <IconData>[];
         const icons = [
           Icons.headphones_rounded,
-          Icons.chat_outlined,
+          Icons.manage_search_rounded,
           Icons.menu_book_outlined,
           Icons.bookmarks_rounded,
           Icons.settings,

@@ -1,139 +1,119 @@
-import '../utils/page_ayah_index.dart';
 import 'package:flutter/material.dart';
-import 'package:mushaf_two_page/models/bookmark.dart';
-import 'package:mushaf_two_page/utils/app_palette.dart';
 
-class BookmarkWidget extends StatefulWidget {
-  final Bookmark bookmark;
-  final AppPalette palette;
+import '../models/bookmark.dart';
+import '../models/reading_position.dart';
+import '../utils/app_palette.dart';
 
-  /// Callback when bookmark icon is toggled (add/remove)
-  final Function(Bookmark) onBookmarkToggled;
+extension PositionTint on PositionColour {
+  Color tint(bool dark) => switch (this) {
+    PositionColour.teal => Color(dark ? 0xff5cd8b7 : 0xff117861),
+    PositionColour.blue => Color(dark ? 0xff83b7ff : 0xff3868bd),
+    PositionColour.violet => Color(dark ? 0xffbaa2ff : 0xff7c52b8),
+    PositionColour.rose => Color(dark ? 0xfffc99b7 : 0xffba4568),
+    PositionColour.orange => Color(dark ? 0xffffb37e : 0xffbd5520),
+    PositionColour.gold => Color(dark ? 0xffebc96d : 0xff946a16),
+  };
+}
 
-  /// Callback when the bookmark row itself is tapped
-  /// Typically used to navigate to the bookmarked page
-  final Function(Bookmark) onPagePressed;
-
+class BookmarkWidget extends StatelessWidget {
   const BookmarkWidget({
     super.key,
     required this.bookmark,
-    required this.palette,
-    required this.onBookmarkToggled,
-    required this.onPagePressed,
+    required this.onOpen,
+    required this.onEdit,
+    this.position,
   });
 
-  @override
-  BookmarkWidgetState createState() => BookmarkWidgetState();
-}
-
-class BookmarkWidgetState extends State<BookmarkWidget> {
-  bool isBookmarked = true;
-
-  /// Toggles bookmark state and notifies parent widget
-  void _toggleBookmark() {
-    setState(() {
-      isBookmarked = !isBookmarked;
-    });
-    // Inform parent so it can update storage / list state
-    widget.onBookmarkToggled(widget.bookmark);
-  }
+  final Bookmark bookmark;
+  final ReadingPosition? position;
+  final VoidCallback onOpen, onEdit;
 
   @override
   Widget build(BuildContext context) {
-    final palette = widget.palette;
-    final bookmark = widget.bookmark;
-    final number = PageAyahIndex.hasPage(bookmark.mushaf, bookmark.pageNumber)
-        ? PageAyahIndex.printedPage(
-            bookmark.pageNumber,
-            mushaf: bookmark.mushaf,
-          )
-        : bookmark.pageNumber;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 10),
-      child: Material(
-        color: palette.surfaceRaised.withValues(alpha: .88),
-        borderRadius: BorderRadius.circular(23),
-        shadowColor: palette.shadow,
-        elevation: 1,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(23),
-          onTap: () => widget.onPagePressed(widget.bookmark),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(23),
-              border: Border.all(color: palette.border.withValues(alpha: .65)),
-            ),
-            child: Row(
-              children: [
-                /// Bookmark icon badge (ayah number for ayah bookmarks)
-                Container(
-                  width: 42,
-                  height: 42,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(28),
-                    color: palette.accentSoft,
-                  ),
-                  child: widget.bookmark.isAyah
-                      ? Text(
-                          '${widget.bookmark.ayah}',
-                          style: TextStyle(
-                            color: palette.accent,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
-                          ),
-                        )
-                      : Icon(Icons.bookmark_rounded, color: palette.accent),
+    final p = AppPalette.of(context);
+    final tint = position?.colour.tint(p.isDark) ?? p.accent;
+    final label = position?.name ?? bookmark.name;
+    final title = label ?? bookmark.surah ?? 'Page ${bookmark.printedPage}';
+    final detail = switch ((bookmark.isAyah, label != null)) {
+      (true, true) => bookmark.location,
+      (true, false) => 'Ayah ${bookmark.ayah}',
+      (false, true) => bookmark.surah ?? 'Page bookmark',
+      (false, false) => 'Page bookmark',
+    };
+    return Material(
+      color: p.surfaceRaised.withValues(alpha: .9),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: p.border.withValues(alpha: .58), width: .7),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        onLongPress: onEdit,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 7, 2, 7),
+          child: Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tint.withValues(alpha: p.isDark ? .18 : .105),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-
-                const SizedBox(width: 16),
-
-                /// Text
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        widget.bookmark.surah ?? 'Unknown Surah',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: palette.surfaceText,
-                            ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.bookmark.isAyah
-                            ? 'Ayah ${widget.bookmark.ayah}  ·  Page $number'
-                            : 'Page $number',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: palette.surfaceMuted,
-                        ),
-                      ),
-                    ],
+                child: SizedBox.square(
+                  dimension: 40,
+                  child: Icon(
+                    position != null
+                        ? Icons.bookmark_rounded
+                        : bookmark.isAyah
+                        ? Icons.format_quote_rounded
+                        : Icons.menu_book_rounded,
+                    size: 23,
+                    color: tint,
                   ),
                 ),
-
-                /// Remove bookmark
-                InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: _toggleBookmark,
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: 20,
-                      color: palette.surfaceMuted,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: p.surfaceText,
+                      ),
                     ),
+                    const SizedBox(height: 3),
+                    Text(
+                      detail,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: p.surfaceMuted),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Text(
+                  'p. ${bookmark.printedPage}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: p.surfaceMuted,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-              ],
-            ),
+              ),
+              IconButton(
+                tooltip: 'Edit $title',
+                icon: Icon(Icons.more_horiz_rounded, color: p.surfaceMuted),
+                onPressed: onEdit,
+              ),
+            ],
           ),
         ),
       ),

@@ -19,6 +19,7 @@ import '../components/translation_modal.dart';
 import '../logic/quran_audio_controller.dart';
 import '../logic/storage_manager.dart';
 import '../models/bookmark.dart';
+import '../models/reading_position.dart';
 import '../models/mushaf_edition.dart';
 import '../models/quran_audio.dart';
 import '../pages/mushaf_picker.dart';
@@ -99,7 +100,6 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   double _pageScaleLandscape = 0.7; // slightly smaller to fit side-by-side
 
   /// 🔑 single source of truth
-  @override
   int _logicalPage = 1;
 
   bool _isScrollbarVisible = true;
@@ -261,6 +261,28 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     if (!mounted) return;
     setState(() {
       _logicalPage = page;
+      if (_selPage != null && !_paging!.visiblePages.contains(_selPage)) {
+        // A continuation on the next leaf is still the selected ayah.
+        final continuation = _paging!.visiblePages
+            .where(
+              (p) => AyahRectIndex.rectsFor(
+                p,
+                _selSurah,
+                _selAyah,
+                mushaf: _mushaf,
+              ).isNotEmpty,
+            )
+            .firstOrNull;
+        if (continuation == null) {
+          _forgetAyahSelection();
+          if (_isScrollbarVisible && !_audioWasActive) {
+            _startHideScrollbarTimer();
+          }
+        } else {
+          _selPage = continuation;
+          _persistHighlight();
+        }
+      }
       _recordSurahVisit(surah: surah);
     });
     unawaited(
@@ -323,10 +345,9 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   void _onScreenTap() {
     // Clear the selection independently of whether taps can reveal controls.
     if (_selPage != null) {
-      if (_dockPinned || _selectionKeptOpenOnUnfold) {
-        setState(_forgetAyahSelection);
-      } else {
-        _forgetAyahSelection();
+      setState(_forgetAyahSelection);
+      if (!_dockPinned && _isScrollbarVisible && !_audioWasActive) {
+        _startHideScrollbarTimer();
       }
       return;
     }
@@ -492,6 +513,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
       await PageAyahIndex.ensureLoaded(mushaf);
       await AyahRectIndex.ensureLoaded(mushaf);
       final page = await StorageManager.getCurrentPage();
+      final bookmarks = await StorageManager.getBookmarks(mushaf);
       final samePage = MushafEdition.sameMadaniPage(_mushaf, mushaf, page);
       final highlight = samePage
           ? await ReaderHighlightPreferences.load(mushaf)
@@ -499,6 +521,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
       if (!mounted) return;
       setState(() {
         _mushaf = mushaf;
+        _bookmarks = bookmarks;
         _logicalPage = page;
         _paging!.switchEdition(_edition, page);
         if (samePage) {
@@ -513,7 +536,6 @@ class _MyPDFViewerState extends State<MyPDFViewer>
       await _surahHistory.load();
       if (!mounted) return;
       _recordSurahVisit();
-      await _loadBookmarks();
     }
 
     if (mounted) setState(() {});

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/components/bookmark_modal.dart';
+import 'package:mushaf_two_page/models/bookmark.dart';
 import 'package:mushaf_two_page/utils/recent_surah_history.dart';
 
 void main() {
@@ -27,16 +28,16 @@ void main() {
             home: Builder(
               builder: (context) => Scaffold(
                 body: TextButton(
-                  onPressed: () => BookmarksModal.show(
-                    context: context,
+                  onPressed: () => BookmarksModal(
                     bookmarks: [],
-                    isPortrait: portrait,
-                    onAddBookmark: () {},
-                    onRemoveBookmark: (_) {},
+                    positions: [],
+                    page: Bookmark(pageNumber: 4, mushaf: 'indopak_tajweed'),
+                    anchor: null,
+                    onChanged: (_, _) {},
                     onJumpToBookmark: (_) {},
                     previousSurah: const SurahVisit(surah: 2, page: 26),
                     onJumpToPreviousSurah: (visit) => visited = visit,
-                  ),
+                  ).show(context),
                   child: const Text('Open'),
                 ),
               ),

@@ -13,7 +13,7 @@ ReaderDestination barIcon({
 }) {
   final (label, symbol) = switch (icon) {
     Icons.headphones_rounded => ('Audio', CupertinoIcons.headphones),
-    Icons.chat_outlined => ('Notes', CupertinoIcons.text_bubble),
+    Icons.manage_search_rounded => ('Study', CupertinoIcons.book),
     Icons.menu_book_outlined => ('Quran', CupertinoIcons.book_fill),
     Icons.bookmarks_rounded => ('Saved', CupertinoIcons.bookmark),
     _ => ('Settings', CupertinoIcons.gear_alt),
@@ -45,7 +45,6 @@ class ReaderDestination extends StatelessWidget {
   final VoidCallback onPressed;
 
   String get tooltip => switch (label) {
-    'Notes' => 'Translations, tafseer & notes',
     'Saved' => 'Bookmarks',
     _ => label,
   };
@@ -83,7 +82,10 @@ class ReaderDestination extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(symbol, size: compact ? 23 : 22, color: color),
+                  if (label == 'Study')
+                    _StudyIcon(color: color, size: compact ? 23 : 22)
+                  else
+                    Icon(symbol, size: compact ? 23 : 22, color: color),
                   if (!compact) ...[
                     const SizedBox(height: 2),
                     Flexible(
@@ -116,6 +118,39 @@ class ReaderDestination extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Keep the book and lens legible on both the glass bar and compact rail.
+class _StudyIcon extends StatelessWidget {
+  const _StudyIcon({required this.color, required this.size});
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          top: 0,
+          left: 0,
+          child: Icon(CupertinoIcons.book, size: size - 2, color: color),
+        ),
+        Positioned(
+          bottom: -1,
+          right: -2,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppPalette.of(context).surfaceRaised,
+            ),
+            child: Icon(Icons.search_rounded, size: 14, color: color),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _LensFocus extends InheritedWidget {

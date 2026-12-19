@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mushaf_two_page/components/bookmark_modal.dart';
+import 'package:mushaf_two_page/models/bookmark.dart';
 import 'package:mushaf_two_page/components/audio_modal.dart';
 import 'package:mushaf_two_page/components/translation_modal.dart';
 import 'package:mushaf_two_page/logic/quran_audio_controller.dart';
@@ -107,14 +108,14 @@ void main() {
               body: Column(
                 children: [
                   TextButton(
-                    onPressed: () => BookmarksModal.show(
-                      context: context,
+                    onPressed: () => BookmarksModal(
                       bookmarks: [],
-                      isPortrait: false,
-                      onAddBookmark: () {},
-                      onRemoveBookmark: (_) {},
+                      positions: [],
+                      page: Bookmark(pageNumber: 4, mushaf: 'indopak_tajweed'),
+                      anchor: null,
+                      onChanged: (_, _) {},
                       onJumpToBookmark: (_) {},
-                    ),
+                    ).show(context),
                     child: const Text('Bookmarks'),
                   ),
                   TextButton(

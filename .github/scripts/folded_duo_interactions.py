@@ -103,16 +103,16 @@ def verify_folded_controls(source):
         tap('Clear printed ayah', point)
         expect('Selection cleared', lambda s: s['selected'] is None)
         zoom(None)
-        for label, widget in [('Translations, tafseer & notes', 'TranslationModal'),
+        for label, widget in [('Study', 'TranslationModal'),
                               ('Quran', 'SurahJuzNavigator'), ('Settings', 'Settings')]:
             tap(label)
             expect(f'{label} opened', lambda s: not s['reader'] and widget in s['routeWidgets'])
             dismiss()
         tap('Bookmarks')
-        expect('Bookmarks sheet', lambda s: not s['reader'] and 'Add' in s['items'])
-        tap('Add')
+        expect('Bookmarks sheet', lambda s: not s['reader'] and 'Save page' in s['items'])
+        tap('Save page')
         expect('Page bookmark saved', lambda s: 'p' + str(page) in s['bookmarks'])
-        tap('Dismiss bookmarks', [12, device.size[1] * .18])
+        tap('Close bookmarks')
         expect('Bookmarks dismissed with saved page', lambda s: s['reader'] and 'p' + str(page) in s['bookmarks'])
         # Exercise the independent native input path with the recording stopped.
         # Starting an XCTest session mid-verse can take longer than a short ayah.

@@ -99,6 +99,17 @@ class PageAyahIndex {
     String mushaf = 'indopak_tajweed',
   }) => _byMushaf[_keyFor(mushaf)]?[logicalPage] ?? const [];
 
+  /// A split ayah may belong to more than one physical page.
+  static bool containsAyah(
+    int page,
+    int surah,
+    int ayah, {
+    required String mushaf,
+  }) => segmentsForPage(
+    page,
+    mushaf: mushaf,
+  ).any((s) => s[0] == surah && s[1] <= ayah && ayah <= s[2]);
+
   /// Flat list of every ayah on a page, in reading order.
   static List<({int surah, int ayah})> ayahsForPage(
     int logicalPage, {
