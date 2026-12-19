@@ -116,6 +116,11 @@ unset DUO_PERMISSION_DISPLAY
 MODES="folded portrait landscape book"
 if [[ "$TARGET" != duo-smoke ]]; then MODES="${TARGET#duo-}"; fi
 for mode in $MODES; do
+ if [[ "$mode" != folded && -n "${XC_PID:-}" ]]; then
+   python3 .github/scripts/duo_screen.py finish
+   wait "$XC_PID"
+   unset XC_PID
+ fi
  export READER_CASE="$mode"
  CAPTURE_AFTER=$LAUNCHED_AFTER
  if [[ "$mode" != folded ]]; then CAPTURE_AFTER=$(date +%s); fi
@@ -147,7 +152,7 @@ PY
   if [[ "$PROFILE" == endpoints ]]; then
    bash .github/scripts/capture_duo_zoom.sh "$LABEL" "$MIN" 100
   elif [[ "$CASE" == layout ]]; then
-   op screenshot 105 python3 .github/scripts/capture_reader_endpoint.py "$DATA/Documents/reader-geometry.json" \
+   op screenshot 155 python3 .github/scripts/capture_reader_endpoint.py "$DATA/Documents/reader-geometry.json" \
      "screenshots/$LABEL-max-100.png" "$LABEL" 100 "$CAPTURE_AFTER" --page 4 --state "$STATE" --udid "$UDID"
   else
    bash .github/scripts/capture_duo_zoom.sh "$LABEL" 100 100
@@ -155,7 +160,7 @@ PY
   if [[ "$mode" == book ]]; then
    SWIPE_AFTER="$(date +%s)"
    op gesture 100 python3 .github/scripts/record_book_swipe.py
-   op screenshot 105 python3 .github/scripts/capture_reader_endpoint.py "$DATA/Documents/reader-geometry.json" \
+   op screenshot 155 python3 .github/scripts/capture_reader_endpoint.py "$DATA/Documents/reader-geometry.json" \
      screenshots/duo-half-open-book-after-swipe.png "$LABEL" 100 "$SWIPE_AFTER" --page 6 --state "$STATE" --udid "$UDID"
    op gesture 15 python3 - "$DATA/Documents/reader-geometry.json" "$DATA/Library/Preferences/$BUNDLE_ID.plist" <<'PY'
 import json,plistlib,sys,time

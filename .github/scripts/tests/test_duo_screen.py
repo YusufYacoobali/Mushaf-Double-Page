@@ -26,7 +26,7 @@ class ScreenTests(unittest.TestCase):
     def test_xctest_rejects_stale_or_wrong_panel(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, DUOCTL_UDID='sim', DUO_XC_DIR=tmp), \
                 patch.object(duo_screen, 'request', return_value='fresh'):
-            state = dict(udid='sim', sizePoints=[466, 678], displayId=1)
+            state = dict(udid='sim', activeScreen='cover', sizePoints=[466, 678], displayId=1)
             png = Path(tmp) / 'reader.png'
             png.write_bytes(b'stale')
             with self.assertRaises(FileNotFoundError):
@@ -41,3 +41,15 @@ class ScreenTests(unittest.TestCase):
             self.assertEqual(source.read_bytes(), png.read_bytes())
             with self.assertRaisesRegex(AssertionError, 'wrong Duo simulator'):
                 duo_screen.capture(png, dict(state, udid='other'))
+
+    def test_unfolded_bypasses_cover_and_targets_selected_display(self):
+        def shot(command, **kwargs):
+            self.assertEqual(command[:-1], ['xcrun', 'simctl', 'io', 'sim', 'screenshot', '--display=3'])
+            Image.new('RGB', (669, 951)).save(command[-1])
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, DUOCTL_UDID='sim'), \
+                patch.object(duo_screen.subprocess, 'run', side_effect=shot):
+            png = Path(tmp) / 'inner.png'
+            state = dict(udid='sim', activeScreen='inner', sizePoints=[669, 951], displayId=3)
+            duo_screen.capture(png, state)
+            self.assertTrue(png.exists())

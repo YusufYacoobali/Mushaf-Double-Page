@@ -85,6 +85,10 @@ def capture(source, png, posture, percent, after, phase, before, state, udid, ex
             assert immediately_after == frame == read(source), "reader changed during screenshot"
             if not ipad:
                 assert_clear_duo_page(png, frame)
+                if png.name == "duo-half-open-book-after-swipe.png":
+                    initial = png.with_name("duo-half-open-book-max-100.png")
+                    with Image.open(initial) as prior, Image.open(png) as current:
+                        assert prior.tobytes() != current.tobytes(), "stale book pixels after swipe"
             layout.write_text(json.dumps(frame, indent=2) + "\n")
             verify(
                 png,
@@ -103,6 +107,7 @@ def capture(source, png, posture, percent, after, phase, before, state, udid, ex
                     {
                         k: frame[k]
                         for k in (
+                            "focusedPage", "mode", "zoom", "timestamp",
                             "viewport",
                             "padding",
                             "viewPadding",

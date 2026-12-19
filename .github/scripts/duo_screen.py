@@ -1,4 +1,4 @@
-"""Fresh full-screen XCTest captures on one disposable Duo simulator."""
+"""Fresh cover and inner-panel captures on one disposable Duo simulator."""
 import json
 import os
 from pathlib import Path
@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tempfile
 from uuid import uuid4
 
 from PIL import Image, ImageOps
@@ -28,16 +29,27 @@ def request(folder, action, **kwargs):
 
 def capture(path, state):
     assert state['udid'] == os.environ['DUOCTL_UDID'], 'wrong Duo simulator'
-    folder = Path(os.environ['DUO_XC_DIR'])
     path.unlink(missing_ok=True)
-    token = request(folder, 'screen')
-    source = folder / (token + '.png')
-    with Image.open(source) as image:
-        size = ImageOps.exif_transpose(image).size
-    width, height = state['sizePoints']
-    assert size[0] * height == size[1] * width, f'wrong Duo panel: {size} vs {state}'
-    shutil.copyfile(source, path)
-    print(f'XCUIScreen.main {token} panel={state["displayId"]} pixels={size} -> {path}', flush=True)
+    # XCUIScreen.main stays on the cover even after CoreMotion and the
+    # foreground reader have switched to the inner screen on iOS 27.1.
+    with tempfile.TemporaryDirectory() as tmp:
+        if state['activeScreen'] == 'inner':
+            source = Path(tmp) / 'panel.png'
+            route = 'simctl io screenshot'
+            subprocess.run(['xcrun', 'simctl', 'io', state['udid'], 'screenshot',
+                            f'--display={state["displayId"]}', str(source)], check=True, timeout=110)
+        else:
+            assert state['activeScreen'] == 'cover'
+            folder = Path(os.environ['DUO_XC_DIR'])
+            token = request(folder, 'screen')
+            source = folder / (token + '.png')
+            route = 'XCUIScreen.main ' + token
+        with Image.open(source) as image:
+            size = ImageOps.exif_transpose(image).size
+        width, height = state['sizePoints']
+        assert size[0] * height == size[1] * width, f'wrong Duo panel: {size} vs {state}'
+        shutil.copyfile(source, path)
+        print(f'{route} panel={state["displayId"]} pixels={size} -> {path}', flush=True)
 
 
 def display(udid, *args):
