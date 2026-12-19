@@ -212,6 +212,8 @@ void main() {
     required ReaderPaging paging,
     Size size = const Size(400, 800),
     double scale = .7,
+    bool dark = false,
+    List<Rect> Function(int)? endMarkerFor,
     required ValueChanged<int> onVisit,
     VoidCallback? onTap,
     VoidCallback? onBackgroundTap,
@@ -229,9 +231,10 @@ void main() {
             singleScale: scale,
             spreadScale: scale,
             imagePath: (_) => imageFile.path,
-            isDarkMode: false,
+            isDarkMode: dark,
             aspectRatio: QuranPageView.pageAspectRatio,
             highlightFor: (_) => [],
+            endMarkerFor: endMarkerFor,
             highlightColor: Colors.amber,
             onPageChanged: onVisit,
             onFocus: (_) {},
@@ -243,6 +246,62 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'reading end marks every line on the right scan and leaves taps active',
+    (tester) async {
+      final paging = ReaderPaging(initialPage: 2, lastPage: 6);
+      addTearDown(paging.dispose);
+      var taps = 0;
+      for (final dark in [false, true]) {
+        await pumpReader(
+          tester,
+          paging: paging,
+          size: dark ? const Size(800, 400) : const Size(400, 800),
+          dark: dark,
+          onVisit: (_) {},
+          onTap: () => taps++,
+          endMarkerFor: (page) => page == 2
+              ? const [
+                  Rect.fromLTRB(.1, .2, .8, .25),
+                  Rect.fromLTRB(.4, .25, .9, .3),
+                ]
+              : const [],
+        );
+        final page = find.byKey(const ValueKey('quran-page-2'));
+        final paint = find.descendant(
+          of: page,
+          matching: find.byType(CustomPaint),
+        );
+        final frame = tester.getRect(page);
+        expect(tester.getRect(paint), frame);
+        final w = frame.width, h = frame.height;
+        final green = dark ? const Color(0xff77edbd) : const Color(0xff08754d);
+        expect(
+          paint,
+          paints
+            ..rrect(
+              rrect: RRect.fromRectAndRadius(
+                Rect.fromLTRB(.1 * w, .2 * h, .8 * w, .25 * h),
+                const Radius.circular(4),
+              ),
+              color: green.withValues(alpha: .16),
+            )
+            ..rrect(style: PaintingStyle.stroke)
+            ..rrect(
+              rrect: RRect.fromRectAndRadius(
+                Rect.fromLTRB(.4 * w, .25 * h, .9 * w, .3 * h),
+                const Radius.circular(4),
+              ),
+              color: green.withValues(alpha: .16),
+            )
+            ..rrect(style: PaintingStyle.stroke),
+        );
+        await tester.tapAt(frame.topLeft + Offset(.5 * w, .225 * h));
+      }
+      expect(taps, 2);
+    },
+  );
 
   testWidgets(
     'reduced motion settles adjacent commands and swipes immediately',

@@ -101,10 +101,13 @@ mixin _ReaderAnnotations on State<MyPDFViewer> {
   /// Playback highlighting is independent of the contextual tap selection.
   List<Rect> _highlightFor(int logicalPage) {
     final audio = _audio;
-    if (audio.hasActivePlayback && audio.currentAyah == null) return const [];
+    // While paused, show the ayah the reader explicitly picked for study.
+    final followAudio =
+        audio.hasActivePlayback && (audio.playing || _selPage == null);
+    if (followAudio && audio.currentAyah == null) return const [];
     if (_ayahHighlightingEnabled &&
         !audio.preparing &&
-        audio.hasActivePlayback &&
+        followAudio &&
         audio.currentSurah != null &&
         audio.currentAyah != null) {
       final rects = AyahRectIndex.rectsFor(

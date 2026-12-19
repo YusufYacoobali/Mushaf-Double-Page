@@ -22,6 +22,7 @@ class AdaptiveQuranPages extends StatelessWidget {
     required this.highlightColor,
     required this.onPageChanged,
     required this.onFocus,
+    this.endMarkerFor,
     this.onTap,
     this.onBackgroundTap,
     this.verticalFollower,
@@ -34,6 +35,7 @@ class AdaptiveQuranPages extends StatelessWidget {
   final String Function(int) imagePath;
   final bool isDarkMode;
   final List<Rect> Function(int) highlightFor;
+  final List<Rect> Function(int)? endMarkerFor;
   final Color highlightColor;
   final ValueChanged<int> onPageChanged, onFocus;
   final void Function(int, double, double)? onTap;
@@ -69,7 +71,8 @@ class AdaptiveQuranPages extends StatelessWidget {
       layoutIdentity: (geometry, isDarkMode),
       isDarkMode: isDarkMode,
       onUserTurn: verticalFollower?.userScroll,
-      portraitMargins: fitPortraitText &&
+      portraitMargins:
+          fitPortraitText &&
               layout.singlePage &&
               layout.sizing == ReaderPageSizing.portraitHeight
           ? (page) => AyahRectIndex.portraitMargins(mushaf, page)
@@ -105,6 +108,7 @@ class AdaptiveQuranPages extends StatelessWidget {
                   isDarkMode: isDarkMode,
                   aspectRatio: scanRatio(page) ?? aspectRatio,
                   highlightRects: highlightFor(page),
+                  endMarkerRects: endMarkerFor?.call(page) ?? const [],
                   highlightColor: highlightColor,
                   onTap: active ? onTap : null,
                   onFocus: active ? focus : null,
@@ -134,6 +138,7 @@ class AdaptiveQuranPages extends StatelessWidget {
           aspectRatio: aspectRatio,
           scanRatio: scanRatio,
           highlightFor: highlightFor,
+          endMarkerFor: endMarkerFor,
           highlightColor: highlightColor,
           onTap: active ? onTap : null,
           onFocus: active ? focus : null,

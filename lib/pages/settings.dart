@@ -2,6 +2,8 @@ import '../components/glass.dart';
 import '../utils/reader_glass.dart';
 import '../models/mushaf_edition.dart';
 import 'mushaf_picker.dart';
+import 'study_tools.dart';
+import '../utils/page_ayah_index.dart';
 import 'page_view.dart';
 import 'package:mushaf_two_page/components/adaptive_surface.dart';
 import 'tasbeeh.dart';
@@ -13,10 +15,16 @@ import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:mushaf_two_page/utils/app_review.dart';
 
 class Settings extends StatefulWidget {
-  const Settings({super.key, this.readerMushaf, this.readerPage});
+  const Settings({
+    super.key,
+    this.readerMushaf,
+    this.readerPage,
+    this.selection,
+  });
 
   final String? readerMushaf;
   final int? readerPage;
+  final (int, int)? selection;
 
   @override
   State<Settings> createState() => _SettingsState();
@@ -77,6 +85,37 @@ class _SettingsState extends State<Settings> {
     await StorageManager.saveAyahHighlightingEnabled(value);
     if (!mounted) return;
     setState(() => ayahHighlightingEnabled = value);
+  }
+
+  Future<void> _study(AppPalette palette) async {
+    final edition = selectedMushaf;
+    await PageAyahIndex.ensureLoaded(edition);
+    final same = edition == widget.readerMushaf;
+    final page = same && widget.readerPage != null
+        ? widget.readerPage!
+        : await StorageManager.getCurrentPage();
+    if (!mounted ||
+        edition != selectedMushaf ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    final first = PageAyahIndex.ayahsForPage(page, mushaf: edition).firstOrNull;
+    final selected = same ? widget.selection : null;
+    final target = await Navigator.push<StudyTarget>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Theme(
+          data: palette.toThemeData(),
+          child: StudyTools(
+            mushaf: edition,
+            scanPage: page,
+            surah: selected?.$1 ?? first?.surah ?? 1,
+            ayah: selected?.$2 ?? first?.ayah ?? 1,
+          ),
+        ),
+      ),
+    );
+    if (mounted && target != null) Navigator.pop(context, target);
   }
 
   Future<void> _pickMushaf(AppPalette palette) async {
@@ -251,6 +290,13 @@ class _SettingsState extends State<Settings> {
               ),
             const SizedBox(height: 14),
             group(null, [
+              if (widget.readerMushaf != null)
+                row(
+                  Icons.grid_view_rounded,
+                  'Study tools',
+                  hint: 'Khatm, memorisation, reflections and duas',
+                  onTap: () => _study(p),
+                ),
               row(
                 Icons.insights_rounded,
                 'Your Quran Journey',

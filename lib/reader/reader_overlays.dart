@@ -47,6 +47,33 @@ extension _ReaderOverlays on _MyPDFViewerState {
       selection: ReaderAudioSelection(
         reference: '$_selSurah:$_selAyah',
         bookmarked: bookmarked,
+        onReflect: () => editReflection(
+          context,
+          mushaf: _mushaf,
+          surah: _selSurah,
+          ayah: _selAyah,
+        ),
+        onPractice: () => Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) =>
+                PracticePage(mushaf: _mushaf, surah: _selSurah, ayah: _selAyah),
+          ),
+        ),
+        onTools: () async {
+          final target = await Navigator.push<StudyTarget>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => StudyTools(
+                mushaf: _mushaf,
+                scanPage: page,
+                surah: _selSurah,
+                ayah: _selAyah,
+              ),
+            ),
+          );
+          if (mounted && target != null) _readTarget(target);
+        },
         onBookmark: () =>
             _toggleAyahBookmark(_selSurah, _selAyah, page, !bookmarked),
         onTranslate: () => _showAyahTranslation(_selSurah, _selAyah),
@@ -177,12 +204,8 @@ extension _ReaderOverlays on _MyPDFViewerState {
     );
   }
 
-  void _showTranslationModal({
-    int? logicalPage,
-    int? focusSurah,
-    int? focusAyah,
-  }) {
-    final requestedPage = logicalPage ?? _logicalPage;
+  Future<void> _showTranslationModal() async {
+    final requestedPage = _selPage ?? _logicalPage;
     final viewStartPage = _paging!.pagesFor(requestedPage).first;
     // Indexed mushafs show the exact ayahs on the current physical page;
     // unindexed editions fall back to the surah(s) that page belongs to.
@@ -203,20 +226,22 @@ extension _ReaderOverlays on _MyPDFViewerState {
       );
       return;
     }
-    TranslationModal.show(
+    final target = await TranslationModal.show(
       context,
       logicalPage: viewStartPage,
       mushaf: _mushaf,
       // Landscape shows a two-page spread (this page + the next).
       pagesPerView: _singlePage ? 1 : 2,
+      through: _through,
       bookmarkedAyahs: {
         for (final b in _bookmarks.where((b) => b.isAyah))
           '${b.surahNumber}:${b.ayah}',
       },
       onToggleAyahBookmark: _toggleAyahBookmark,
-      focusSurah: focusSurah,
-      focusAyah: focusAyah,
+      focusSurah: _selPage == null ? null : _selSurah,
+      focusAyah: _selPage == null ? null : _selAyah,
     );
+    if (mounted && target != null) _readTarget(target);
   }
 
   void _showAudioModal() {

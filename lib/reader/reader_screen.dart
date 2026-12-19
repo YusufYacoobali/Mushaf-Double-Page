@@ -25,6 +25,9 @@ import '../models/quran_audio.dart';
 import '../pages/mushaf_picker.dart';
 import '../pages/page_view.dart';
 import '../pages/settings.dart';
+import '../pages/study_tools.dart';
+import '../practice/practice_page.dart';
+import '../reflections/reflections_page.dart';
 import '../progress/daily_reading_card.dart';
 import '../progress/journey_tracking.dart';
 import '../progress/reading_progress_store.dart';
@@ -36,6 +39,7 @@ import '../utils/audio_vertical_follower.dart';
 import '../utils/ayah_rect_index.dart';
 import '../utils/cache.dart';
 import '../utils/ios_device_idiom.dart';
+import '../utils/juz_quarters.dart';
 import '../utils/ios_display_regions.dart';
 import '../utils/navigator.dart';
 import '../utils/page_ayah_index.dart';
@@ -106,6 +110,9 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   bool _dockPinned = false;
   bool _selectionKeptOpenOnUnfold = false;
   Timer? _hideScrollbarTimer;
+  Timer? _portionTimer;
+  VerseReference? _through;
+  bool _portionNotice = false;
 
   late RecentSurahHistory _surahHistory;
 
@@ -219,6 +226,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   @override
   void dispose() {
     _welcomeTimer?.cancel();
+    _portionTimer?.cancel();
     _displayRegionSubscription?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _audio.removeListener(_audioChanged);
@@ -251,6 +259,8 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   void _jumpToReadingPage(int page, {int? surah}) {
     _audioVerticalFollower.invalidate();
     final logical = page.clamp(_edition.firstPage, maxFilePage);
+    _through = null;
+    _portionNotice = false;
     _forgetAyahSelection();
     // A direct jump commits synchronously, including bookmark highlight resume.
     unawaited(_paging!.goTo(logical));
@@ -259,7 +269,22 @@ class _MyPDFViewerState extends State<MyPDFViewer>
 
   void _didCommitPage(int page, {int? surah, bool recordActivity = true}) {
     if (!mounted) return;
+    var showEnd = false;
     setState(() {
+      if (_through case (int s, int a)) {
+        final last = PageAyahIndex.pageOfAyah(s, a, mushaf: _mushaf);
+        final visible = _paging!.visiblePages;
+        final inView = visible.any((p) => _endMarker(p).isNotEmpty);
+        if (inView &&
+            !_paging!
+                .pagesFor(_logicalPage)
+                .any((p) => _endMarker(p).isNotEmpty)) {
+          showEnd = true;
+        } else if (!inView && last != null && visible.first > last) {
+          _through = null;
+          _portionNotice = false;
+        }
+      }
       _logicalPage = page;
       if (_selPage != null && !_paging!.visiblePages.contains(_selPage)) {
         // A continuation on the next leaf is still the selected ayah.
@@ -285,6 +310,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
       }
       _recordSurahVisit(surah: surah);
     });
+    if (showEnd) _showPortionNotice();
     unawaited(
       StorageManager.saveCurrentPage(
         page,
@@ -449,11 +475,14 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   }
 
   Future<void> _openSettings() async {
-    await Navigator.push(
+    final target = await Navigator.push<Object?>(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            Settings(readerMushaf: _mushaf, readerPage: _logicalPage),
+        builder: (_) => Settings(
+          readerMushaf: _mushaf,
+          readerPage: _selPage ?? _logicalPage,
+          selection: _selPage == null ? null : (_selSurah, _selAyah),
+        ),
       ),
     );
 
@@ -479,6 +508,41 @@ class _MyPDFViewerState extends State<MyPDFViewer>
     });
 
     await _refreshEdition();
+    if (mounted && target is StudyTarget) _readTarget(target);
+  }
+
+  void _readTarget(StudyTarget target) {
+    final StudyTarget(:surah, :ayah, :page) = target;
+    final file =
+        page != null &&
+            PageAyahIndex.containsAyah(page, surah, ayah, mushaf: _mushaf)
+        ? page
+        : PageAyahIndex.pageOfAyah(surah, ayah, mushaf: _mushaf);
+    if (file == null) return;
+    _jumpToReadingPage(file, surah: surah);
+    _highlightAyah(file, surah, ayah);
+    if (target.through != null) {
+      _through = target.through;
+      _showPortionNotice();
+    }
+  }
+
+  // A session cue only. Passing the end never checks off a reading.
+  void _showPortionNotice() {
+    _portionTimer?.cancel();
+    setState(() {
+      _dailyWelcome = null;
+      _portionNotice = true;
+    });
+    _portionTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _portionNotice = false);
+    });
+  }
+
+  List<Rect> _endMarker(int page) {
+    final end = _through;
+    if (end == null) return const [];
+    return AyahRectIndex.rectsFor(page, end.$1, end.$2, mushaf: _mushaf);
   }
 
   Future<void> _repairPage() async {
@@ -630,6 +694,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
                       imagePath: imagePath,
                       isDarkMode: darkMode,
                       aspectRatio: QuranPageView.aspectRatioForMushaf(_mushaf),
+                      endMarkerFor: _through == null ? null : _endMarker,
                       highlightFor: _highlightFor,
                       highlightColor: palette.accent.withValues(alpha: .26),
                       onTap: _onPageTap,
@@ -657,7 +722,48 @@ class _MyPDFViewerState extends State<MyPDFViewer>
                         child: MotionSwitcher(
                           alignment: Alignment.topCenter,
                           offset: const Offset(0, -.12),
-                          child: _dailyWelcome == null
+                          child: _portionNotice && _through != null
+                              ? GlassPanel(
+                                  key: const ValueKey('portion-guide'),
+                                  readerOverlay: true,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.flag_rounded,
+                                          color: Color(0xff228a68),
+                                          size: 19,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            'Read through ${_through!.$1}:${_through!.$2}',
+                                            style: TextStyle(
+                                              color: palette.text,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Remove end marker',
+                                          onPressed: () => setState(() {
+                                            _portionNotice = false;
+                                            _through = null;
+                                          }),
+                                          icon: const Icon(
+                                            Icons.close_rounded,
+                                            size: 18,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                )
+                              : _dailyWelcome == null
                               ? const SizedBox.shrink(
                                   key: ValueKey('no-welcome'),
                                 )

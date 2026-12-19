@@ -9,11 +9,14 @@ class ReaderAudioSelection {
     required this.onBookmark,
     required this.onTranslate,
     this.onPlaySelected,
+    this.onPractice,
+    this.onReflect,
+    this.onTools,
   });
   final String reference;
   final bool bookmarked;
   final VoidCallback onBookmark, onTranslate;
-  final VoidCallback? onPlaySelected;
+  final VoidCallback? onPlaySelected, onPractice, onReflect, onTools;
 }
 
 /// Compact playback controls that belong to the reader dock in either layout.
@@ -78,11 +81,14 @@ class ReaderAudioControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final selected = selection;
     final buttons = [
-      _button(
-        'Previous ayah',
-        Icons.skip_previous_rounded,
-        playbackActive ? onPrevious : null,
-      ),
+      if (!playbackActive && selected?.onTools != null)
+        _button('Study tools', Icons.grid_view_rounded, selected!.onTools)
+      else
+        _button(
+          'Previous ayah',
+          Icons.skip_previous_rounded,
+          playbackActive ? onPrevious : null,
+        ),
       _button(
         preparingLabel ??
             (playing
@@ -100,12 +106,26 @@ class ReaderAudioControls extends StatelessWidget {
         preparingLabel == null ? onPlayPause : null,
         primary: true,
       ),
-      _button(
-        'Next ayah',
-        Icons.skip_next_rounded,
-        playbackActive ? onNext : null,
-      ),
-      _button('Stop audio', Icons.stop_rounded, playbackActive ? onStop : null),
+      if (!playbackActive && selected?.onPractice != null)
+        _button(
+          'Practise this ayah',
+          Icons.auto_stories_outlined,
+          selected!.onPractice,
+        )
+      else
+        _button(
+          'Next ayah',
+          Icons.skip_next_rounded,
+          playbackActive ? onNext : null,
+        ),
+      if (!playbackActive && selected?.onReflect != null)
+        _button('Write a reflection', Icons.draw_outlined, selected!.onReflect)
+      else
+        _button(
+          'Stop audio',
+          Icons.stop_rounded,
+          playbackActive ? onStop : null,
+        ),
       if (selected == null)
         _button('Audio settings', Icons.tune_rounded, onSettings)
       else ...[

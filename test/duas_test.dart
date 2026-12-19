@@ -1,0 +1,221 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mushaf_two_page/duas/duas_page.dart';
+import 'package:mushaf_two_page/duas/quran_duas.dart';
+import 'package:mushaf_two_page/models/mushaf_edition.dart';
+import 'package:mushaf_two_page/models/quran_audio.dart';
+import 'package:mushaf_two_page/utils/app_palette.dart';
+import 'package:mushaf_two_page/utils/arabic_text_manager.dart';
+import 'package:mushaf_two_page/utils/page_ayah_index.dart';
+import 'package:mushaf_two_page/utils/translation_manager.dart';
+import 'package:mushaf_two_page/utils/translation_preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart';
+
+void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'every dua has complete translations and maps to every Mushaf',
+    () async {
+      await PageAyahIndex.load();
+      for (final source in TranslationManager.sources.keys) {
+        await TranslationManager.loadSource(source);
+      }
+      final ids = <String>{};
+      for (final topic in DuaTopic.values) {
+        for (final dua in topic.duas) {
+          expect(ids.add(dua.id), isTrue, reason: dua.id);
+          expect(dua.first, inInclusiveRange(1, dua.last));
+          expect(dua.last, lessThanOrEqualTo(quranAyahCounts[dua.surah - 1]));
+          for (var n = dua.first; n <= dua.last; n++) {
+            for (final edition in MushafEdition.all) {
+              final page = PageAyahIndex.pageOfAyah(
+                dua.surah,
+                n,
+                mushaf: edition.id,
+              );
+              expect(page, isNotNull, reason: '${edition.id} ${dua.surah}:$n');
+            }
+            for (final source in TranslationManager.sources.keys) {
+              final text = TranslationManager.getSurah(
+                dua.surah,
+                source: source,
+              );
+              expect(
+                text[n]?.trim(),
+                isNotEmpty,
+                reason: '$source ${dua.surah}:$n',
+              );
+            }
+          }
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'topic and favourites work at large sizes and survive reopening',
+    (t) async {
+      SharedPreferences.setMockInitialValues({});
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 568);
+      addTearDown(t.view.reset);
+      Future<void> show(AppPalette palette) async {
+        await t.pumpWidget(
+          MaterialApp(
+            theme: palette.toThemeData(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: const DuasPage(mushaf: 'indopak_tajweed'),
+          ),
+        );
+        await t.pumpAndSettle();
+      }
+
+      Future<void> filter(String label) async {
+        final chip = find.widgetWithText(ChoiceChip, label);
+        await t.ensureVisible(chip);
+        await t.pumpAndSettle();
+        await t.tap(chip);
+        await t.pumpAndSettle();
+      }
+
+      await show(AppPalette.blackDark);
+      await filter('Family');
+      expect(find.text('The straight path'), findsNothing);
+      await t.tap(find.byTooltip('Add Mercy for parents to favourites'));
+      await t.pumpAndSettle();
+      expect(
+        find.byTooltip('Remove Mercy for parents from favourites'),
+        findsOneWidget,
+      );
+      await t.pumpWidget(const SizedBox.shrink());
+      await show(AppPalette.emerald);
+      await filter('Favourites');
+      expect(find.text('Mercy for parents'), findsOneWidget);
+      expect(find.text('Comfort in family life'), findsNothing);
+      await t.tap(find.byTooltip('Remove Mercy for parents from favourites'));
+      await t.pumpAndSettle();
+      expect(find.text('Browse all duas'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'reading uses all ayahs, changes source locally and jumps to the first',
+    (t) async {
+      // Only native SQLite is stubbed. Both translations come from the bundle.
+      const urdu = 'Fateh Jalandhry (Urdu)';
+      const english = 'Muhammad M. Pickthall';
+      SharedPreferences.setMockInitialValues({
+        'trans_selected': <String>[urdu],
+        'font_size': 'Large',
+        'arabic_script': 'indopak',
+      });
+      final dir = await t.runAsync(
+        () => Directory.systemTemp.createTemp('duas'),
+      );
+      addTearDown(() => dir!.delete(recursive: true));
+      databaseFactory = databaseFactorySqflitePlugin;
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      const sqlite = MethodChannel('com.tekartik.sqflite');
+      final messenger = binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(paths, (_) async => dir!.path);
+      messenger.setMockMethodCallHandler(sqlite, (call) async {
+        if (call.method == 'openDatabase') return {'id': 1};
+        if (call.method == 'query') {
+          return {
+            'columns': ['ayah', 'text'],
+            'rows': [
+              for (var i = 5; i <= 7; i++) [i, 'Arabic fixture $i'],
+            ],
+          };
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(paths, null);
+        messenger.setMockMethodCallHandler(sqlite, null);
+      });
+      await t.runAsync(() async {
+        await TranslationManager.loadSource(urdu);
+        await TranslationManager.loadSource(english);
+        await ArabicTextManager.getSurah(1, source: 'indopak');
+      });
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 568);
+      addTearDown(t.view.reset);
+      (int, int)? result;
+      await t.pumpWidget(
+        MaterialApp(
+          theme: AppPalette.blackDark.toThemeData(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  result = await Navigator.push<(int, int)>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const DuasPage(mushaf: 'madani'),
+                    ),
+                  );
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      Future<void> tap(String label) async {
+        final finder = find.text(label);
+        await t.ensureVisible(finder);
+        await t.pumpAndSettle();
+        await t.tap(finder);
+        await t.pump();
+        // The shared SQLite cache was populated by runAsync. Allow listeners
+        // on its cached future to resolve in that zone before settling.
+        await t.runAsync(() => Future<void>.delayed(Duration.zero));
+        await t.pumpAndSettle();
+      }
+
+      await tap('Open');
+      await tap('The straight path');
+      expect(find.textContaining('References count Bismillah'), findsOneWidget);
+      for (var i = 5; i <= 7; i++) {
+        final arabic = t.widget<Text>(find.text('Arabic fixture $i'));
+        expect(arabic.style!.fontFamily, 'IndoPak');
+        expect(arabic.textDirection, TextDirection.rtl);
+        final text = TranslationManager.getSurah(1, source: urdu)[i]!;
+        expect(
+          t.widget<EditableText>(find.text(text)).textDirection,
+          TextDirection.rtl,
+        );
+      }
+      await tap(urdu);
+      await tap(english);
+      expect((await TranslationPreferences.load()).translations, [urdu]);
+      final text = TranslationManager.getSurah(1, source: english)[5]!;
+      expect(
+        t.widget<EditableText>(find.text(text)).textDirection,
+        TextDirection.ltr,
+      );
+      await tap('Read in context');
+      expect(result, (1, 5));
+      expect(t.takeException(), isNull);
+    },
+  );
+}

@@ -1,0 +1,410 @@
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/material.dart';
+
+import '../components/adaptive_surface.dart';
+import '../components/glass.dart';
+import '../utils/app_palette.dart';
+import '../utils/arabic_text_manager.dart';
+import '../utils/juz_quarters.dart';
+import '../utils/page_ayah_index.dart';
+import '../utils/quran_arabic_style.dart';
+import '../utils/surah_mapper.dart';
+import 'parallel_index.dart';
+
+/// Compact entry point for a practice round. No new destination is returned
+/// to the round: back always restores its assessment controls and verse.
+class CompareAction extends StatelessWidget {
+  const CompareAction({super.key, required this.verse});
+  final VerseReference verse;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: ParallelIndex.load(),
+    builder: (_, snapshot) {
+      if (snapshot.data?.matches(verse).isNotEmpty != true) {
+        return const SizedBox.shrink();
+      }
+      return TextButton.icon(
+        icon: const Icon(Icons.compare_rounded),
+        label: const Text('Compare similar ayahs', textAlign: TextAlign.center),
+        onPressed: () => Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => VerseParallels(start: verse)),
+        ),
+      );
+    },
+  );
+}
+
+class VerseParallels extends StatefulWidget {
+  const VerseParallels({
+    super.key,
+    required this.start,
+    this.page,
+    this.mushaf,
+    this.loadSurah = ArabicTextManager.getSurah,
+  });
+
+  final VerseReference start;
+  final int? page;
+  final String? mushaf;
+  final Future<Map<int, String>> Function(int surah) loadSurah;
+
+  @override
+  State<VerseParallels> createState() => _VerseParallelsState();
+}
+
+typedef _Comparison = ({
+  ComparedText first,
+  ComparedText second,
+  bool repeated,
+  String? nextFirst,
+  String? nextSecond,
+});
+
+class _VerseParallelsState extends State<VerseParallels> {
+  late final Future<ParallelIndex> _index = ParallelIndex.load();
+  late final Future<double> _size = QuranArabicStyle.loadPrefs().then(
+    (prefs) => QuranArabicStyle.ayahSize(prefs.fontSize),
+  );
+  final _scroll = ScrollController();
+  VerseReference? _selection;
+  int _match = 0;
+  bool _recall = false;
+  final _revealed = <VerseReference>{};
+  final _comparisons =
+      <(VerseReference, VerseReference), Future<_Comparison>>{};
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<_Comparison> _compare(VerseReference a, VerseReference b) async {
+    final left = await widget.loadSurah(a.$1);
+    final right = a.$1 == b.$1 ? left : await widget.loadSurah(b.$1);
+    final (first, second) = ComparedText.align(left[a.$2]!, right[b.$2]!);
+    final same = listEquals(first.tokens, second.tokens);
+    if (same && (!left.containsKey(a.$2 + 1) || !right.containsKey(b.$2 + 1))) {
+      throw StateError('Missing continuation');
+    }
+    return (
+      first: first,
+      second: second,
+      repeated: same,
+      nextFirst: same ? left[a.$2 + 1] : null,
+      nextSecond: same ? right[b.$2 + 1] : null,
+    );
+  }
+
+  void _choose(VerseReference start, int match) {
+    setState(() {
+      _selection = start;
+      _match = match;
+      _revealed.clear();
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  List<VerseReference> _choices(ParallelIndex index) {
+    final page = widget.page, mushaf = widget.mushaf;
+    return {
+      widget.start,
+      if (page != null && mushaf != null)
+        for (final v in PageAyahIndex.ayahsForPage(page, mushaf: mushaf))
+          (v.surah, v.ayah),
+    }.where((v) => index.matches(v).isNotEmpty).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) => AdaptiveSurface(
+    maxWidth: 740,
+    child: Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: glassAppBar(context, 'Similar ayahs'),
+      body: FutureBuilder(
+        future: _index,
+        builder: (context, result) {
+          if (result.hasError) {
+            return const Center(child: Text('Could not load comparisons.'));
+          }
+          if (!result.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final index = result.requireData;
+          final local = _choices(index);
+          final choices = local.isNotEmpty
+              ? local
+              : [
+                  for (final v in const [(2, 48), (7, 112), (55, 13), (113, 1)])
+                    if (index.matches(v).isNotEmpty) v,
+                ];
+          if (choices.isEmpty) {
+            return const Center(child: Text('No comparisons available.'));
+          }
+          final selected = _selection ?? choices.first;
+          final matches = index.matches(selected);
+          // A second tap before the next frame uses the same visible index.
+          final match = _match;
+          final other = matches[match];
+          final comparison = _comparisons.putIfAbsent((
+            selected,
+            other,
+          ), () => _compare(selected, other));
+          final p = AppPalette.of(context);
+          return ListView(
+            controller: _scroll,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: [
+              if (local.isEmpty)
+                const Text(
+                  'No close match on this page. Try one of these examples.',
+                ),
+              if (choices.length > 1) ...[
+                if (local.isNotEmpty) const Text('On this page'),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final v in choices)
+                      ChoiceChip(
+                        showCheckmark: false,
+                        selected: selected == v,
+                        label: Text(reference(v)),
+                        onSelected: (_) => _choose(v, 0),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+              ],
+              if (matches.length > 1)
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Previous comparison',
+                      onPressed: match == 0
+                          ? null
+                          : () => _choose(selected, match - 1),
+                      icon: const Icon(Icons.chevron_left_rounded),
+                    ),
+                    Expanded(
+                      child: Text(
+                        'Match ${match + 1} of ${matches.length}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: p.text,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Next comparison',
+                      onPressed: match + 1 == matches.length
+                          ? null
+                          : () => _choose(selected, match + 1),
+                      icon: const Icon(Icons.chevron_right_rounded),
+                    ),
+                  ],
+                ),
+              FutureBuilder(
+                key: ValueKey((selected, other)),
+                future: comparison,
+                builder: (_, pair) {
+                  if (pair.hasError) {
+                    return TextButton(
+                      onPressed: () => setState(() {
+                        _comparisons.clear();
+                      }),
+                      child: const Text('Could not open the text. Try again'),
+                    );
+                  }
+                  if (!pair.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final data = pair.requireData;
+                  return FutureBuilder(
+                    future: _size,
+                    builder: (_, size) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          data.repeated
+                              ? 'The words match. Recitation marks can differ. Can you recall the next ayah at each place?'
+                              : _recall
+                              ? 'Recite each ayah from its reference, then reveal and compare.'
+                              : 'Highlights show where the wording or order changes.',
+                          style: TextStyle(
+                            color: p.text,
+                            fontSize: 16,
+                            height: 1.5,
+                          ),
+                        ),
+                        if (!data.repeated)
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton.icon(
+                              icon: Icon(
+                                _recall
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
+                              onPressed: () => setState(() {
+                                _recall = !_recall;
+                                _revealed.clear();
+                              }),
+                              label: Text(
+                                _recall ? 'Show both' : 'Test my recall',
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: 10),
+                        _card(
+                          selected,
+                          data.first,
+                          data.nextFirst,
+                          size.data ?? 22,
+                        ),
+                        const SizedBox(height: 14),
+                        _card(
+                          other,
+                          data.second,
+                          data.nextSecond,
+                          size.data ?? 22,
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'These comparisons use the Uthmani text. Matching ignores vowel marks and pause signs. It compares wording only.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.5,
+                            color: p.text,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+
+  String _differentWords(ComparedText text) {
+    final words = text.spans
+        .where((span) => span.different)
+        .map((span) => span.text);
+    return words.isEmpty
+        ? 'All words here occur in the other ayah.'
+        : 'Highlighted words: ${words.join('، ')}';
+  }
+
+  Widget _card(
+    VerseReference verse,
+    ComparedText text,
+    String? next,
+    double size,
+  ) {
+    final p = AppPalette.of(context);
+    final (surah, ayah) = verse;
+    final mushaf = widget.mushaf;
+    final revealed = _revealed.contains(verse);
+    final style = TextStyle(
+      fontFamily: QuranArabicStyle.fontFamily('uthmani'),
+      height: 1.85,
+      fontSize: size + 3,
+      color: p.surfaceText,
+    );
+    final highlight = TextStyle(
+      backgroundColor: p.isDark
+          ? const Color(0xff514331)
+          : const Color(0xfff2dda7),
+      color: p.isDark ? Colors.white : const Color(0xff36200d),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.surfaceRaised,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: p.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${surahNameFromNumber(surah, mushaf ?? 'madani')}  ${reference(verse)}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: p.accent,
+                    ),
+                  ),
+                ),
+                if (mushaf != null)
+                  IconButton(
+                    tooltip: 'Read ${reference(verse)} in context',
+                    onPressed: () => Navigator.pop(context, verse),
+                    icon: Icon(Icons.menu_book_rounded, color: p.accent),
+                  ),
+              ],
+            ),
+            if (next != null || !_recall || revealed) ...[
+              Text.rich(
+                TextSpan(
+                  children: [
+                    for (final run in text.spans)
+                      TextSpan(
+                        text: run.text,
+                        style: run.different ? highlight : null,
+                      ),
+                  ],
+                ),
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
+                style: style,
+              ),
+              if (next == null) Semantics(label: _differentWords(text)),
+            ],
+            if (next != null && revealed) ...[
+              const Divider(height: 24),
+              Text('$surah:${ayah + 1}', style: TextStyle(color: p.accent)),
+              Text(next, textDirection: TextDirection.rtl, style: style),
+            ],
+            if (next != null || _recall) ...[
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: () => setState(() {
+                  if (revealed) {
+                    _revealed.remove(verse);
+                  } else {
+                    _revealed.add(verse);
+                  }
+                }),
+                child: Builder(
+                  builder: (_) {
+                    final label = revealed
+                        ? 'Hide'
+                        : next != null
+                        ? 'Reveal next ayah'
+                        : 'Reveal ayah';
+                    return Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      semanticsLabel: '$label for ${reference(verse)}',
+                    );
+                  },
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

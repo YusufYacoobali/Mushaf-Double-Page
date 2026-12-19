@@ -1,7 +1,4 @@
-import 'dart:io';
-import 'package:flutter/services.dart' show rootBundle;
-import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart';
+import 'bundled_database.dart';
 
 class TafseerManager {
   static const Map<String, String> sources = {
@@ -13,14 +10,17 @@ class TafseerManager {
     'Al-Mokhtasar (Hindi)': 'hindi-mokhtasar.db',
   };
 
-  static final Map<String, Database> _dbs = {};
   static final Map<String, Map<int, Map<int, String>>> _cache = {};
 
   static Future<Map<int, String>> getSurah(int surah, String source) async {
     _cache[source] ??= {};
     if (_cache[source]!.containsKey(surah)) return _cache[source]![surah]!;
 
-    final db = await _openDb(source);
+    final filename = sources[source]!;
+    final db = await BundledDatabase.open(
+      assetPath: 'assets/tafseer/$filename',
+      fileName: 'tafseer_$filename',
+    );
     final rows = await db.rawQuery(
       'SELECT ayah_key, text FROM tafsir WHERE ayah_key LIKE ?',
       ['$surah:%'],
@@ -39,32 +39,18 @@ class TafseerManager {
     for (final row in sorted) {
       final ayah =
           int.tryParse((row['ayah_key'] as String).split(':').last) ?? 0;
-      result[ayah] = _stripHtml(row['text'] as String? ?? '');
+      result[ayah] = _stripHtml(
+        row['text'] as String? ?? '',
+        urdu: source.contains('Urdu'),
+      );
     }
 
     _cache[source]![surah] = result;
     return result;
   }
 
-  static Future<Database> _openDb(String source) async {
-    if (_dbs.containsKey(source)) return _dbs[source]!;
-
-    final filename = sources[source]!;
-    final dir = await getApplicationDocumentsDirectory();
-    final localPath = '${dir.path}/tafseer_$filename';
-
-    if (!File(localPath).existsSync()) {
-      final data = await rootBundle.load('assets/tafseer/$filename');
-      await File(localPath).writeAsBytes(data.buffer.asUint8List());
-    }
-
-    final db = await openDatabase(localPath, readOnly: true);
-    _dbs[source] = db;
-    return db;
-  }
-
-  static String _stripHtml(String html) {
-    return html
+  static String _stripHtml(String html, {required bool urdu}) {
+    final plain = html
         .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
         .replaceAll(
           RegExp(r'</(p|div|h[1-6]|li)>', caseSensitive: false),
@@ -76,7 +62,11 @@ class TafseerManager {
         .replaceAll('&gt;', '>')
         .replaceAll('&quot;', '"')
         .replaceAll('&#39;', "'")
-        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&nbsp;', ' ');
+    // Urdu prose is already RTL. Splitting on Arabic runs would turn words
+    // around punctuation or single-letter words into unrelated paragraphs.
+    if (urdu) return plain.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+    return plain
         // sentence boundary before capital letter → paragraph break
         .replaceAllMapped(RegExp(r'\. ([A-Z])'), (m) => '.\n\n${m.group(1)}')
         // Urdu/Arabic full stop

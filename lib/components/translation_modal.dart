@@ -1,20 +1,31 @@
-import 'glass.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/mushaf_edition.dart';
+import '../models/quran_audio.dart' show quranAyahCounts;
+import '../pages/study_tools.dart';
+import '../parallels/parallel_index.dart';
+import '../parallels/verse_parallels.dart';
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
+import '../utils/juz_quarters.dart';
 import '../utils/page_ayah_index.dart';
+import '../utils/preference_write.dart';
 import '../utils/surah_mapper.dart';
 import '../utils/tafseer_manager.dart';
 import '../utils/translation_manager.dart';
 import '../utils/translation_preferences.dart';
 import 'adaptive_surface.dart';
+import 'glass.dart';
 import 'translation/surah_summary_sheet.dart';
 import 'translation/translation_ayah_row.dart';
 import 'translation/translation_content.dart';
 import 'translation/translation_settings_sheet.dart';
 
 class TranslationModal extends StatefulWidget {
+  static const _textPageKey = 'text_reader_page_v1';
+  final bool textOnly;
+  final VerseReference? through;
   final int logicalPage;
   final String mushaf;
 
@@ -38,6 +49,8 @@ class TranslationModal extends StatefulWidget {
     required this.logicalPage,
     required this.mushaf,
     this.pagesPerView = 1,
+    this.textOnly = false,
+    this.through,
     this.bookmarkedAyahs = const {},
     this.onToggleAyahBookmark,
     this.focusSurah,
@@ -47,24 +60,48 @@ class TranslationModal extends StatefulWidget {
          'focusSurah and focusAyah must be supplied together',
        );
 
-  static void show(
+  /// The text reader uses only bundled assets. Scans, first-launch state,
+  /// saved positions and edition preferences remain untouched.
+  static Future<void> readWithoutDownload(BuildContext context) async {
+    final edition = MushafEdition.of(MushafEdition.replacementId);
+    final saved = (await SharedPreferences.getInstance()).get(_textPageKey);
+    final page = saved is int
+        ? saved.clamp(edition.firstAyahPage, edition.lastAyahPage)
+        : edition.firstAyahPage;
+    if (!context.mounted || ModalRoute.isCurrentOf(context) != true) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        settings: const RouteSettings(name: '/text-reader'),
+        builder: (_) => TranslationModal(
+          logicalPage: page,
+          mushaf: edition.id,
+          textOnly: true,
+        ),
+      ),
+    );
+  }
+
+  static Future<StudyTarget?> show(
     BuildContext context, {
     required int logicalPage,
     required String mushaf,
     int pagesPerView = 1,
+    VerseReference? through,
     Set<String> bookmarkedAyahs = const {},
     void Function(int surah, int ayah, int page, bool add)?
     onToggleAyahBookmark,
     int? focusSurah,
     int? focusAyah,
   }) {
-    Navigator.push(
+    return Navigator.push<StudyTarget>(
       context,
       MaterialPageRoute(
         builder: (_) => TranslationModal(
           logicalPage: logicalPage,
           mushaf: mushaf,
           pagesPerView: pagesPerView,
+          through: through,
           bookmarkedAyahs: bookmarkedAyahs,
           onToggleAyahBookmark: onToggleAyahBookmark,
           focusSurah: focusSurah,
@@ -92,8 +129,14 @@ class _TranslationModalState extends State<TranslationModal> {
   final Set<String> _collapsedTrans = {};
   final Set<String> _collapsedTafseers = {};
   final Set<String> _bookmarkedAyahs = {}; // 'surah:ayah' keys
-  final _scrollController = ScrollController();
-  final _focusedAyahKey = GlobalKey();
+  final _scrollController = ScrollController(keepScrollOffset: false);
+  late int? _focusSurah = widget.focusSurah;
+  late int? _focusAyah = widget.focusAyah;
+  late VerseReference? _through = widget.through;
+  final _seenTafseers = <String>{};
+  ParallelIndex? _parallels;
+  bool _failed = false;
+  int _loadNumber = 0;
   final _translationsSeen = <String>{};
 
   // Page mode (Indo-Pak): show exactly the ayahs printed on the current view.
@@ -163,49 +206,186 @@ class _TranslationModalState extends State<TranslationModal> {
         ? surahs.first
         : ranges.firstWhere((r) => r.surah >= 1, orElse: () => ranges.first);
     _initFromPrefs();
+    ParallelIndex.load()
+        .then((index) {
+          if (mounted) setState(() => _parallels = index);
+        })
+        .catchError((Object error) {
+          debugPrint('Comparison index unavailable: $error');
+        });
   }
 
   Future<void> _initFromPrefs() async {
-    final preferences = await TranslationPreferences.load();
-    final translations = preferences.translations
-        .where(TranslationManager.sources.containsKey)
-        .toList();
-    if (translations.isEmpty) translations.add('Saheeh International');
-    final tafseers = preferences.tafseers
-        .where(TafseerManager.sources.containsKey)
-        .toList();
+    try {
+      final preferences = await TranslationPreferences.load();
+      final translations = preferences.translations
+          .where(TranslationManager.sources.containsKey)
+          .toList();
+      if (translations.isEmpty) translations.add('Saheeh International');
+      final tafseers = preferences.tafseers
+          .where(TafseerManager.sources.containsKey)
+          .toList();
 
-    _preferences = TranslationPreferencesData(
-      translations: translations,
-      tafseers: tafseers,
-      showArabic: preferences.showArabic,
-      fontSize: preferences.fontSize,
-      arabicScript: preferences.arabicScript,
-    );
-    await PageAyahIndex.ensureLoaded(_mushaf);
-    _pageMode = PageAyahIndex.supportsMushaf(_mushaf);
-    _load();
+      _preferences = TranslationPreferencesData(
+        translations: translations,
+        tafseers: tafseers,
+        showArabic: preferences.showArabic,
+        fontSize:
+            const ['Small', 'Medium', 'Large'].contains(preferences.fontSize)
+            ? preferences.fontSize
+            : 'Medium',
+        arabicScript: preferences.arabicScript,
+      );
+      await PageAyahIndex.ensureLoaded(_mushaf);
+      if (!mounted) return;
+      _pageMode = PageAyahIndex.supportsMushaf(_mushaf);
+      await _load();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _loading = false;
+        });
+      }
+    }
   }
 
   Future<void> _load({int? restorePage}) async {
     if (!mounted) return;
-    setState(() => _loading = true);
-
-    final loader = TranslationContentLoader(_preferences);
-    final items = _pageMode
-        ? await loader.loadPage(_mushaf, _viewPages)
-        : await loader.loadSurah(_activeSurah);
-    if (!mounted) return;
+    final number = ++_loadNumber;
     setState(() {
-      _items = items;
-      _loading = false;
-      if (!_pageMode) {
-        _currentPage = restorePage != null
-            ? restorePage.clamp(0, (_allAyahs.length / _pageSize).ceil() - 1)
-            : 0;
-      }
+      _loading = true;
+      _failed = false;
     });
-    _positionAfterLoad();
+    try {
+      final loader = TranslationContentLoader(_preferences);
+      final items = _pageMode
+          ? await loader.loadPage(_mushaf, _viewPages)
+          : await loader.loadSurah(_activeSurah);
+      if (!mounted || number != _loadNumber) return;
+      // Long commentaries stay one tap away. Respect each manual expansion.
+      for (final verse in items.whereType<TranslationAyah>()) {
+        for (final source in verse.tafseers.keys) {
+          final key = '${verse.surah}:${verse.ayah}:$source';
+          if (_seenTafseers.add(key)) _collapsedTafseers.add(key);
+        }
+      }
+      setState(() {
+        _items = items;
+        _loading = false;
+        if (!_pageMode) {
+          _currentPage = restorePage != null
+              ? restorePage.clamp(0, (_allAyahs.length / _pageSize).ceil() - 1)
+              : 0;
+        }
+      });
+      if (_focusedItemIndex < 0) _scrollToTop();
+      if (widget.textOnly) _rememberTextPage();
+    } catch (_) {
+      if (!mounted || number != _loadNumber) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  void _rememberTextPage() {
+    final first = _visibleItems.whereType<TranslationAyah>().firstOrNull;
+    if (first == null) return;
+    final page = _pageMode
+        ? _logicalPage
+        : PageAyahIndex.pageOfAyah(first.surah, first.ayah, mushaf: _mushaf);
+    if (page == null) return;
+    SharedPreferences.getInstance()
+        .then(
+          (prefs) => writePreference(
+            prefs,
+            () => prefs.setInt(TranslationModal._textPageKey, page),
+          ),
+        )
+        .ignore();
+  }
+
+  void _read(StudyTarget target) {
+    if (!widget.textOnly) {
+      Navigator.pop<StudyTarget>(context, target);
+      return;
+    }
+    final page = PageAyahIndex.pageOfAyah(
+      target.surah,
+      target.ayah,
+      mushaf: _mushaf,
+    );
+    if (page == null) return;
+    _through = target.through;
+    _focusSurah = target.surah;
+    _focusAyah = target.ayah;
+    _logicalPage = page;
+    _pageMode = true;
+    _collapsedSurahs.clear();
+    _load();
+  }
+
+  // Returning from a translation to the same reading keeps its end marker.
+  VerseReference? _endFor(TranslationAyah verse) {
+    final end = _through;
+    if (end == null ||
+        verse.surah > end.$1 ||
+        (verse.surah == end.$1 && verse.ayah > end.$2)) {
+      return null;
+    }
+    return end;
+  }
+
+  Future<void> _tools() async {
+    final focused = _focusedItemIndex;
+    final first = focused >= 0
+        ? _visibleItems[focused] as TranslationAyah
+        : _visibleItems.whereType<TranslationAyah>().firstOrNull;
+    final surah = first?.surah ?? _headerSurah.surah;
+    final ayah = first?.ayah ?? 1;
+    final page =
+        _pageMode &&
+            PageAyahIndex.containsAyah(
+              _logicalPage,
+              surah,
+              ayah,
+              mushaf: _mushaf,
+            )
+        ? _logicalPage
+        : PageAyahIndex.pageOfAyah(surah, ayah, mushaf: _mushaf);
+    final target = await Navigator.push<StudyTarget>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StudyTools(
+          mushaf: _mushaf,
+          scanPage: widget.textOnly ? null : page,
+          surah: surah,
+          ayah: ayah,
+        ),
+      ),
+    );
+    if (mounted && target != null) _read(target);
+  }
+
+  Future<void> _compare(TranslationAyah ayah) async {
+    final target = await Navigator.push<(int, int)>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            VerseParallels(start: (ayah.surah, ayah.ayah), mushaf: _mushaf),
+      ),
+    );
+    if (mounted && target != null) {
+      _read(
+        StudyTarget(
+          target.$1,
+          target.$2,
+          page: _pageMode ? _logicalPage : null,
+        ),
+      );
+    }
   }
 
   /// Logical pages making up the current view (1 in portrait, up to 2 in a
@@ -234,8 +414,11 @@ class _TranslationModalState extends State<TranslationModal> {
     );
   }
 
-  /// Surah shown in the app-bar title (first surah in the view in page mode).
+  /// Use the focused surah when several share a page.
   SurahRange get _headerSurah {
+    if (_focusSurah != null && _focusedItemIndex >= 0) {
+      return _rangeForSurah(_focusSurah!);
+    }
     if (_pageMode) {
       final segs = _viewSegments();
       if (segs.isNotEmpty) return _rangeForSurah(segs.first[0]);
@@ -328,12 +511,18 @@ class _TranslationModalState extends State<TranslationModal> {
                     return ListTile(
                       onTap: () {
                         Navigator.pop(context);
+                        if (widget.textOnly) {
+                          _read(StudyTarget(s.surah, 1));
+                          return;
+                        }
+                        _focusSurah = _focusAyah = null;
                         // The top selector is a strict single-surah selector.
                         // Page mode may initially contain several surahs when
                         // they are genuinely printed in the current view, but
                         // choosing here must not inherit neighbouring surahs
                         // from the selected surah's first printed page.
                         setState(() {
+                          _through = null;
                           _pageMode = false;
                           _activeSurah = s;
                           _currentPage = 0;
@@ -411,7 +600,9 @@ class _TranslationModalState extends State<TranslationModal> {
       title = firstPrinted == lastPrinted
           ? 'Page $firstPrinted of ${PageAyahIndex.lastPrintedNumber(_mushaf)}'
           : 'Pages $firstPrinted–$lastPrinted of ${PageAyahIndex.lastPrintedNumber(_mushaf)}';
-      subtitle = _pageSubtitle();
+      subtitle = _through != null
+          ? 'Read through ${_through!.$1}:${_through!.$2}'
+          : _pageSubtitle();
     } else {
       final ayahCount = _allAyahs.length;
       onFirst = _currentPage == 0;
@@ -477,6 +668,14 @@ class _TranslationModalState extends State<TranslationModal> {
   void _goToNextPage() {
     if (_pageMode) {
       if (_viewPages.last >= PageAyahIndex.lastContentPageFor(_mushaf)) return;
+      if (_through case (int s, int a)) {
+        if (_viewPages.any(
+          (p) => PageAyahIndex.containsAyah(p, s, a, mushaf: _mushaf),
+        )) {
+          _through = null;
+        }
+      }
+      _focusSurah = _focusAyah = null;
       setState(() => _logicalPage += _pagesPerView);
       _load();
       return;
@@ -491,6 +690,7 @@ class _TranslationModalState extends State<TranslationModal> {
   void _goToPreviousPage() {
     if (_pageMode) {
       if (_logicalPage <= PageAyahIndex.firstContentPageFor(_mushaf)) return;
+      _focusSurah = _focusAyah = null;
       setState(
         () => _logicalPage = (_logicalPage - _pagesPerView).clamp(
           PageAyahIndex.firstContentPageFor(_mushaf),
@@ -513,8 +713,8 @@ class _TranslationModalState extends State<TranslationModal> {
   }
 
   int get _focusedItemIndex {
-    final focusSurah = widget.focusSurah;
-    final focusAyah = widget.focusAyah;
+    final focusSurah = _focusSurah;
+    final focusAyah = _focusAyah;
     if (focusSurah == null || focusAyah == null) return -1;
     return _visibleItems.indexWhere(
       (item) =>
@@ -524,42 +724,42 @@ class _TranslationModalState extends State<TranslationModal> {
     );
   }
 
-  void _positionAfterLoad() {
-    if (_focusedItemIndex < 0) {
-      _scrollToTop();
-      return;
-    }
-    _scrollToFocusedAyah();
-  }
-
-  void _scrollToFocusedAyah([int attempt = 0]) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final focusedContext = _focusedAyahKey.currentContext;
-      if (focusedContext != null) {
-        Scrollable.ensureVisible(
-          focusedContext,
-          alignment: .08,
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutCubic,
-        );
-        return;
-      }
-      if (attempt >= 3 || !_scrollController.hasClients) return;
-
-      final index = _focusedItemIndex;
-      final itemCount = _visibleItems.length;
-      if (index < 0 || itemCount < 2) return;
-      final target =
-          _scrollController.position.maxScrollExtent * index / (itemCount - 1);
-      _scrollController.jumpTo(
-        target.clamp(
-          _scrollController.position.minScrollExtent,
-          _scrollController.position.maxScrollExtent,
-        ),
+  /// A sliver centre anchors the selected verse exactly, even after a
+  /// multi-page tafsir. Previous verses remain scrollable above the anchor.
+  Widget _list(List<TranslationEntry> items, IndexedWidgetBuilder builder) {
+    const padding = EdgeInsets.fromLTRB(12, 4, 12, 22);
+    final index = _focusedItemIndex;
+    if (index <= 0) {
+      return ListView.builder(
+        controller: _scrollController,
+        padding: padding,
+        itemCount: items.length,
+        itemBuilder: builder,
       );
-      _scrollToFocusedAyah(attempt + 1);
-    });
+    }
+    final anchor = ValueKey((_focusSurah, _focusAyah));
+    return CustomScrollView(
+      key: anchor,
+      center: anchor,
+      controller: _scrollController,
+      slivers: [
+        SliverPadding(
+          padding: padding.copyWith(bottom: 0),
+          sliver: SliverList.builder(
+            itemCount: index,
+            itemBuilder: (ctx, i) => builder(ctx, index - 1 - i),
+          ),
+        ),
+        SliverPadding(
+          key: anchor,
+          padding: padding,
+          sliver: SliverList.builder(
+            itemCount: items.length - index,
+            itemBuilder: (ctx, i) => builder(ctx, i + index),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _navBtn(
@@ -568,9 +768,13 @@ class _TranslationModalState extends State<TranslationModal> {
     VoidCallback onTap,
     AppPalette palette,
   ) {
-    return GestureDetector(
-      onTap: enabled ? onTap : null,
-      child: AnimatedContainer(
+    return IconButton(
+      tooltip: icon == Icons.chevron_left_rounded
+          ? 'Next page'
+          : 'Previous page',
+      padding: EdgeInsets.zero,
+      onPressed: enabled ? onTap : null,
+      icon: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         width: 40,
         height: 40,
@@ -630,12 +834,20 @@ class _TranslationModalState extends State<TranslationModal> {
     final palette = AppPalette.of(context);
 
     final items = _visibleItems;
+    final singleSurah = items.whereType<TranslationHeader>().length == 1;
+    final compact =
+        MediaQuery.sizeOf(context).width < 350 ||
+        MediaQuery.textScalerOf(context).scale(14) > 18;
+    final heading = _headerSurah;
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         leadingWidth: 64,
-        leading: const Center(child: GlassPanel(radius: 24, child: BackButton())),
+        leading: const Center(
+          child: GlassPanel(radius: 24, child: BackButton()),
+        ),
         titleSpacing: 0,
+        centerTitle: false,
         toolbarHeight:
             (MediaQuery.textScalerOf(context).scale(20) +
                     MediaQuery.textScalerOf(context).scale(12) +
@@ -646,7 +858,7 @@ class _TranslationModalState extends State<TranslationModal> {
         scrolledUnderElevation: 0,
         iconTheme: IconThemeData(color: palette.muted),
         title: GestureDetector(
-          onTap: _showSurahPicker,
+          onTap: _loading ? null : _showSurahPicker,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -656,7 +868,7 @@ class _TranslationModalState extends State<TranslationModal> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      _headerSurah.name,
+                      heading.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -666,7 +878,7 @@ class _TranslationModalState extends State<TranslationModal> {
                       ),
                     ),
                     Text(
-                      _headerSurah.english,
+                      heading.english,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: palette.muted, fontSize: 12),
@@ -685,12 +897,34 @@ class _TranslationModalState extends State<TranslationModal> {
         ),
         actions: [
           Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: compact
+                ? GlassPanel(
+                    radius: 24,
+                    child: IconButton(
+                      tooltip: 'Study tools',
+                      onPressed: _loading ? null : _tools,
+                      icon: const Icon(Icons.grid_view_rounded),
+                    ),
+                  )
+                : TextButton.icon(
+                    onPressed: _loading ? null : _tools,
+                    icon: const Icon(Icons.grid_view_rounded, size: 18),
+                    label: const Text('Tools'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: palette.onAccent,
+                      backgroundColor: palette.accent,
+                      minimumSize: const Size(48, 44),
+                    ),
+                  ),
+          ),
+          Padding(
             padding: const EdgeInsets.only(right: 10),
             child: GlassPanel(
               radius: 24,
               child: IconButton(
                 tooltip: 'Translation settings',
-                onPressed: _showSettings,
+                onPressed: _loading ? null : _showSettings,
                 icon: Icon(Icons.tune_rounded, color: palette.muted, size: 22),
               ),
             ),
@@ -699,7 +933,15 @@ class _TranslationModalState extends State<TranslationModal> {
       ),
       body: SafeArea(
         top: false,
-        child: _loading
+        child: _failed
+            ? Center(
+                child: TextButton.icon(
+                  onPressed: _load,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Could not open this page. Try again'),
+                ),
+              )
+            : _loading
             ? Center(
                 child: CircularProgressIndicator(
                   color: palette.accent,
@@ -725,153 +967,151 @@ class _TranslationModalState extends State<TranslationModal> {
                         interactive: true,
                         radius: const Radius.circular(10),
                         thickness: 6,
-                        child: ListView.builder(
-                          controller: _scrollController,
-                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 22),
-                          itemCount: items.length,
-                          itemBuilder: (context, index) {
-                            final item = items[index];
+                        child: _list(items, (context, index) {
+                          final item = items[index];
 
-                            if (item case TranslationHeader(:final range)) {
-                              return Padding(
-                                padding: const EdgeInsets.fromLTRB(2, 16, 2, 8),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 4,
-                                      height: 34,
-                                      decoration: BoxDecoration(
-                                        color: palette.accent,
-                                        borderRadius: BorderRadius.circular(99),
-                                      ),
+                          if (item case TranslationHeader(:final range)) {
+                            return Padding(
+                              padding: const EdgeInsets.fromLTRB(2, 16, 2, 8),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 4,
+                                    height: 34,
+                                    decoration: BoxDecoration(
+                                      color: palette.accent,
+                                      borderRadius: BorderRadius.circular(99),
                                     ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            range.name,
-                                            style: TextStyle(
-                                              color: palette.text,
-                                              fontSize: 18,
-                                              fontWeight: FontWeight.w800,
-                                            ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          singleSurah
+                                              ? 'Surah ${range.surah}'
+                                              : range.name,
+                                          style: TextStyle(
+                                            color: palette.text,
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w800,
                                           ),
-                                          const SizedBox(height: 1),
-                                          Text(
-                                            range.english,
-                                            style: TextStyle(
-                                              color: palette.muted,
+                                        ),
+                                        const SizedBox(height: 1),
+                                        Text(
+                                          singleSurah
+                                              ? '${quranAyahCounts[range.surah - 1]} ayahs'
+                                              : range.english,
+                                          style: TextStyle(
+                                            color: palette.muted,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (compact)
+                                    IconButton(
+                                      tooltip: 'Summary of ${range.name}',
+                                      onPressed: () => _showSummary(range),
+                                      color: palette.accent,
+                                      icon: const Icon(
+                                        Icons.info_outline_rounded,
+                                      ),
+                                    )
+                                  else
+                                    TextButton.icon(
+                                      onPressed: () => _showSummary(range),
+                                      icon: const Icon(
+                                        Icons.info_outline_rounded,
+                                        size: 16,
+                                      ),
+                                      label: const Text('Summary'),
+                                      style: TextButton.styleFrom(
+                                        backgroundColor: palette.accentSoft,
+                                        foregroundColor: palette.accent,
+                                        minimumSize: const Size(48, 36),
+                                        textStyle: Theme.of(context)
+                                            .textTheme
+                                            .labelMedium
+                                            ?.copyWith(
                                               fontSize: 13,
-                                              fontWeight: FontWeight.w600,
+                                              fontWeight: FontWeight.w700,
                                             ),
-                                          ),
-                                        ],
                                       ),
                                     ),
-                                    GestureDetector(
-                                      onTap: () => _showSummary(range),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 5,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: palette.accentSoft,
-                                          borderRadius: BorderRadius.circular(
-                                            99,
-                                          ),
-                                          border: Border.all(
-                                            color: palette.accent.withValues(
-                                              alpha: .2,
-                                            ),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.info_outline_rounded,
-                                              size: 13,
-                                              color: palette.accent,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              'Summary',
-                                              style: TextStyle(
-                                                color: palette.accent,
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
+                                  IconButton(
+                                    tooltip:
+                                        _collapsedSurahs.contains(range.surah)
+                                        ? 'Expand ${range.name}'
+                                        : 'Collapse ${range.name}',
+                                    onPressed: () =>
+                                        _toggle(_collapsedSurahs, range.surah),
+                                    color: palette.muted,
+                                    icon: Icon(
+                                      _collapsedSurahs.contains(range.surah)
+                                          ? Icons.keyboard_arrow_down_rounded
+                                          : Icons.keyboard_arrow_up_rounded,
                                     ),
-                                    const SizedBox(width: 6),
-                                    GestureDetector(
-                                      onTap: () => _toggle(
-                                        _collapsedSurahs,
-                                        range.surah,
-                                      ),
-                                      child: Container(
-                                        padding: const EdgeInsets.all(5),
-                                        decoration: BoxDecoration(
-                                          color: palette.surface,
-                                          borderRadius: BorderRadius.circular(
-                                            99,
-                                          ),
-                                          border: Border.all(
-                                            color: palette.border,
-                                          ),
-                                        ),
-                                        child: Icon(
-                                          _collapsedSurahs.contains(range.surah)
-                                              ? Icons
-                                                    .keyboard_arrow_down_rounded
-                                              : Icons.keyboard_arrow_up_rounded,
-                                          size: 16,
-                                          color: palette.muted,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }
-
-                            final ayah = item as TranslationAyah;
-                            final isFocused =
-                                ayah.surah == widget.focusSurah &&
-                                ayah.ayah == widget.focusAyah;
-                            return TranslationAyahRow(
-                              key: isFocused ? _focusedAyahKey : null,
-                              item: ayah,
-                              preferences: _preferences,
-                              first:
-                                  index == 0 ||
-                                  items[index - 1] is TranslationHeader,
-                              last:
-                                  index == items.length - 1 ||
-                                  items[index + 1] is TranslationHeader,
-                              isFocused: isFocused,
-                              isBookmarked: _bookmarkedAyahs.contains(
-                                '${ayah.surah}:${ayah.ayah}',
+                                  ),
+                                ],
                               ),
-                              translationsSeen: _translationsSeen,
-                              collapsedTranslations: _collapsedTrans,
-                              collapsedTafseers: _collapsedTafseers,
-                              onBookmark: () =>
-                                  _toggleAyahBookmark(ayah.surah, ayah.ayah),
-                              onToggleTranslation: (key) =>
-                                  _toggle(_collapsedTrans, key),
-                              onToggleTafseer: (key) =>
-                                  _toggle(_collapsedTafseers, key),
                             );
-                          },
-                        ),
+                          }
+
+                          final ayah = item as TranslationAyah;
+                          final isFocused =
+                              ayah.surah == _focusSurah &&
+                              ayah.ayah == _focusAyah;
+                          return TranslationAyahRow(
+                            key: ValueKey((ayah.surah, ayah.ayah)),
+                            mushaf: _mushaf,
+                            canBookmark: widget.onToggleAyahBookmark != null,
+                            onCompare:
+                                _parallels?.matches((
+                                      ayah.surah,
+                                      ayah.ayah,
+                                    )).isNotEmpty ==
+                                    true
+                                ? () => _compare(ayah)
+                                : null,
+                            onOpenMushaf: widget.textOnly
+                                ? null
+                                : () => _read(
+                                    StudyTarget(
+                                      ayah.surah,
+                                      ayah.ayah,
+                                      page: _pageMode ? _logicalPage : null,
+                                      through: _endFor(ayah),
+                                    ),
+                                  ),
+                            item: ayah,
+                            preferences: _preferences,
+                            first:
+                                index == 0 ||
+                                items[index - 1] is TranslationHeader,
+                            last:
+                                index == items.length - 1 ||
+                                items[index + 1] is TranslationHeader,
+                            isPortionEnd: _through == (ayah.surah, ayah.ayah),
+                            isFocused: isFocused,
+                            isBookmarked: _bookmarkedAyahs.contains(
+                              '${ayah.surah}:${ayah.ayah}',
+                            ),
+                            translationsSeen: _translationsSeen,
+                            collapsedTranslations: _collapsedTrans,
+                            collapsedTafseers: _collapsedTafseers,
+                            onBookmark: () =>
+                                _toggleAyahBookmark(ayah.surah, ayah.ayah),
+                            onToggleTranslation: (key) =>
+                                _toggle(_collapsedTrans, key),
+                            onToggleTafseer: (key) =>
+                                _toggle(_collapsedTafseers, key),
+                          );
+                        }),
                       ),
                     ),
                   ),

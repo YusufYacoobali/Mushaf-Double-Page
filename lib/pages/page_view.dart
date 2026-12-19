@@ -51,6 +51,7 @@ class QuranPageView {
     required bool isDarkMode,
     double aspectRatio = pageAspectRatio,
     List<Rect> highlightRects = const [],
+    List<Rect> endMarkerRects = const [],
     Color highlightColor = const Color(0x5580643B),
     void Function(int logicalPage, double nx, double ny)? onTap,
     VoidCallback? onBackgroundTap,
@@ -110,6 +111,8 @@ class QuranPageView {
               aspectRatio: aspectRatio,
               stretchToFit: true,
               highlightRects: highlightRects,
+              endMarkerRects: endMarkerRects,
+              isDarkMode: isDarkMode,
               highlightColor: highlightColor,
               onTap: onTap == null && onFocus == null
                   ? null
@@ -177,6 +180,7 @@ class QuranPageView {
     double aspectRatio = pageAspectRatio,
     double? Function(int page)? scanRatio,
     List<Rect> Function(int logicalPage)? highlightFor,
+    List<Rect> Function(int logicalPage)? endMarkerFor,
     Color highlightColor = const Color(0x5580643B),
     void Function(int logicalPage, double nx, double ny)? onTap,
     VoidCallback? onBackgroundTap,
@@ -222,6 +226,8 @@ class QuranPageView {
             ? Alignment.centerRight
             : Alignment.centerLeft,
         highlightRects: highlightFor?.call(index) ?? const [],
+        endMarkerRects: endMarkerFor?.call(index) ?? const [],
+        isDarkMode: isDarkMode,
         highlightColor: highlightColor,
         onTap: onTap == null && onFocus == null
             ? null
@@ -439,6 +445,8 @@ class _PageContent extends StatelessWidget {
   final double aspectRatio;
   final bool stretchToFit;
   final List<Rect> highlightRects;
+  final List<Rect> endMarkerRects;
+  final bool isDarkMode;
   final Color highlightColor;
   final void Function(double nx, double ny)? onTap;
 
@@ -449,6 +457,8 @@ class _PageContent extends StatelessWidget {
     required this.aspectRatio,
     this.stretchToFit = false,
     required this.highlightRects,
+    required this.endMarkerRects,
+    required this.isDarkMode,
     required this.highlightColor,
     required this.onTap,
   });
@@ -474,13 +484,15 @@ class _PageContent extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               Positioned.fill(child: image),
-              if (highlightRects.isNotEmpty)
+              if (highlightRects.isNotEmpty || endMarkerRects.isNotEmpty)
                 Positioned.fill(
                   child: IgnorePointer(
                     child: CustomPaint(
                       painter: _HighlightPainter(
                         highlightRects,
                         highlightColor,
+                        endMarkerRects,
+                        isDarkMode,
                       ),
                     ),
                   ),
@@ -587,27 +599,51 @@ class _BackgroundTapListenerState extends State<_BackgroundTapListener> {
 class _HighlightPainter extends CustomPainter {
   final List<Rect> rects;
   final Color color;
+  final List<Rect> endMarkerRects;
+  final bool dark;
 
-  _HighlightPainter(this.rects, this.color);
+  _HighlightPainter(this.rects, this.color, this.endMarkerRects, this.dark);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    for (final r in rects) {
-      final scaled = Rect.fromLTRB(
+    RRect region(Rect r) => RRect.fromRectAndRadius(
+      Rect.fromLTRB(
         r.left * size.width,
         r.top * size.height,
         r.right * size.width,
         r.bottom * size.height,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(scaled, const Radius.circular(4)),
-        paint,
-      );
+      ),
+      const Radius.circular(4),
+    );
+    final paint = Paint()..color = color;
+    for (final r in rects) {
+      canvas.drawRRect(region(r), paint);
+    }
+    if (endMarkerRects.isEmpty) return;
+
+    // Preserve black ink on paper and white ink on an inverted scan. The
+    // fine outline stays visible even when playback selects the same ayah.
+    final green = dark ? const Color(0xff77edbd) : const Color(0xff08754d);
+    final mode = dark ? BlendMode.screen : BlendMode.multiply;
+    final tint = Paint()
+      ..blendMode = mode
+      ..color = green.withValues(alpha: .16);
+    final outline = Paint()
+      ..blendMode = mode
+      ..color = green.withValues(alpha: .7)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.25;
+    for (final rect in endMarkerRects) {
+      final shape = region(rect);
+      canvas.drawRRect(shape, tint);
+      canvas.drawRRect(shape.deflate(outline.strokeWidth / 2), outline);
     }
   }
 
   @override
   bool shouldRepaint(_HighlightPainter old) =>
-      old.rects != rects || old.color != color;
+      old.rects != rects ||
+      old.color != color ||
+      old.endMarkerRects != endMarkerRects ||
+      old.dark != dark;
 }

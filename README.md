@@ -39,7 +39,13 @@ The app is live and actively maintained.
   are available on all ten editions, including ayahs split across pages.
 - Automatic page navigation as recitation advances. Scrollable two-page views
   bring the current page's ayah into view; fitted single-page views stay fixed.
-- **Study** opens translations, tafsir and surah summaries.
+- **Study** opens the selected ayah with translations, expandable tafsir and
+  surah summaries. Tap the reference to return to the printed verse. Copy or
+  share the ayah with its reference and translation credits. Tafsir is available
+  separately under **Copy with tafsir**.
+- **Read without downloading** opens the bundled text and translations from
+  the welcome screen or edition picker. It remembers a separate reading page
+  using the 604-page Madani layout.
 - **Saved** keeps optional names on page and ayah bookmarks in their edition.
   Choose **New** to keep separate, colour-coded reading positions across
   editions. Each starts at the selected ayah or the first ayah on the page.
@@ -47,6 +53,35 @@ The app is live and actively maintained.
   explicitly move a position. Turning pages never changes it.
 - Reading progress and Quran Journey, reminders and a Tasbeeh counter.
 - Offline reading and playback after the required content has been downloaded.
+
+## Study tools
+
+Open **Study → Tools** or **Settings → Study tools**. Selecting an ayah on
+the printed page also offers shortcuts for practice and reflections when the
+audio controls are idle.
+
+- **Memorisation** lets you choose a passage, recite from memory and uncover a
+  word at a time. Mark an ayah **Again** to review it later. The app saves
+  your place and keeps a separate review list for each surah.
+- **Page turns** uses the closing lines of your downloaded Mushaf as the cue.
+  Recite the opening of the next page, reveal it and save difficult turns for
+  that edition. You can zoom out to the whole leaf or read the complete ayah
+  when it spans both scans.
+- **Similar ayahs** highlights differences in wording. Try 7:112 and 26:37,
+  or recall what follows two occurrences of the refrain in Ar-Rahman
+  (55:13 and 55:16). The app compares words in the bundled Uthmani text,
+  ignoring vowel and pause marks for matching and retaining them for display.
+  These are textual suggestions. They make no claim about meaning or tafsir.
+- **Khatm plan** divides the Quran into reading days using the chosen edition’s
+  quarter-juz boundaries. Open the next portion for a temporary end marker,
+  then mark a quarter or day as read yourself. You can undo each step. Under
+  **Group**, divide the complete Quran among 2–30 readers and copy one or all
+  inclusive ayah ranges. Group assignments are generated on demand.
+- **Reflections** keeps notes by ayah across editions. The app stores them in
+  a separate local database and excludes them from shared ayahs. Device
+  backups may include the database.
+- **Quranic duas** offers 24 passages by topic. Save favourites, change the
+  translation or open the full passage in context.
 
 ## Tech stack
 
@@ -69,7 +104,14 @@ Run the local checks with Flutter 3.38.1.
 flutter pub get
 flutter analyze --no-pub
 flutter test --no-pub
+python3 -B tool/test_build_verse_parallels.py -v
 ```
+
+The similarity index stores only references. Rebuild it after updating the
+Uthmani source with `python3 tool/build_verse_parallels.py`. The Python checks
+verify that the generated asset is reproducible. Increment `_version` in
+[BundledDatabase](lib/utils/bundled_database.dart) when replacing any bundled
+Arabic text or tafsir database so installed copies are rechecked.
 
 The [edition catalogue](lib/models/mushaf_edition.dart) uses the Firebase
 storage path `Quran-images/quran_<id>.zip`. Only previews and page maps ship

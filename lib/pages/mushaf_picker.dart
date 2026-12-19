@@ -1,4 +1,5 @@
 import '../components/glass.dart';
+import '../components/translation_modal.dart';
 import 'package:flutter/material.dart';
 
 import '../components/adaptive_surface.dart';
@@ -385,6 +386,16 @@ class _MushafPickerState extends State<MushafPicker> {
             ),
             .46,
           ),
+          if (widget.opening)
+            TextButton.icon(
+              key: const ValueKey('read-without-download'),
+              onPressed: () => TranslationModal.readWithoutDownload(context),
+              icon: const Icon(Icons.auto_stories_outlined, size: 20),
+              label: const Text(
+                'Read without downloading',
+                textAlign: TextAlign.center,
+              ),
+            ),
           if (repair != null) ...[
             const SizedBox(height: 14),
             if (offline != null) ...[

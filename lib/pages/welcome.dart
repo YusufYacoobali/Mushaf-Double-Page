@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../components/glass.dart';
+import '../components/translation_modal.dart';
 import '../components/welcome_mushaf.dart';
 import '../models/mushaf_edition.dart';
 import '../utils/app_motion.dart';
@@ -72,7 +73,7 @@ class _WelcomePageState extends State<WelcomePage>
                   child: SizedBox.square(
                     dimension: math.min(
                       wide ? bounds.maxWidth * .43 : bounds.maxWidth * .94,
-                      math.min(480, bounds.maxHeight * (wide ? .92 : .45)),
+                      math.min(480, bounds.maxHeight * (wide ? .92 : .4)),
                     ),
                     child: WelcomeMushaf(animation: _arrival),
                   ),
@@ -174,6 +175,17 @@ class _WelcomePageState extends State<WelcomePage>
                             const Icon(Icons.arrow_forward_rounded, size: 20),
                           ),
                         ],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    TextButton.icon(
+                      key: const ValueKey('read-without-download'),
+                      onPressed: () =>
+                          TranslationModal.readWithoutDownload(context),
+                      icon: const Icon(Icons.auto_stories_outlined, size: 20),
+                      label: const Text(
+                        'Read without downloading',
+                        textAlign: TextAlign.center,
                       ),
                     ),
                   ],

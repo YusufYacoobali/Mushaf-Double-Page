@@ -2,17 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../practice/practice_page.dart';
 import '../../progress/journey_tracking.dart';
+import '../../reflections/reflections_page.dart';
 import '../../utils/app_motion.dart';
 import '../../utils/app_palette.dart';
 import '../../utils/quran_arabic_style.dart';
 import '../../utils/translation_preferences.dart';
 import 'translation_content.dart';
 
+enum _Action { copy, share, copyWithTafsir }
+
 class TranslationAyahRow extends StatelessWidget {
   const TranslationAyahRow({
     super.key,
     required this.item,
+    required this.mushaf,
     required this.preferences,
     required this.first,
     required this.last,
@@ -24,387 +29,400 @@ class TranslationAyahRow extends StatelessWidget {
     required this.onBookmark,
     required this.onToggleTranslation,
     required this.onToggleTafseer,
+    this.canBookmark = true,
+    this.isPortionEnd = false,
+    this.onOpenMushaf,
+    this.onCompare,
   });
+
   final TranslationAyah item;
+  final String mushaf;
   final TranslationPreferencesData preferences;
-  final bool first, last, isFocused, isBookmarked;
+  final bool first, last, isFocused, isBookmarked, canBookmark;
+  final bool isPortionEnd;
   final Set<String> translationsSeen, collapsedTranslations, collapsedTafseers;
   final VoidCallback onBookmark;
+  final VoidCallback? onOpenMushaf, onCompare;
   final ValueChanged<String> onToggleTranslation, onToggleTafseer;
-  static const Map<String, ({double arabic, double trans, double tafseer})>
-  _fontSizeMap = {
-    'Small': (arabic: 18.0, trans: 13.0, tafseer: 13.0),
-    'Medium': (arabic: 22.0, trans: 16.0, tafseer: 16.0),
-    'Large': (arabic: 26.0, trans: 19.0, tafseer: 19.0),
+
+  double get _size => switch (preferences.fontSize) {
+    'Small' => 13,
+    'Large' => 19,
+    _ => 16,
   };
-  Future<void> _copyText(
-    BuildContext context,
-    AppPalette palette,
-    String text,
-  ) {
-    return Clipboard.setData(ClipboardData(text: text)).then((_) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: palette.accent,
-          behavior: SnackBarBehavior.floating,
-          content: const Text('Copied'),
-          duration: const Duration(seconds: 1),
-        ),
-      );
-    });
+
+  bool get _hasTafsir =>
+      item.tafseers.values.any((text) => text.trim().isNotEmpty);
+
+  Future<void> _perform(BuildContext context, _Action action) async {
+    final share = action == _Action.share;
+    final text = item.citation(
+      includeArabic: preferences.showArabic,
+      includeTafsir: action == _Action.copyWithTafsir,
+    );
+    String message;
+    try {
+      if (share) {
+        // iPad popovers need the actual menu button's global bounds. An ayah
+        // can be much taller than the viewport, particularly with tafsir open.
+        final button = context.findRenderObject()! as RenderBox;
+        await SharePlus.instance.share(
+          ShareParams(
+            text: text,
+            sharePositionOrigin:
+                button.localToGlobal(Offset.zero) & button.size,
+          ),
+        );
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: text));
+      message = 'Copied ${item.reference}';
+    } catch (_) {
+      message = share ? 'Couldn’t open sharing.' : 'Couldn’t copy the ayah.';
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+    );
   }
 
-  static final _arabicRunRe = RegExp(r'[؀-ۿﭐ-﷿ﹰ-﻿]{2,}(?:\s+[؀-ۿﭐ-﷿ﹰ-﻿]{2,})*');
+  Widget _menu(AppPalette p) {
+    PopupMenuItem<_Action> action(_Action value, IconData icon, String title) =>
+        PopupMenuItem(
+          value: value,
+          child: Row(
+            children: [
+              Icon(icon, color: p.accent, size: 20),
+              const SizedBox(width: 12),
+              Expanded(child: Text(title)),
+            ],
+          ),
+        );
 
-  List<Widget> _tafseerParaWidgets(String para, double fontSize, Color color) {
-    final widgets = <Widget>[];
-    int last = 0;
-    for (final m in _arabicRunRe.allMatches(para)) {
-      final before = para.substring(last, m.start).trim();
-      if (before.isNotEmpty) {
-        widgets.add(_tafseerRun(before, fontSize, color, rtl: false));
-      }
-      final arabic = m.group(0)!.trim();
-      if (arabic.isNotEmpty) {
-        widgets.add(_tafseerRun(arabic, fontSize, color, rtl: true));
-      }
-      last = m.end;
-    }
-    final tail = para.substring(last).trim();
-    if (tail.isNotEmpty) {
-      widgets.add(_tafseerRun(tail, fontSize, color, rtl: false));
-    }
-    if (widgets.isEmpty) {
-      widgets.add(_tafseerRun(para, fontSize, color, rtl: false));
-    }
-    return widgets;
-  }
-
-  Widget _tafseerRun(
-    String text,
-    double fontSize,
-    Color color, {
-    required bool rtl,
-  }) {
-    return SelectableText(
-      text,
-      textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-      textAlign: rtl ? TextAlign.right : TextAlign.left,
-      style: TextStyle(
-        fontSize: rtl ? fontSize + 2 : fontSize,
-        height: 1.5,
-        color: color,
-        fontFamily: rtl ? 'NotoNaskh' : null,
+    return Builder(
+      builder: (button) => PopupMenuButton<_Action>(
+        tooltip: 'Actions for ${item.reference}',
+        icon: const Icon(Icons.more_horiz_rounded),
+        color: p.surfaceRaised,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        popUpAnimationStyle: AppMotion.style(button),
+        onSelected: (value) => _perform(button, value),
+        itemBuilder: (_) => [
+          action(_Action.copy, Icons.copy_rounded, 'Copy ayah'),
+          action(_Action.share, Icons.ios_share_rounded, 'Share ayah'),
+          if (_hasTafsir)
+            action(
+              _Action.copyWithTafsir,
+              Icons.library_books_outlined,
+              'Copy with tafsir',
+            ),
+        ],
       ),
     );
   }
 
-  BorderRadius _rowRadius({required bool first, required bool last}) {
-    const r = Radius.circular(24);
-    return BorderRadius.vertical(
-      top: first ? r : Radius.zero,
-      bottom: last ? r : Radius.zero,
+  Widget _reference(AppPalette p) {
+    final badge = Material(
+      color: isFocused ? p.accent : p.accentSoft,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpenMushaf,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (onOpenMushaf != null) ...[
+                Icon(
+                  Icons.menu_book_rounded,
+                  size: 17,
+                  color: isFocused ? p.onAccent : p.accent,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  item.reference,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: isFocused ? p.onAccent : p.accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return onOpenMushaf == null
+        ? badge
+        : Tooltip(message: 'Open ${item.reference} in Mushaf', child: badge);
+  }
+
+  Widget _actions(BuildContext context, AppPalette p) {
+    final ref = item.reference;
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        _reference(p),
+        IconTheme(
+          data: IconThemeData(color: p.surfaceText, size: 21),
+          child: Wrap(
+            children: [
+              if (canBookmark)
+                IconButton(
+                  tooltip: isBookmarked
+                      ? 'Remove bookmark for $ref'
+                      : 'Bookmark $ref',
+                  onPressed: onBookmark,
+                  color: isBookmarked ? p.accent : p.surfaceText,
+                  icon: Icon(
+                    isBookmarked
+                        ? Icons.bookmark_rounded
+                        : Icons.bookmark_border_rounded,
+                  ),
+                ),
+              IconButton(
+                tooltip: 'Reflect on $ref',
+                onPressed: () => editReflection(
+                  context,
+                  mushaf: mushaf,
+                  surah: item.surah,
+                  ayah: item.ayah,
+                ),
+                icon: const Icon(Icons.draw_outlined),
+              ),
+              IconButton(
+                tooltip: 'Practise from $ref',
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => PracticePage(
+                      surah: item.surah,
+                      ayah: item.ayah,
+                      mushaf: mushaf,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.auto_stories_outlined),
+              ),
+              _menu(p),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _text(String value, AppPalette p, {required bool rtl}) =>
+      SelectableText(
+        value,
+        textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+        textAlign: rtl ? TextAlign.right : TextAlign.left,
+        style: TextStyle(
+          fontFamily: rtl ? 'NotoNaskh' : 'Inter',
+          fontSize: rtl ? _size + 3 : _size,
+          height: rtl ? 1.75 : 1.55,
+          color: p.surfaceText,
+        ),
+      );
+
+  // Arabic quotations are isolated by the source loader. Keep paragraphs in
+  // one selectable run per direction, rather than a separate field per sentence.
+  static final _arabic = RegExp(r'^[\u0600-\u06ff\ufb50-\ufdff\ufe70-\ufeff]');
+
+  Iterable<Widget> _commentary(String text, AppPalette p, bool urdu) sync* {
+    if (urdu) {
+      yield _text(text, p, rtl: true);
+      return;
+    }
+    final run = StringBuffer();
+    var rtl = false;
+    for (final paragraph in text.split('\n\n')) {
+      if (paragraph.isEmpty) continue;
+      final arabic = _arabic.hasMatch(paragraph);
+      if (run.isNotEmpty && rtl != arabic) {
+        yield _text(run.toString(), p, rtl: rtl);
+        yield const SizedBox(height: 12);
+        run.clear();
+      }
+      rtl = arabic;
+      if (run.isNotEmpty) run.write('\n\n');
+      run.write(paragraph);
+    }
+    if (run.isNotEmpty) yield _text(run.toString(), p, rtl: rtl);
+  }
+
+  Widget _source(AppPalette p, String name, {required bool tafsir}) {
+    final key = '${item.reference}:$name';
+    final text = (tafsir ? item.tafseers : item.translations)[name] ?? '';
+    final collapsed = (tafsir ? collapsedTafseers : collapsedTranslations)
+        .contains(key);
+    final toggle = tafsir ? onToggleTafseer : onToggleTranslation;
+    final urdu = name.contains('Urdu');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          button: true,
+          expanded: !collapsed,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => toggle(key),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  if (tafsir) ...[
+                    Icon(
+                      Icons.library_books_outlined,
+                      size: 18,
+                      color: p.accent,
+                    ),
+                    const SizedBox(width: 7),
+                  ],
+                  Expanded(
+                    child: Text(
+                      name,
+                      style: TextStyle(
+                        color: p.accent,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    collapsed
+                        ? Icons.expand_more_rounded
+                        : Icons.expand_less_rounded,
+                    color: p.accent,
+                    size: 20,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (!collapsed) ...[
+          if (text.trim().isEmpty)
+            const Text('Translation unavailable.')
+          else if (tafsir)
+            ..._commentary(text, p, urdu)
+          else
+            TranslationExposure(
+              key: ValueKey(key),
+              verse: item.reference,
+              seen: translationsSeen,
+              child: _text(text, p, rtl: urdu),
+            ),
+          const SizedBox(height: 10),
+        ],
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
-    final surahNum = item.surah, ayahNumber = item.ayah;
-    final trans = item.translations, tafseer = item.tafseers;
-    final arabic = item.arabic;
-    final rowBorder = isFocused ? palette.accent : palette.border.withValues(alpha: .64);
-
+    final p = AppPalette.of(context);
+    final edge = BorderSide(color: isFocused ? p.accent : p.border);
+    const radius = Radius.circular(24);
     return Container(
       decoration: BoxDecoration(
         color: isFocused
-            ? palette.accentSoft
-            : palette.surfaceRaised.withValues(alpha: .86),
-        borderRadius: _rowRadius(first: first, last: last),
+            ? Color.lerp(p.surfaceRaised, p.accentSoft, .42)
+            : p.surfaceRaised.withValues(alpha: .94),
+        borderRadius: BorderRadius.vertical(
+          top: first ? radius : Radius.zero,
+          bottom: last ? radius : Radius.zero,
+        ),
         border: Border(
-          left: BorderSide(color: rowBorder, width: isFocused ? 2 : 1),
-          right: BorderSide(color: rowBorder, width: isFocused ? 2 : 1),
-          top: first ? BorderSide(color: rowBorder) : BorderSide.none,
-          bottom: BorderSide(color: rowBorder),
+          left: edge,
+          right: edge,
+          top: first || isFocused ? edge : BorderSide.none,
+          bottom: edge,
         ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 6, 4, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top row: ayah badge + menu
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.accentSoft,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: palette.accent.withValues(alpha: .18),
-                    ),
-                  ),
-                  child: Text(
-                    ayahNumber.toString(),
-                    style: TextStyle(
-                      color: palette.accent,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      height: 1,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _actions(context, p),
+              if (preferences.showArabic && item.arabic.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: SelectableText(
+                    item.arabic,
+                    textDirection: TextDirection.rtl,
+                    textAlign: TextAlign.right,
+                    style: QuranArabicStyle.ayah(
+                      script: preferences.arabicScript,
+                      fontSize: preferences.fontSize,
+                      color: p.surfaceText,
                     ),
                   ),
                 ),
-                const Spacer(),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onBookmark,
+              for (final (index, name) in preferences.translations.indexed) ...[
+                if (index > 0) const Divider(),
+                _source(p, name, tafsir: false),
+              ],
+              if (_hasTafsir)
+                Material(
+                  borderRadius: BorderRadius.circular(15),
+                  color: p.surface,
                   child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(
-                      isBookmarked
-                          ? Icons.bookmark_rounded
-                          : Icons.bookmark_border_rounded,
-                      color: isBookmarked
-                          ? palette.accent
-                          : palette.surfaceMuted,
-                      size: 19,
-                    ),
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  popUpAnimationStyle: AppMotion.style(context),
-                  icon: Icon(
-                    Icons.more_vert_rounded,
-                    color: palette.surfaceMuted,
-                    size: 18,
-                  ),
-                  padding: EdgeInsets.zero,
-                  tooltip: 'Actions',
-                  color: palette.surfaceRaised,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  onSelected: (value) {
-                    if (value == 'copy') {
-                      _copyText(context, palette, item.textForSharing);
-                    } else {
-                      SharePlus.instance.share(
-                        ShareParams(text: item.textForSharing),
-                      );
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'copy',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.copy_rounded,
-                            color: palette.accent,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 10),
-                          const Text('Copy'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'share',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.ios_share_rounded,
-                            color: palette.accent,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 10),
-                          const Text('Share'),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-
-            // Text content (full width)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Arabic text
-                if (preferences.showArabic && arabic.isNotEmpty) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: Text(
-                      arabic,
-                      textDirection: TextDirection.rtl,
-                      textAlign: TextAlign.right,
-                      style: QuranArabicStyle.ayah(
-                        script: preferences.arabicScript,
-                        fontSize: preferences.fontSize,
-                        color: palette.text,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                // Translation blocks
-                ...preferences.translations.asMap().entries.map((e) {
-                  final src = e.value;
-                  final text = trans[src] ?? '';
-                  final srcKey = '$surahNum:$ayahNumber:$src';
-                  final srcCollapsed = collapsedTranslations.contains(srcKey);
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (e.key > 0) Divider(height: 16, color: palette.border),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => onToggleTranslation(srcKey),
-                        child: Row(
-                          children: [
-                            Text(
-                              src,
-                              style: TextStyle(
-                                color: palette.accent,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.3,
-                              ),
-                            ),
-                            const Spacer(),
-                            Icon(
-                              srcCollapsed
-                                  ? Icons.keyboard_arrow_down_rounded
-                                  : Icons.keyboard_arrow_up_rounded,
-                              size: 16,
-                              color: palette.accent,
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (!srcCollapsed && text.trim().isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        TranslationExposure(
-                          verse: '$surahNum:$ayahNumber',
-                          seen: translationsSeen,
-                          child: SelectableText(
-                            text,
-                            style: TextStyle(
-                              fontSize:
-                                  _fontSizeMap[preferences.fontSize]!.trans,
-                              height: 1.45,
-                              color: palette.surfaceText,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  );
-                }),
-
-                // Tafseer blocks
-                if (preferences.tafseers.isNotEmpty &&
-                    preferences.tafseers.any(
-                      (s) => (tafseer[s] ?? '').isNotEmpty,
-                    )) ...[
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
-                    decoration: BoxDecoration(
-                      color: palette.scaffold,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border(
-                        left: BorderSide(
-                          color: palette.accent.withValues(alpha: .2),
-                          width: 2,
-                        ),
-                      ),
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: preferences.tafseers
-                          .asMap()
-                          .entries
-                          .map<Widget>((e) {
-                            final src = e.value;
-                            final text = tafseer[src] ?? '';
-                            if (text.isEmpty) {
-                              return const SizedBox.shrink();
-                            }
-                            final srcKey = '$surahNum:$ayahNumber:$src';
-                            final srcCollapsed = collapsedTafseers.contains(
-                              srcKey,
-                            );
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (e.key > 0)
-                                  Divider(height: 16, color: palette.border),
-                                GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => onToggleTafseer(srcKey),
-                                  child: Row(
-                                    children: [
-                                      Text(
-                                        src,
-                                        style: TextStyle(
-                                          color: palette.muted,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 0.3,
-                                        ),
-                                      ),
-                                      const Spacer(),
-                                      Icon(
-                                        srcCollapsed
-                                            ? Icons.keyboard_arrow_down_rounded
-                                            : Icons.keyboard_arrow_up_rounded,
-                                        size: 16,
-                                        color: palette.muted,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (!srcCollapsed) ...[
-                                  const SizedBox(height: 4),
-                                  for (final para
-                                      in text
-                                          .split('\n\n')
-                                          .map((p) => p.trim())
-                                          .where((p) => p.isNotEmpty))
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 36,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: _tafseerParaWidgets(
-                                          para,
-                                          _fontSizeMap[preferences.fontSize]!
-                                              .tafseer,
-                                          palette.text.withValues(alpha: .95),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ],
-                            );
-                          })
-                          .toList(),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final name in preferences.tafseers)
+                          if (item.tafseers[name]?.trim().isNotEmpty ?? false)
+                            _source(p, name, tafsir: true),
+                      ],
                     ),
                   ),
-                ],
-              ],
-            ),
-          ],
+                ),
+              if (onCompare != null)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: onCompare,
+                    icon: const Icon(Icons.compare_arrows_rounded, size: 20),
+                    label: const Text('Compare similar ayahs'),
+                  ),
+                ),
+              if (isPortionEnd)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10, bottom: 4),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.flag_outlined,
+                        size: 19,
+                        color: p.isDark
+                            ? const Color(0xff77edbd)
+                            : const Color(0xff09623f),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'End of reading',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: p.surfaceText,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
