@@ -20,7 +20,9 @@ The app is live and actively maintained.
   files 4–607. Classic readers with a verified 1441H copy and no conflicting
   position resume automatically on matching pages. Others can upgrade now or
   keep reading offline and switch later. Cover and appendix bookmarks stay
-  stored separately. An inactive Classic download can be removed from the
+  stored separately. If the active edition is damaged and no current edition
+  is installed, a verified Classic copy remains available for offline recovery
+  at its original position. An inactive Classic download can be removed from the
   bottom of **Pick Mushaf**. Classic is no longer offered for download.
 - **Settings → Appearance → Reader glass opacity** previews the controls on
   the current Mushaf. Adjust the tint from 45% to 100% or reset to 60%.

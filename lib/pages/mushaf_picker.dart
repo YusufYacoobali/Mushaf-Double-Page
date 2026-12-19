@@ -76,6 +76,7 @@ class _MushafPickerState extends State<MushafPicker> {
   final _damaged = <String>{};
   _Filter _filter = _Filter.all;
   bool _openingLocal = false;
+  bool _classicBackup = false;
 
   @override
   void initState() {
@@ -115,6 +116,16 @@ class _MushafPickerState extends State<MushafPicker> {
         setState(() => _damaged.add(edition.id));
       }
     }
+    // Recovery only. An older copy may be the last working book after an
+    // interrupted update or device restore. Keep it out of the catalogue.
+    if (_installed.isEmpty &&
+        widget.repairEdition != null &&
+        !widget.repairEdition!.legacy) {
+      final old = MushafEdition.of(MushafEdition.classicId);
+      if (await _check(old) == LocalMushaf.ready && mounted) {
+        setState(() => _classicBackup = true);
+      }
+    }
   }
 
   bool _upgrading(MushafEdition edition) =>
@@ -152,8 +163,18 @@ class _MushafPickerState extends State<MushafPicker> {
     if (_openingLocal) return;
     setState(() => _openingLocal = true);
     try {
-      // The picker has already validated this copy. This path never downloads.
-      await _select(edition);
+      if (edition.legacy) {
+        // Resume the saved Classic location, including the cover or appendix,
+        // without overwriting either edition's position or downloading files.
+        if (!_classicBackup ||
+            await StorageManager.localState(edition) != LocalMushaf.ready) {
+          throw StateError('Classic backup unavailable');
+        }
+        await StorageManager.deferMadaniUpgrade();
+        await StorageManager.saveMushaf(edition.id);
+      } else {
+        await _select(edition);
+      }
       if (mounted) _finish(edition);
     } catch (_) {
       if (!mounted) return;
@@ -274,9 +295,11 @@ class _MushafPickerState extends State<MushafPicker> {
     final repair = widget.repairEdition;
     final upgrading = repair?.legacy == true;
     final replacement = MushafEdition.of(MushafEdition.replacementId);
-    final offline = _installed.isEmpty
-        ? null
-        : MushafEdition.of(_installed.first);
+    final offline = _installed.isNotEmpty
+        ? MushafEdition.of(_installed.first)
+        : _classicBackup
+        ? MushafEdition.of(MushafEdition.classicId)
+        : null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 28, 20, 18),
       child: Column(

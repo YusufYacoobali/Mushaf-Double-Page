@@ -409,6 +409,71 @@ void main() {
     },
   );
 
+  testWidgets('a damaged 1441H can fall back to the only usable offline copy', (
+    t,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'mushaf': id,
+      'CurrentPage1_$id': 300,
+      'CurrentPage1_madani': 624,
+      'madani_version3': 2,
+      '${id}_version3': 1,
+      'bookmarks1': ['{"mushaf":"madani","pageNumber":624}'],
+    });
+    await t.runAsync(() async {
+      writeTestMushaf(docs, 'madani');
+      writeTestMushaf(docs, id);
+      await File('${docs.path}/$id/44.webp').delete();
+    });
+    await t.pumpWidget(const MaterialApp(home: LoadingScreen()));
+    final fallback = find.textContaining(
+      'Continue offline with Madani Classic',
+    );
+    await waitForWidget(t, fallback);
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const ValueKey('mushaf-madani')), findsNothing);
+    expect(find.text('Remove old Madani download'), findsNothing);
+    expect(await StorageManager.getMushaf(), id);
+    await t.ensureVisible(fallback);
+    await t.pump(const Duration(milliseconds: 500));
+    await t.tap(fallback);
+    await waitForWidget(t, find.byType(MyPDFViewer));
+    expect(await StorageManager.getMushaf(), 'madani');
+    expect(await StorageManager.getCurrentPage(), 624);
+    expect(await StorageManager.saved1441Page(), 300);
+    expect(
+      (await StorageManager.getBookmarks('madani')).single.pageNumber,
+      624,
+    );
+    expect(File('${docs.path}/$id/300.webp').existsSync(), isTrue);
+    expect(File('${docs.path}/madani/624.webp').existsSync(), isTrue);
+    await t.pumpWidget(const SizedBox());
+    await t.pumpAndSettle();
+  });
+
+  testWidgets(
+    'an incomplete Classic folder is never offered as offline recovery',
+    (t) async {
+      await t.runAsync(() async {
+        writeTestMushaf(docs, 'madani');
+        await File('${docs.path}/madani/44.webp').delete();
+      });
+      await StorageManager.markMushafDownloaded('madani', 2);
+      await t.pumpWidget(const MaterialApp(home: LoadingScreen()));
+      await waitForWidget(t, find.text('Repair download'));
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 500)),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('Continue offline with Madani Classic'),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('mushaf-madani')), findsNothing);
+      expect(await StorageManager.getMushaf(), id);
+    },
+  );
+
   testWidgets(
     'missing Classic offers the new download instead of repairing Classic',
     (t) async {
