@@ -374,6 +374,8 @@ class GlassIcon extends StatelessWidget {
 AppBar glassAppBar(
   BuildContext context,
   String title, {
+  String? subtitle,
+  Widget? titleContent,
   VoidCallback? onBack,
   List<Widget>? actions,
 }) {
@@ -398,7 +400,29 @@ AppBar glassAppBar(
         ),
       ),
     ),
-    title: FittedBox(fit: BoxFit.scaleDown, child: Text(title)),
+    title: titleContent == null
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            child: subtitle == null
+                ? Text(title)
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(title),
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          color: p.muted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: 0,
+                        ),
+                      ),
+                    ],
+                  ),
+          )
+        : Semantics(label: title, child: titleContent),
     actions: actions == null
         ? null
         : [
