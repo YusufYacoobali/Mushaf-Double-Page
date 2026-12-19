@@ -1,11 +1,61 @@
 import 'dart:ui' show DisplayFeature, DisplayFeatureType, DisplayFeatureState;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/components/nav_tile.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:mushaf_two_page/utils/navigator.dart';
 
 void main() {
+  testWidgets('selected surah row fits Inter at a narrow wrap threshold', (
+    tester,
+  ) async {
+    // Ahem has different advance widths and misses this two-line boundary.
+    const family = 'NavTileTestInter';
+    await tester.runAsync(() async {
+      await (FontLoader(family)..addFont(
+            rootBundle.load('assets/fonts/Inter-VariableFont_opsz,wght.ttf'),
+          ))
+          .load();
+    });
+    final theme = AppPalette.blackDark.toThemeData();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: theme.copyWith(
+          textTheme: theme.textTheme.apply(fontFamily: family),
+        ),
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 568),
+            textScaler: TextScaler.linear(1.6),
+          ),
+          child: Center(
+            child: Builder(
+              builder: (context) {
+                const title = 'Al-Baqarah';
+                const width = 252.0;
+                return SizedBox(
+                  width: width,
+                  height: NavTile.extentFor(context, width, title),
+                  child: NavTile(
+                    number: 2,
+                    title: title,
+                    selected: true,
+                    onTap: () {},
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final row = tester.getRect(find.byType(NavTile));
+    final text = tester.getRect(find.text('Al-Baqarah'));
+    expect(text.bottom, lessThanOrEqualTo(row.bottom));
+  });
+
   for (final size in [
     const Size(320, 568),
     const Size(844, 390),

@@ -200,7 +200,7 @@ class _SettingsState extends State<Settings> {
     final wide = MediaQuery.sizeOf(context).width >= 700;
     _restoreSection(wide);
     final largeText = MediaQuery.textScalerOf(context).scale(14) >= 24;
-    final ink = p.isDark ? const Color(0xFF93D5C0) : const Color(0xFF155748);
+    final ink = p.accent;
     void open(Widget page) => Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -222,15 +222,7 @@ class _SettingsState extends State<Settings> {
             padding: EdgeInsets.fromLTRB(16, first ? 4 : 22, 12, 9),
             child: Semantics(
               header: true,
-              child: Text(
-                title,
-                style: TextStyle(
-                  fontSize: 16,
-                  letterSpacing: -.2,
-                  fontWeight: FontWeight.w700,
-                  color: ink,
-                ),
-              ),
+              child: Text(title, style: AppPalette.heading(20, color: ink)),
             ),
           ),
         GlassPanel(
@@ -262,7 +254,7 @@ class _SettingsState extends State<Settings> {
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: 15,
-              vertical: change == null ? 13 : 7,
+              vertical: change == null ? 12 : 9,
             ),
             child: Row(
               children: [
@@ -276,8 +268,9 @@ class _SettingsState extends State<Settings> {
                         style: TextStyle(
                           color: p.text,
                           fontSize: 15.5,
-                          letterSpacing: -.25,
-                          fontWeight: FontWeight.w500,
+                          letterSpacing: 0,
+                          height: 1.32,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       if (hint != null)
@@ -286,9 +279,10 @@ class _SettingsState extends State<Settings> {
                           child: Text(
                             hint,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 13.5,
                               height: 1.4,
-                              color: p.text.withValues(alpha: .77),
+                              letterSpacing: 0,
+                              color: p.muted,
                             ),
                           ),
                         ),
@@ -326,14 +320,14 @@ class _SettingsState extends State<Settings> {
             textDirection: TextDirection.rtl,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 25,
+              fontSize: wide ? 24 : 26,
               fontFamily: 'NotoNaskh',
-              fontWeight: FontWeight.bold,
-              color: p.accent,
+              fontWeight: FontWeight.w600,
+              color: p.gold,
             ),
           ),
         ),
-        _editionCard(p, ink),
+        _editionCard(p),
         const SizedBox(height: 14),
         group(null, [
           if (widget.readerMushaf != null)
@@ -544,7 +538,11 @@ class _SettingsState extends State<Settings> {
             night ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
             size: 19,
           ),
-          label: Text(title, textAlign: TextAlign.center),
+          label: Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
         ),
       );
     }
@@ -554,14 +552,9 @@ class _SettingsState extends State<Settings> {
       child: Column(
         children: [
           Text(
-            custom
-                ? 'Custom colours · Choose a preset below'
-                : 'App, pages and margins',
+            custom ? 'Custom colours · Try a preset' : 'App, pages and margins',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: p.text.withValues(alpha: .82),
-              fontSize: 13,
-            ),
+            style: TextStyle(color: p.muted, letterSpacing: 0, fontSize: 13.5),
           ),
           const SizedBox(height: 10),
           Row(
@@ -612,12 +605,18 @@ class _SettingsState extends State<Settings> {
                       style: TextStyle(
                         color: palette.text,
                         fontSize: 15.5,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: -.25,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0,
                       ),
                     ),
                   ),
-                  Text(label, style: TextStyle(color: palette.muted)),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: palette.accent,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   IconButton(
                     tooltip: 'Reset reader glass opacity',
                     icon: const Icon(Icons.restart_alt_rounded),
@@ -714,7 +713,7 @@ class _SettingsState extends State<Settings> {
     );
   }
 
-  Widget _editionCard(AppPalette p, Color ink) {
+  Widget _editionCard(AppPalette p) {
     final edition = MushafEdition.of(selectedMushaf);
     final page = widget.readerPage;
     final showPage =
@@ -740,89 +739,100 @@ class _SettingsState extends State<Settings> {
       child: GlassPanel(
         radius: 30,
         floating: true,
-        child: InkWell(
-          onTap: () => _pickMushaf(p),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 13, 12),
-            child: Row(
-              children: [
-                if (MediaQuery.textScalerOf(context).scale(14) < 24) ...[
-                  Transform.rotate(
-                    angle: -.07,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: isDarkMode ? Colors.black : Colors.white,
-                        borderRadius: BorderRadius.circular(9),
-                        boxShadow: [
-                          BoxShadow(
-                            color: p.shadow,
-                            blurRadius: 8,
-                            offset: const Offset(2, 4),
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: p.isDark
+                  ? [AppPalette.evergreen, p.surfaceRaised]
+                  : const [Color(0xff206458), AppPalette.evergreen],
+            ),
+          ),
+          child: InkWell(
+            onTap: () => _pickMushaf(p),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 13, 12),
+              child: Row(
+                children: [
+                  if (MediaQuery.textScalerOf(context).scale(14) < 24) ...[
+                    Transform.rotate(
+                      angle: -.07,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: isDarkMode ? Colors.black : Colors.white,
+                          borderRadius: BorderRadius.circular(9),
+                          boxShadow: [
+                            BoxShadow(
+                              color: p.shadow,
+                              blurRadius: 8,
+                              offset: const Offset(2, 4),
+                            ),
+                          ],
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(5),
+                            child: preview,
                           ),
-                        ],
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(5),
-                          child: preview,
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 18),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Pick Mushaf',
-                        style: TextStyle(
-                          color: ink,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 20,
-                          letterSpacing: -.6,
+                    const SizedBox(width: 18),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Pick Mushaf',
+                          style: AppPalette.heading(22, color: Colors.white),
                         ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        edition.title,
-                        style: TextStyle(
-                          fontSize: 14,
-                          height: 1.35,
-                          color: p.text.withValues(alpha: .77),
+                        const SizedBox(height: 5),
+                        Text(
+                          edition.title,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            letterSpacing: 0,
+                            height: 1.4,
+                            color: Color(0xffeff8f4),
+                          ),
                         ),
-                      ),
-                      if (showPage && !edition.legacy)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            'Reading page ${edition.printedNumber(page)}',
-                            style: TextStyle(
-                              color: p.accent,
-                              fontSize: 13,
+                        if (showPage && !edition.legacy)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              'Reading page ${edition.printedNumber(page)}',
+                              style: const TextStyle(
+                                color: AppPalette.champagne,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        if (edition.legacy) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Switch to Madani 1441H',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: AppPalette.champagne,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ),
-                      if (edition.legacy) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          'Switch to Madani 1441H',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: ink,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                const GlassIcon(Icons.chevron_right_rounded, size: 30),
-              ],
+                  const SizedBox(width: 6),
+                  const GlassIcon(
+                    Icons.chevron_right_rounded,
+                    size: 30,
+                    color: AppPalette.champagne,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

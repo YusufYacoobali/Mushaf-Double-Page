@@ -240,10 +240,10 @@ class _VerseParallelsState extends State<VerseParallels> {
                           ChoiceChip(
                             showCheckmark: false,
                             selected: selected == v,
-                            selectedColor: const Color(0xff18483e),
+                            selectedColor: AppPalette.of(context).accent,
                             labelStyle: TextStyle(
                               color: selected == v
-                                  ? RecallCover.ivory
+                                  ? AppPalette.of(context).onAccent
                                   : AppPalette.of(context).surfaceText,
                               fontWeight: selected == v
                                   ? FontWeight.w700
@@ -311,15 +311,17 @@ class _VerseParallelsState extends State<VerseParallels> {
     final instruction = data.repeated
         ? 'What follows each repeated ayah?'
         : !testing || complete
-        ? 'Gold marks changes in wording or order.'
+        ? 'Gold marks the differences.'
         : _prompt
-        ? 'Continue each opening from memory.'
+        ? 'Continue from each opening.'
         : 'Recite both ayahs from memory.';
     final message = Text(
       instruction,
       style: const TextStyle(
         color: RecallCover.ivory,
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w600,
+        fontVariations: [FontVariation('wght', 570)],
+        fontSize: 15,
         height: 1.4,
       ),
     );
@@ -329,7 +331,7 @@ class _VerseParallelsState extends State<VerseParallels> {
       children: [
         FilledButton.icon(
           style: FilledButton.styleFrom(
-            foregroundColor: const Color(0xff173e38),
+            foregroundColor: AppPalette.evergreen,
             backgroundColor: RecallCover.gold,
             minimumSize: const Size(48, 40),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -367,10 +369,24 @@ class _VerseParallelsState extends State<VerseParallels> {
           ),
       ],
     );
+    // Keep matched phrases on the same scale, including while one is
+    // hidden. A short comparison can take the foreground on both sides.
+    final words = data.first.tokens.length > data.second.tokens.length
+        ? data.first.tokens.length
+        : data.second.tokens.length;
+    final readingSize =
+        size +
+        switch (words) {
+          <= 4 => 15.0,
+          <= 7 => 10.0,
+          <= 11 => 6.0,
+          _ => 3.0,
+        };
     final firstCard = _card(
       selected,
       data.first,
       data.nextFirst,
+      readingSize,
       size,
       _prompt ? opening?.$1 : null,
     );
@@ -378,6 +394,7 @@ class _VerseParallelsState extends State<VerseParallels> {
       other,
       data.second,
       data.nextSecond,
+      readingSize,
       size,
       _prompt ? opening?.$2 : null,
     );
@@ -476,10 +493,11 @@ class _VerseParallelsState extends State<VerseParallels> {
               const SizedBox(height: 12),
               otherCard,
             ],
-            const SizedBox(height: 16),
+            SizedBox(height: wide ? 12 : 16),
             Text(
               'Uthmani text · Word comparisons ignore vowel marks and pause signs.',
-              style: TextStyle(fontSize: 13, height: 1.5, color: palette.text),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, height: 1.5, color: palette.muted),
             ),
           ],
         );
@@ -501,13 +519,22 @@ class _VerseParallelsState extends State<VerseParallels> {
     ComparedText text,
     String? next,
     double size,
+    double baseSize,
     String? opening,
   ) {
     final p = AppPalette.of(context);
     final (surah, ayah) = verse;
     final mushaf = widget.mushaf;
     final revealed = _revealed.contains(verse);
-    final compact = MediaQuery.sizeOf(context).height < 440;
+    final height = MediaQuery.sizeOf(context).height;
+    final compact = height < 440;
+    final minHeight = compact
+        ? (height - 182).clamp(134.0, 222.0)
+        : ((height - 290) / 2).clamp(
+            156.0,
+            text.tokens.length > 12 ? 238.0 : 272.0,
+          );
+    final showControls = next != null || _recall;
     final card = _cards.putIfAbsent(verse, GlobalKey.new);
     final answer = _answers.putIfAbsent(verse, GlobalKey.new);
     final nextWords = next == null ? const <int>[] : wordEnds(next);
@@ -517,8 +544,8 @@ class _VerseParallelsState extends State<VerseParallels> {
         : null;
     final style = TextStyle(
       fontFamily: QuranArabicStyle.fontFamily('uthmani'),
-      height: 1.85,
-      fontSize: size + 3,
+      height: compact && next != null ? 1.75 : 1.85,
+      fontSize: size,
       color: p.surfaceText,
     );
     final highlight = TextStyle(
@@ -527,16 +554,12 @@ class _VerseParallelsState extends State<VerseParallels> {
           : const Color(0xfff2dda7),
       color: p.isDark ? Colors.white : const Color(0xff36200d),
     );
-    return DecoratedBox(
+    return RecallPaper(
       key: card,
-      decoration: BoxDecoration(
-        color: p.surfaceRaised,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: p.border),
-      ),
+      minHeight: minHeight,
       child: Padding(
         padding: compact
-            ? const EdgeInsets.fromLTRB(18, 4, 18, 8)
+            ? const EdgeInsets.fromLTRB(16, 4, 16, 8)
             : const EdgeInsets.fromLTRB(18, 12, 18, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -547,78 +570,107 @@ class _VerseParallelsState extends State<VerseParallels> {
                   child: Text(
                     '${surahNameFromNumber(surah, mushaf ?? 'madani')}  ${reference(verse)}',
                     style: TextStyle(
-                      fontWeight: FontWeight.w700,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
                       color: p.accent,
                     ),
                   ),
                 ),
                 if (mushaf != null)
                   IconButton(
+                    style: IconButton.styleFrom(
+                      backgroundColor: p.accentSoft,
+                      iconSize: 20,
+                    ),
                     tooltip: 'Read ${reference(verse)} in context',
                     onPressed: () => Navigator.pop(context, verse),
                     icon: Icon(Icons.menu_book_rounded, color: p.accent),
                   ),
               ],
             ),
-            if (next != null || !_recall || revealed) ...[
-              Text.rich(
-                TextSpan(
-                  children: [
-                    for (final run in text.spans)
+            Divider(color: p.border, height: compact ? 6 : 12),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: next != null && (revealed || hint != null)
+                    ? 0
+                    : (minHeight -
+                              (compact ? 72 : 96) -
+                              (showControls ? 58 : 0))
+                          .clamp(0.0, double.infinity),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (next != null || !_recall || revealed) ...[
+                    Text.rich(
                       TextSpan(
-                        text: run.text,
-                        style: run.different ? highlight : null,
+                        children: [
+                          for (final run in text.spans)
+                            TextSpan(
+                              text: run.text,
+                              style: run.different ? highlight : null,
+                            ),
+                        ],
                       ),
+                      key: next == null && revealed ? answer : null,
+                      textDirection: TextDirection.rtl,
+                      textAlign: TextAlign.center,
+                      style: style,
+                    ),
+                    if (next == null) Semantics(label: _differentWords(text)),
                   ],
-                ),
-                key: next == null && revealed ? answer : null,
-                textDirection: TextDirection.rtl,
-                textAlign: TextAlign.right,
-                style: style,
+                  if (next == null &&
+                      _recall &&
+                      !revealed &&
+                      opening != null) ...[
+                    Text(
+                      opening,
+                      textDirection: TextDirection.rtl,
+                      textAlign: TextAlign.center,
+                      style: style,
+                    ),
+                  ],
+                  if (next == null && _recall && !revealed && opening == null)
+                    RecallSeal(color: p.gold, size: compact ? 64 : 84),
+                ],
               ),
-              if (next == null) Semantics(label: _differentWords(text)),
-            ],
-            if (next == null && _recall && !revealed && opening != null) ...[
-              Text(
-                opening,
-                textDirection: TextDirection.rtl,
-                textAlign: TextAlign.right,
-                style: style,
-              ),
-            ],
+            ),
             if (next != null && !revealed && hint != null) ...[
-              const Divider(height: 16),
+              Divider(height: compact ? 4 : 16),
               Text(
                 'First word · $surah:${ayah + 1}',
-                style: TextStyle(color: p.accent),
+                style: TextStyle(color: p.gold, fontWeight: FontWeight.w600),
               ),
               Text(
                 hint,
                 key: answer,
                 textDirection: TextDirection.rtl,
-                textAlign: TextAlign.right,
-                style: style,
+                textAlign: TextAlign.center,
+                style: style.copyWith(fontSize: baseSize + (compact ? 5 : 10)),
               ),
             ],
             if (next != null && revealed) ...[
-              Divider(height: compact ? 10 : 24),
-              Text('$surah:${ayah + 1}', style: TextStyle(color: p.accent)),
+              Divider(height: compact ? 4 : 24),
+              Text(
+                '$surah:${ayah + 1}',
+                style: TextStyle(color: p.gold, fontWeight: FontWeight.w600),
+              ),
               Text(
                 next,
+                textAlign: TextAlign.center,
                 key: answer,
                 textDirection: TextDirection.rtl,
-                style: style,
+                style: style.copyWith(fontSize: baseSize + (compact ? 5 : 4)),
               ),
             ],
-            if (next != null || _recall) ...[
+            if (showControls) ...[
               SizedBox(height: compact ? 4 : 10),
               LayoutBuilder(
                 builder: (context, box) {
                   final revealButton = OutlinedButton(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: p.isDark
-                          ? RecallCover.gold
-                          : const Color(0xff18483e),
+                      foregroundColor: p.accent,
                       backgroundColor: revealed ? null : p.accentSoft,
                       side: BorderSide(color: p.border),
                       padding: const EdgeInsets.symmetric(

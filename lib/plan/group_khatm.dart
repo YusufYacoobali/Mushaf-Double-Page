@@ -107,14 +107,17 @@ class _GroupKhatmState extends State<GroupKhatm> {
       animationStyle: AppMotion.style(context),
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: const Text('Start a new group reading?'),
+        title: const Text('Start a new group?'),
+        contentTextStyle: Theme.of(
+          context,
+        ).textTheme.bodyLarge?.copyWith(height: 1.5),
         content: Text(
           _invalid
               ? 'This replaces the unreadable group reading and clears its checkmarks. Your personal plan stays the same.'
               : 'This replaces all ${_plan!.portions} assignments${clearing.isEmpty ? '' : ' and clears $clearing'}. Your personal plan stays the same.',
         ),
         actions: [
-          TextButton(
+          FilledButton.tonal(
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Keep group'),
           ),
@@ -237,7 +240,10 @@ class _GroupKhatmState extends State<GroupKhatm> {
               children: [
                 IconButton(
                   tooltip: 'One fewer reader',
-                  icon: const Icon(Icons.remove_rounded),
+                  icon: Icon(
+                    Icons.remove_rounded,
+                    color: enabled && count > 2 ? p.accent : null,
+                  ),
                   onPressed: enabled && count > 2
                       ? () => _save(_fresh(count - 1))
                       : null,
@@ -263,7 +269,10 @@ class _GroupKhatmState extends State<GroupKhatm> {
                 ),
                 IconButton(
                   tooltip: 'One more reader',
-                  icon: const Icon(Icons.add_rounded),
+                  icon: Icon(
+                    Icons.add_rounded,
+                    color: enabled && count < 30 ? p.accent : null,
+                  ),
                   onPressed: enabled && count < 30
                       ? () => _save(_fresh(count + 1))
                       : null,
@@ -274,9 +283,10 @@ class _GroupKhatmState extends State<GroupKhatm> {
         ],
         const SizedBox(height: 10),
         if (!waiting)
-          FilledButton(
+          FilledButton.icon(
             onPressed: enabled ? _reset : null,
-            child: const Text('New group reading'),
+            icon: const Icon(Icons.restart_alt_rounded),
+            label: const Text('New group reading'),
           )
         else if (done == 0)
           FilledButton.icon(
@@ -379,6 +389,15 @@ class _GroupKhatmState extends State<GroupKhatm> {
               FilterChip(
                 label: Text('Remaining (${count - done})'),
                 selected: _remainingOnly,
+                shape: const StadiumBorder(),
+                backgroundColor: p.surfaceRaised,
+                selectedColor: p.accent,
+                checkmarkColor: p.onAccent,
+                labelStyle: TextStyle(
+                  color: _remainingOnly ? p.onAccent : p.surfaceText,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
                 onSelected: (v) => setState(() => _remainingOnly = v),
               ),
           ],
@@ -389,7 +408,12 @@ class _GroupKhatmState extends State<GroupKhatm> {
             waiting && 30 % count != 0
                 ? 'Q means quarter. Follow the exact ayah ranges.\n$instruction'
                 : instruction,
-            style: TextStyle(color: p.text, height: 1.45, fontSize: 13),
+            style: TextStyle(
+              color: p.muted,
+              height: 1.45,
+              fontSize: 13.5,
+              letterSpacing: 0,
+            ),
           ),
         ),
         GlassPanel(
@@ -427,25 +451,45 @@ class _GroupKhatmState extends State<GroupKhatm> {
                                 )
                               : null,
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            padding: EdgeInsets.symmetric(
+                              vertical: MediaQuery.sizeOf(context).height < 460
+                                  ? 10
+                                  : 14,
+                            ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 if (n == mine)
-                                  Text(
-                                    division.checked.contains(n)
-                                        ? 'My reading · Confirmed'
-                                        : 'Open my reading',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: p.surfaceMuted,
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.push_pin_rounded,
+                                          size: 14,
+                                          color: p.gold,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Flexible(
+                                          child: Text(
+                                            division.checked.contains(n)
+                                                ? 'My reading · Confirmed'
+                                                : 'Open my reading',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: p.surfaceText,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 Text(
                                   label(n),
                                   style: TextStyle(
                                     color: p.accent,
+                                    fontSize: 15.5,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -455,6 +499,7 @@ class _GroupKhatmState extends State<GroupKhatm> {
                                   style: TextStyle(
                                     height: 1.4,
                                     fontSize: 14.5,
+                                    letterSpacing: 0,
                                     color: p.surfaceText,
                                   ),
                                 ),

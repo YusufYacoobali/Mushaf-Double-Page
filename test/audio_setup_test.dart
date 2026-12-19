@@ -253,6 +253,49 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('short orders fit their rows and keep the browse position', (
+    t,
+  ) async {
+    await render(t);
+    await tap(t, 'Queue');
+    await tap(t, '110');
+    final last = '114. ${quranSurahs.last.name}';
+    await tap(t, last);
+    final browseTop = t.getTopLeft(find.text('Listening queue')).dy;
+    await tap(t, 'Play order · 2');
+    expect(
+      t.getTopLeft(find.text('Listening queue')).dy,
+      greaterThan(browseTop + 100),
+    );
+    await tap(t, 'Choose surahs');
+    expect(find.text(last).hitTestable(), findsOneWidget);
+    await close(t);
+    await finish(t);
+  });
+
+  testWidgets(
+    'saved queue follows large text and preserves expansion on rotation',
+    (t) async {
+      await AudioLibrary.save([
+        plan(queue: [114, 113, 112, 111, 110]),
+      ]);
+      await render(t, scale: 2, size: const Size(320, 568));
+      await tap(t, 'Saved');
+      await t.scrollUntilVisible(
+        find.text('Show all 5 surahs'),
+        180,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tap(t, 'Show all 5 surahs');
+      t.view.physicalSize = const Size(568, 320);
+      await t.pumpAndSettle();
+      await tap(t, 'Hide order');
+      expect(find.text('Show all 5 surahs'), findsOneWidget);
+      await close(t);
+      await finish(t);
+    },
+  );
+
   testWidgets('cancel offline save without stopping playback', (t) async {
     await render(t);
     final gate = repository.gates['2:7'] = Completer<void>();
@@ -508,6 +551,11 @@ void main() {
     expect(find.text('Your turn'), findsOneWidget);
     expect(find.text(verse), findsNothing);
     await tap(t, 'Reveal ayah');
+    t.view.physicalSize = const Size(1200, 620);
+    await t.pumpAndSettle();
+    expect(find.text(verse), findsOneWidget);
+    expect(find.text('Al-Baqarah · 2:5'), findsOneWidget);
+    expect(find.text('Hide ayah').hitTestable(), findsOneWidget);
     t.view.physicalSize = const Size(568, 320);
     await t.pumpAndSettle();
     expect(find.text(verse), findsOneWidget);

@@ -9,6 +9,7 @@ import '../../logic/storage_manager.dart';
 import '../../models/mushaf_edition.dart';
 import '../../models/quran_audio.dart' show quranAyahCounts;
 import '../../pages/page_view.dart';
+import '../../practice/recall_cover.dart';
 import '../../progress/journey_tracking.dart';
 import '../../utils/app_motion.dart';
 import '../../utils/app_palette.dart';
@@ -201,13 +202,10 @@ class _MushafCompanionState extends State<MushafCompanion> {
         final window = MediaQuery.sizeOf(context);
         final ready =
             !snap.hasError && snap.connectionState == ConnectionState.done;
-        // On short screens put the lesson controls in the title row. Retain
-        // the same LessonBar (including the teacher’s edition) across turns.
-        final inline =
-            ready &&
-            widget.lesson &&
-            window.height < 520 &&
-            window.width >= 500;
+        // On short screens use the title row for paging, freeing the full
+        // height of both columns. During lessons the teacher's controls own
+        // this row and paging stays below the translation.
+        final inline = ready && window.height < 520 && window.width >= 500;
         return Scaffold(
           backgroundColor: Colors.transparent,
           appBar: glassAppBar(
@@ -217,8 +215,12 @@ class _MushafCompanionState extends State<MushafCompanion> {
                 ? Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 520),
-                      child: _lessonControls(),
+                      constraints: BoxConstraints(
+                        maxWidth: widget.lesson ? 520 : 424,
+                      ),
+                      child: widget.lesson
+                          ? _lessonControls()
+                          : _navigation(AppPalette.of(context)),
                     ),
                   )
                 : null,
@@ -256,7 +258,12 @@ class _MushafCompanionState extends State<MushafCompanion> {
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
                         child: _lessonControls(),
                       ),
-                    Expanded(child: _body(context)),
+                    Expanded(
+                      child: _body(
+                        context,
+                        inlineNavigation: inline && !widget.lesson,
+                      ),
+                    ),
                   ],
                 ),
         );
@@ -264,12 +271,14 @@ class _MushafCompanionState extends State<MushafCompanion> {
     ),
   );
 
-  Widget _body(BuildContext context) {
+  Widget _body(BuildContext context, {required bool inlineNavigation}) {
     final p = AppPalette.of(context);
     final page = _at.page;
     final window = MediaQuery.sizeOf(context);
     final wide =
-        window.width >= 630 || (window.width >= 500 && window.height < 420);
+        inlineNavigation ||
+        window.width >= 630 ||
+        (window.width >= 500 && window.height < 420);
     final original = KeyedSubtree(
       key: _originalPane,
       child: _text
@@ -292,11 +301,11 @@ class _MushafCompanionState extends State<MushafCompanion> {
       ),
       child: _ReadingPane(
         key: ValueKey((_ref, _sources, _recall, _revealed)),
-        padding: const EdgeInsets.fromLTRB(16, 5, 12, 16),
+        padding: EdgeInsets.fromLTRB(16, 5, 12, wide ? 10 : 16),
         child: _meaning(p),
       ),
     );
-    final nav = _navigation(p);
+
     return Padding(
       padding: EdgeInsets.fromLTRB(wide ? 16 : 12, 4, wide ? 16 : 12, 10),
       child: wide
@@ -307,8 +316,10 @@ class _MushafCompanionState extends State<MushafCompanion> {
                   child: Column(
                     children: [
                       Expanded(child: translation),
-                      const SizedBox(height: 10),
-                      nav,
+                      if (!inlineNavigation) ...[
+                        const SizedBox(height: 10),
+                        _navigation(p),
+                      ],
                     ],
                   ),
                 ),
@@ -329,7 +340,7 @@ class _MushafCompanionState extends State<MushafCompanion> {
                   child: translation,
                 ),
                 const SizedBox(height: 10),
-                nav,
+                _navigation(p),
               ],
             ),
     );
@@ -339,7 +350,10 @@ class _MushafCompanionState extends State<MushafCompanion> {
     final (surah, ayah) = _at.verse;
     final script = _preferences.arabicScript;
     return Material(
-      borderRadius: BorderRadius.circular(24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: p.border),
+      ),
       color: p.surfaceRaised,
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
@@ -369,15 +383,21 @@ class _MushafCompanionState extends State<MushafCompanion> {
                         child: const Text('Arabic text unavailable. Try again'),
                       );
                     }
-                    return SelectableText(
-                      text,
-                      textDirection: TextDirection.rtl,
-                      textAlign: TextAlign.right,
-                      style: QuranArabicStyle.ayah(
-                        script: script,
-                        fontSize: _preferences.fontSize,
-                        color: p.surfaceText,
-                        sizeBoost: 5,
+                    final short = text.runes.length < 135;
+                    return Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: short && box.maxWidth >= 390 ? 16 : 0,
+                      ),
+                      child: SelectableText(
+                        text,
+                        textDirection: TextDirection.rtl,
+                        textAlign: short ? TextAlign.center : TextAlign.right,
+                        style: QuranArabicStyle.ayah(
+                          script: script,
+                          fontSize: _preferences.fontSize,
+                          color: p.surfaceText,
+                          sizeBoost: short ? 9 : 5,
+                        ),
                       ),
                     );
                   },
@@ -420,7 +440,10 @@ class _MushafCompanionState extends State<MushafCompanion> {
                             style: TextStyle(
                               color: p.accent,
                               fontSize: 14,
-                              fontWeight: FontWeight.w700,
+                              fontVariations: const [
+                                FontVariation('wght', 630),
+                              ],
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -473,15 +496,14 @@ class _MushafCompanionState extends State<MushafCompanion> {
             ],
           ),
         if (_recall && !_revealed) ...[
+          if (MediaQuery.sizeOf(context).height >= 360 &&
+              MediaQuery.textScalerOf(context).scale(16) < 21)
+            RecallSeal(color: p.gold, size: 58),
           const SizedBox(height: 8),
           Text(
             'Recall the meaning of $_ref.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: p.surfaceText,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
+            style: AppPalette.heading(18, color: p.surfaceText),
           ),
           const SizedBox(height: 14),
           FilledButton(
@@ -500,7 +522,8 @@ class _MushafCompanionState extends State<MushafCompanion> {
                 style: TextStyle(
                   color: p.accent,
                   fontSize: 14,
-                  fontWeight: FontWeight.w700,
+                  fontVariations: const [FontVariation('wght', 630)],
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: 8),
@@ -543,6 +566,7 @@ class _MushafCompanionState extends State<MushafCompanion> {
             style: TextStyle(
               fontSize: size + (rtl ? 3 : 0),
               height: rtl ? 1.75 : 1.55,
+              letterSpacing: 0,
               color: p.surfaceText,
               fontFamily: rtl ? 'NotoNaskh' : 'Inter',
             ),
@@ -567,7 +591,10 @@ class _MushafCompanionState extends State<MushafCompanion> {
             IconButton.filled(
               tooltip: 'Next ayah',
               onPressed: next == null ? null : () => _select(next),
-              icon: const Icon(Icons.chevron_left_rounded),
+              icon: Icon(
+                Icons.chevron_left_rounded,
+                color: next == null ? null : p.onAccent,
+              ),
             ),
             Expanded(
               child: Tooltip(
@@ -600,11 +627,7 @@ class _MushafCompanionState extends State<MushafCompanion> {
                                 small ? _ref : '$_ref · $name',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: p.text,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15,
-                                ),
+                                style: AppPalette.heading(16, color: p.text),
                               ),
                               if (!small)
                                 Text(
@@ -613,6 +636,10 @@ class _MushafCompanionState extends State<MushafCompanion> {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: p.muted,
+                                    fontFamily: 'Inter',
+                                    fontVariations: const [
+                                      FontVariation('wght', 495),
+                                    ],
                                     fontSize: 12,
                                   ),
                                 ),
@@ -628,7 +655,10 @@ class _MushafCompanionState extends State<MushafCompanion> {
             IconButton.filledTonal(
               tooltip: 'Previous ayah',
               onPressed: previous == null ? null : () => _select(previous),
-              icon: const Icon(Icons.chevron_right_rounded),
+              icon: Icon(
+                Icons.chevron_right_rounded,
+                color: previous == null ? null : p.surfaceText,
+              ),
             ),
           ],
         ),

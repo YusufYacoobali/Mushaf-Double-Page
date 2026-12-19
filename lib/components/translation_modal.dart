@@ -630,11 +630,7 @@ class _TranslationModalState extends State<TranslationModal> {
                           'Select Surah',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: palette.text,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                          ),
+                          style: AppPalette.heading(21, color: palette.text),
                         ),
                       ),
                       if (PageAyahIndex.supportsMushaf(_mushaf))
@@ -843,9 +839,7 @@ class _TranslationModalState extends State<TranslationModal> {
       subtitle = '$displayStart-$displayEnd of $ayahCount ayahs';
     }
     return Container(
-      padding: toolbar
-          ? const EdgeInsets.symmetric(horizontal: 6)
-          : const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: EdgeInsets.symmetric(horizontal: 6, vertical: toolbar ? 0 : 5),
       margin: toolbar
           ? const EdgeInsets.symmetric(horizontal: 14)
           : const EdgeInsets.fromLTRB(12, 4, 12, 10),
@@ -882,8 +876,11 @@ class _TranslationModalState extends State<TranslationModal> {
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: palette.text,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                fontVariations: const [
+                                  FontVariation('wght', 620),
+                                ],
                               ),
                             ),
                           ),
@@ -900,7 +897,11 @@ class _TranslationModalState extends State<TranslationModal> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: palette.muted, fontSize: 11),
+                        style: TextStyle(
+                          color: palette.muted,
+                          fontSize: 12,
+                          fontVariations: const [FontVariation('wght', 480)],
+                        ),
                       ),
                     ],
                   ),
@@ -1038,32 +1039,24 @@ class _TranslationModalState extends State<TranslationModal> {
     VoidCallback onTap,
     AppPalette palette,
   ) {
+    final forward = icon == Icons.chevron_left_rounded;
     return IconButton(
-      tooltip: icon == Icons.chevron_left_rounded
-          ? 'Next page'
-          : 'Previous page',
+      tooltip: forward ? 'Next page' : 'Previous page',
       padding: EdgeInsets.zero,
       onPressed: enabled ? onTap : null,
-      icon: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: enabled
-              ? palette.accent.withValues(alpha: .12)
-              : palette.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: enabled
-                ? palette.accent.withValues(alpha: .35)
-                : palette.border,
-          ),
-        ),
-        child: Icon(
-          icon,
-          color: enabled ? palette.accent : palette.muted.withValues(alpha: .4),
-          size: 22,
-        ),
+      icon: CircleAvatar(
+        radius: 20,
+        backgroundColor: !enabled
+            ? palette.surface
+            : forward
+            ? palette.accent
+            : palette.accentSoft,
+        foregroundColor: !enabled
+            ? palette.muted.withValues(alpha: .4)
+            : forward
+            ? palette.onAccent
+            : palette.surfaceText,
+        child: Icon(icon, size: 24),
       ),
     );
   }
@@ -1152,17 +1145,18 @@ class _TranslationModalState extends State<TranslationModal> {
                         heading.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.text,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                        ),
+                        style: AppPalette.heading(20, color: palette.text),
                       ),
                       Text(
                         heading.english,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: palette.muted, fontSize: 12),
+                        style: TextStyle(
+                          color: palette.muted,
+                          fontSize: 12,
+                          fontFamily: 'Inter',
+                          fontVariations: const [FontVariation('wght', 480)],
+                        ),
                       ),
                     ],
                   ),
@@ -1254,7 +1248,7 @@ class _TranslationModalState extends State<TranslationModal> {
                         thumbVisibility: true,
                         interactive: true,
                         radius: const Radius.circular(10),
-                        thickness: 6,
+                        thickness: 4,
                         child: _list(items, (context, index) {
                           final item = items[index];
 
@@ -1286,10 +1280,9 @@ class _TranslationModalState extends State<TranslationModal> {
                                           singleSurah
                                               ? 'Surah ${range.surah}'
                                               : range.name,
-                                          style: TextStyle(
+                                          style: AppPalette.heading(
+                                            18,
                                             color: palette.text,
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.w800,
                                           ),
                                         ),
                                         const SizedBox(height: 1),
@@ -1300,7 +1293,7 @@ class _TranslationModalState extends State<TranslationModal> {
                                           style: TextStyle(
                                             color: palette.muted,
                                             fontSize: 13,
-                                            fontWeight: FontWeight.w600,
+                                            fontWeight: FontWeight.w500,
                                           ),
                                         ),
                                       ],

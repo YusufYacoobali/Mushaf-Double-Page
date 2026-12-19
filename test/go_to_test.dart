@@ -205,11 +205,17 @@ void main() {
       );
       await tap(t, find.text('Page'));
       await tap(t, find.byTooltip('Page in another edition'));
+      expect(find.text('11 lines · pp. 2–1205 · Your copy'), findsOneWidget);
+      expect(find.text('15 lines · pp. 1–604'), findsWidgets);
       await tap(t, find.byKey(const ValueKey('edition-madani')));
       await t.enterText(page, '48');
       await t.pumpAndSettle();
       await tap(t, find.byKey(const ValueKey('jump-leaf-102')));
       expect(find.text('Open 2:282 · p. 94'), findsOneWidget);
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      expect(find.text('Open 2:282 · p. 94'), findsOneWidget);
+      expect(t.widget<TextField>(page).controller!.text, '48');
       await tap(t, go);
       expect(jump, (2, 282, 102));
     },

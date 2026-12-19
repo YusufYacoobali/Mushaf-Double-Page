@@ -35,7 +35,9 @@ class BookmarkWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    final tint = position?.colour.tint(p.isDark) ?? p.accent;
+    final tint =
+        position?.colour.tint(p.isDark) ??
+        (bookmark.isAyah ? p.accent : p.gold);
     final label = position?.name ?? bookmark.name;
     final title = label ?? bookmark.surah ?? 'Page ${bookmark.printedPage}';
     final detail = switch ((bookmark.isAyah, label != null)) {
@@ -48,7 +50,8 @@ class BookmarkWidget extends StatelessWidget {
       'p. ${bookmark.printedPage}',
       semanticsLabel: 'Page ${bookmark.printedPage}',
       style: TextStyle(
-        fontSize: 12,
+        fontSize: 13,
+        letterSpacing: 0,
         color: p.accent,
         fontWeight: FontWeight.w600,
       ),
@@ -59,6 +62,8 @@ class BookmarkWidget extends StatelessWidget {
             box.maxWidth < 290 ||
             box.maxWidth < MediaQuery.textScalerOf(context).scale(14) * 20;
         final stacked = compact || position != null;
+        final dense =
+            position == null && MediaQuery.sizeOf(context).height <= 440;
         final narrow =
             box.maxWidth < 276 ||
             box.maxWidth < MediaQuery.textScalerOf(context).scale(14) * 17;
@@ -84,38 +89,40 @@ class BookmarkWidget extends StatelessWidget {
                 ),
               );
         return Material(
-          color: p.surfaceRaised.withValues(alpha: .93),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(
-              color: position == null
-                  ? p.border.withValues(alpha: .58)
-                  : tint.withValues(alpha: .32),
-              width: .8,
-            ),
-          ),
+          color: position == null ? Colors.transparent : p.surfaceRaised,
+          shape: position == null
+              ? Border(bottom: BorderSide(color: p.border, width: .7))
+              : RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: BorderSide(color: tint.withValues(alpha: .32)),
+                ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onOpen,
             onLongPress: onEdit,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 7, 2, 7),
+              padding: EdgeInsets.fromLTRB(
+                position != null ? 10 : 4,
+                dense ? 4 : 6,
+                2,
+                dense ? 4 : 6,
+              ),
               child: Row(
                 children: [
                   DecoratedBox(
                     decoration: BoxDecoration(
                       color: tint.withValues(alpha: p.isDark ? .18 : .105),
-                      borderRadius: BorderRadius.circular(14),
+                      shape: BoxShape.circle,
                     ),
                     child: SizedBox.square(
-                      dimension: stacked ? 32 : 40,
+                      dimension: stacked ? 32 : 36,
                       child: Icon(
                         position != null
                             ? Icons.bookmark_rounded
                             : bookmark.isAyah
                             ? Icons.format_quote_rounded
                             : Icons.menu_book_rounded,
-                        size: 23,
+                        size: 21,
                         color: tint,
                       ),
                     ),
@@ -132,7 +139,9 @@ class BookmarkWidget extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 15,
                             fontFamilyFallback: const ['NotoNaskh'],
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
+                            fontVariations: const [FontVariation('wght', 610)],
+                            letterSpacing: 0,
                             color: p.surfaceText,
                           ),
                         ),
@@ -144,7 +153,8 @@ class BookmarkWidget extends StatelessWidget {
                             Text(
                               detail,
                               style: TextStyle(
-                                fontSize: 12.5,
+                                fontSize: 13,
+                                letterSpacing: 0,
                                 color: Color.lerp(
                                   p.surfaceMuted,
                                   p.surfaceText,
@@ -153,17 +163,17 @@ class BookmarkWidget extends StatelessWidget {
                               ),
                             ),
                             if (stacked) pageLabel,
+                            if (isHere)
+                              Text(
+                                'Here',
+                                style: TextStyle(
+                                  color: tint,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                           ],
                         ),
-                        if (isHere)
-                          Text(
-                            'Here',
-                            style: TextStyle(
-                              color: tint,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
                         if (narrow && move != null) move,
                       ],
                     ),

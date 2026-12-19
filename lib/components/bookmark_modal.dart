@@ -252,7 +252,9 @@ class _BookmarksModalState extends State<BookmarksModal> {
 
   Widget _orderButton(AppPalette p) => PopupMenuButton<_Order>(
     tooltip: 'Organise bookmarks',
-    elevation: 0,
+    elevation: 2,
+    shadowColor: p.shadow,
+    clipBehavior: Clip.antiAlias,
     icon: Icon(Icons.sort_rounded, color: p.accent),
     shape: RoundedRectangleBorder(
       side: BorderSide(color: p.border),
@@ -265,16 +267,22 @@ class _BookmarksModalState extends State<BookmarksModal> {
         CheckedPopupMenuItem(
           checked: option == _order,
           value: option,
-          child: Text(option.label),
+          child: Text(
+            option.label,
+            style: TextStyle(
+              color: option == _order ? p.accent : p.surfaceText,
+              fontWeight: option == _order ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
         ),
     ],
   );
 
-  Widget _header(AppPalette p) {
+  Widget _header(AppPalette p, Widget? shortcut) {
     final saved = _bookmarks.where(widget.page.sameAs).firstOrNull;
     final anchor = widget.anchor;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
+      padding: const EdgeInsets.fromLTRB(18, 0, 6, 8),
       child: Row(
         children: [
           Expanded(
@@ -285,13 +293,11 @@ class _BookmarksModalState extends State<BookmarksModal> {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Saved',
-                    style: TextStyle(
-                      color: p.text,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 23,
-                      letterSpacing: -.55,
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'Saved',
+                      style: AppPalette.heading(26, color: p.surfaceText),
                     ),
                   ),
                 ),
@@ -302,8 +308,9 @@ class _BookmarksModalState extends State<BookmarksModal> {
                     child: Text(
                       'Here · ${anchor.surahNumber}:${anchor.ayah} · p. ${anchor.printedPage}',
                       style: TextStyle(
-                        color: Color.lerp(p.muted, p.text, .55),
-                        fontWeight: FontWeight.w600,
+                        color: p.surfaceMuted,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: 0,
                         fontSize: 13,
                       ),
                     ),
@@ -311,19 +318,21 @@ class _BookmarksModalState extends State<BookmarksModal> {
               ],
             ),
           ),
+          if (shortcut != null) ...[
+            Expanded(flex: 10, child: shortcut),
+            const SizedBox(width: 8),
+          ],
           const SizedBox(width: 6),
           Flexible(
-            flex: 4,
+            flex: shortcut != null ? 5 : 4,
             child: Align(
               alignment: Alignment.centerRight,
               child: Tooltip(
                 message: saved == null ? 'Save this page' : 'Edit saved page',
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: saved == null
-                        ? const Color(0xff17483e)
-                        : p.accentSoft,
-                    foregroundColor: saved == null ? Colors.white : p.accent,
+                    backgroundColor: saved == null ? p.accent : p.accentSoft,
+                    foregroundColor: saved == null ? p.onAccent : p.accent,
                     minimumSize: const Size(0, 46),
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                   ),
@@ -340,7 +349,9 @@ class _BookmarksModalState extends State<BookmarksModal> {
                               : Icons.bookmark_added_rounded,
                           size: 18,
                           color: saved == null
-                              ? const Color(0xffefd398)
+                              ? p.isDark
+                                    ? p.onAccent
+                                    : AppPalette.champagne
                               : p.accent,
                         ),
                         const SizedBox(width: 7),
@@ -378,13 +389,14 @@ class _BookmarksModalState extends State<BookmarksModal> {
     margin: const EdgeInsets.only(bottom: 10),
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: p.surfaceRaised.withValues(alpha: .76),
+      color: p.surfaceRaised,
+      border: Border.all(color: p.border),
       borderRadius: BorderRadius.circular(20),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: p.accent, size: 24),
+        Icon(icon, color: p.gold, size: 24),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -394,19 +406,24 @@ class _BookmarksModalState extends State<BookmarksModal> {
                 detail,
                 style: TextStyle(
                   color: Color.lerp(p.surfaceMuted, p.surfaceText, .35),
-                  fontSize: 13,
+                  fontSize: 14,
+                  letterSpacing: 0,
                   height: 1.45,
                 ),
               ),
               if (action != null && onTap != null)
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    alignment: Alignment.centerLeft,
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      backgroundColor: p.accentSoft,
+                      foregroundColor: p.accent,
+                    ),
+                    onPressed: onTap,
+                    label: Text(action),
+                    icon: const Icon(Icons.add_rounded, size: 18),
                   ),
-                  onPressed: onTap,
-                  label: Text(action),
-                  icon: const Icon(Icons.arrow_forward_rounded, size: 16),
                 ),
             ],
           ),
@@ -416,7 +433,9 @@ class _BookmarksModalState extends State<BookmarksModal> {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _layout);
+
+  Widget _layout(BuildContext context, BoxConstraints sheet) {
     final p = AppPalette.of(context);
     final previous = widget.previousSurah;
     final sorted = _sorted();
@@ -426,19 +445,21 @@ class _BookmarksModalState extends State<BookmarksModal> {
         ? null
         : _positions.firstWhere((p) => p.id == moved.id).name;
     final empty = _positions.isEmpty && _bookmarks.isEmpty;
-    final heading = TextStyle(
-      fontWeight: FontWeight.w700,
-      color: p.text,
-      fontSize: 17,
-    );
+    final heading = AppPalette.heading(19, color: p.surfaceText);
     final height = MediaQuery.sizeOf(context).height;
     final canSaveAyah = anchor != null && !_bookmarks.any(anchor.sameAs);
     final scale = MediaQuery.textScalerOf(context).scale(14);
     final secondary = TextStyle(
-      color: Color.lerp(p.muted, p.text, .55),
+      color: p.surfaceMuted,
       fontWeight: FontWeight.w500,
-      fontSize: 12,
+      letterSpacing: 0,
+      fontSize: 12.5,
     );
+    final width = sheet.maxWidth - MediaQuery.paddingOf(context).horizontal;
+    final inlineShortcut = width >= 610 && scale <= 16;
+    final shortcut = previous != null && widget.onJumpToPreviousSurah != null
+        ? _previous(previous, p)
+        : null;
     Widget sectionTitle(String text, String? detail) => Semantics(
       header: true,
       child: Column(
@@ -455,26 +476,30 @@ class _BookmarksModalState extends State<BookmarksModal> {
     );
     final positions = [
       section(
-        Row(
-          children: [
-            Expanded(
-              child: sectionTitle(
-                'Reading positions',
-                _positions.isEmpty ? null : 'Across editions',
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Expanded(
+                child: sectionTitle(
+                  'Reading positions',
+                  _positions.isEmpty ? null : 'Across editions',
+                ),
               ),
-            ),
-            TextButton.icon(
-              style: TextButton.styleFrom(
-                foregroundColor: p.isDark
-                    ? const Color(0xffa3e1cb)
-                    : const Color(0xff17483e),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-              ),
-              onPressed: widget.anchor == null ? null : () => _editPosition(),
-              icon: const Icon(Icons.add_rounded, size: 19),
-              label: const Text('New'),
-            ),
-          ],
+              if (_positions.isNotEmpty || anchor == null)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: p.accent,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: widget.anchor == null
+                      ? null
+                      : () => _editPosition(),
+                  icon: const Icon(Icons.add_rounded, size: 19),
+                  label: const Text('New'),
+                ),
+            ],
+          ),
         ),
       ),
       if (widget.anchor == null)
@@ -490,7 +515,9 @@ class _BookmarksModalState extends State<BookmarksModal> {
           _empty(
             p,
             Icons.bookmarks_outlined,
-            'Keep a place for daily reading or Hifdh. It follows the ayah across editions.',
+            'Keep your place for daily reading or Hifdh across editions.',
+            action: 'New',
+            onTap: () => _editPosition(),
           ),
         ),
       _rows(_positions.length, (index) {
@@ -530,9 +557,7 @@ class _BookmarksModalState extends State<BookmarksModal> {
               final save = canSaveAyah && sorted.isNotEmpty
                   ? TextButton(
                       style: TextButton.styleFrom(
-                        foregroundColor: p.isDark
-                            ? const Color(0xffa3e1cb)
-                            : const Color(0xff17483e),
+                        foregroundColor: p.accent,
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                       ),
                       onPressed: () =>
@@ -581,7 +606,7 @@ class _BookmarksModalState extends State<BookmarksModal> {
           onOpen: () => _open(mark),
           onEdit: () => _editBookmark(mark),
         );
-      }),
+      }, spacing: 0),
     ];
     Widget pane(String id, List<Widget> slivers) {
       final controller = _controllers.putIfAbsent(id, () => ScrollController());
@@ -602,19 +627,20 @@ class _BookmarksModalState extends State<BookmarksModal> {
             controller: controller,
             key: PageStorageKey('saved-$id'),
             primary: false,
-            slivers: [
-              ...slivers,
-              const SliverToBoxAdapter(child: SizedBox(height: 14)),
-            ],
+            slivers: slivers,
           ),
         ),
       );
     }
 
-    final maxHeight = (height * (height < 540 ? .95 : .80)).clamp(0.0, 840.0);
+    final compactEmpty = empty && width >= 610 && scale <= 16;
+    final maxHeight = (height * (height < 540 ? .95 : .82)).clamp(
+      0.0,
+      compactEmpty ? 302.0 + MediaQuery.paddingOf(context).bottom : 840.0,
+    );
     return GlassSheet(
       child: ColoredBox(
-        color: p.surface.withValues(alpha: .58),
+        color: p.surface.withValues(alpha: .93),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxHeight),
           child: SafeArea(
@@ -633,12 +659,12 @@ class _BookmarksModalState extends State<BookmarksModal> {
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
-                  _header(p),
+                  _header(p, inlineShortcut ? shortcut : null),
                   if (moved != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
                       child: Material(
-                        color: const Color(0xff17483e),
+                        color: AppPalette.evergreen,
                         borderRadius: BorderRadius.circular(18),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -646,7 +672,7 @@ class _BookmarksModalState extends State<BookmarksModal> {
                             children: [
                               const Icon(
                                 Icons.check_circle_outline_rounded,
-                                color: Color(0xffefd398),
+                                color: AppPalette.champagne,
                                 size: 19,
                               ),
                               const SizedBox(width: 8),
@@ -669,7 +695,7 @@ class _BookmarksModalState extends State<BookmarksModal> {
                                   alignment: Alignment.centerRight,
                                   child: TextButton(
                                     style: TextButton.styleFrom(
-                                      foregroundColor: const Color(0xffefd398),
+                                      foregroundColor: AppPalette.champagne,
                                     ),
                                     onPressed: () => _undoMove(moved),
                                     child: const FittedBox(
@@ -698,17 +724,19 @@ class _BookmarksModalState extends State<BookmarksModal> {
                         final split =
                             constraints.maxWidth >= 540 &&
                             MediaQuery.textScalerOf(context).scale(14) <= 22;
-                        final lastSurah =
-                            previous != null &&
-                                widget.onJumpToPreviousSurah != null
-                            ? _previous(previous, p)
-                            : null;
+                        final lastSurah = inlineShortcut ? null : shortcut;
                         if (!split) {
                           return Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               pane('all', [
-                                if (lastSurah != null) section(lastSurah),
+                                if (lastSurah != null)
+                                  section(
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 8),
+                                      child: lastSurah,
+                                    ),
+                                  ),
                                 ...positions,
                                 ...bookmarks,
                               ]),
@@ -753,12 +781,16 @@ class _BookmarksModalState extends State<BookmarksModal> {
     );
   }
 
-  Widget _rows(int count, Widget Function(int) buildRow) => SliverPadding(
+  Widget _rows(
+    int count,
+    Widget Function(int) buildRow, {
+    double spacing = 7,
+  }) => SliverPadding(
     padding: const EdgeInsets.symmetric(horizontal: 14),
     sliver: SliverList.builder(
       itemCount: count,
       itemBuilder: (_, index) => Padding(
-        padding: const EdgeInsets.only(bottom: 7),
+        padding: EdgeInsets.only(bottom: spacing),
         child: buildRow(index),
       ),
     ),

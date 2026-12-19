@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../utils/app_motion.dart';
+import '../utils/app_palette.dart';
 import 'quran_reminder.dart';
 
 class DailyReadingCard extends StatelessWidget {
@@ -18,17 +19,21 @@ class DailyReadingCard extends StatelessWidget {
     quranRecitationHadith,
     style: TextStyle(
       color: const Color(0xFFFFFCF2),
-      fontSize: compact ? (short ? 16 : 17) : 29,
-      height: 1.4,
+      fontFamily: 'Lora',
+      fontFamilyFallback: const ['Inter'],
+      fontSize: compact ? (short ? 17 : 19) : 29,
+      height: 1.5,
       fontWeight: FontWeight.w500,
-      letterSpacing: -.25,
+      fontVariations: const [FontVariation('wght', 500)],
+      letterSpacing: 0,
     ),
   );
   Widget get _attribution => Text(
     quranRecitationHadithAttribution,
     style: TextStyle(
-      color: const Color(0xffefd39e),
-      fontSize: compact ? 13 : 15,
+      color: AppPalette.champagne,
+      fontSize: compact ? 14 : 15,
+      fontWeight: FontWeight.w500,
       height: 1.45,
     ),
   );
@@ -75,13 +80,13 @@ class DailyReadingCard extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.bottomLeft,
           end: Alignment.topRight,
-          colors: [Color(0xff132f2d), Color(0xff23584d)],
+          colors: [Color(0xff0e332d), AppPalette.evergreen],
         ),
       ),
       child: SafeArea(
         top: false,
         bottom: onClose != null,
-        minimum: const EdgeInsets.fromLTRB(20, 12, 16, 20),
+        minimum: EdgeInsets.fromLTRB(22, onClose == null ? 18 : 12, 20, 22),
         child: LayoutBuilder(
           builder: (context, box) {
             final short = box.maxHeight < 160;
@@ -94,7 +99,7 @@ class DailyReadingCard extends StatelessWidget {
                 const Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: SizedBox(
-                    width: 38,
+                    width: 54,
                     child: Divider(color: Color(0xffb69b68), height: 1),
                   ),
                 ),
@@ -125,7 +130,7 @@ class DailyReadingCard extends StatelessWidget {
                   children: [
                     const Icon(
                       Icons.menu_book_rounded,
-                      color: Color(0xffefd39e),
+                      color: AppPalette.champagne,
                       size: 19,
                     ),
                     const SizedBox(width: 8),
@@ -136,8 +141,9 @@ class DailyReadingCard extends StatelessWidget {
                           context,
                         ).clamp(maxScaleFactor: 1.4),
                         style: const TextStyle(
-                          color: Color(0xffefd39e),
-                          fontWeight: FontWeight.w700,
+                          color: AppPalette.champagne,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
                         ),
                       ),
                     ),
@@ -157,7 +163,7 @@ class DailyReadingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => collapsed
       ? Material(
-          color: const Color(0xff173f38),
+          color: AppPalette.evergreen,
           elevation: 2,
           shadowColor: const Color(0x55203932),
           shape: const StadiumBorder(
@@ -177,11 +183,12 @@ class DailyReadingCard extends StatelessWidget {
                   onPressed: () => _open(context),
                   icon: const Icon(
                     Icons.menu_book_rounded,
-                    color: Color(0xffefd39e),
+                    color: AppPalette.champagne,
                     size: 19,
                   ),
                   label: const Text(
                     'Daily reminder',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -269,7 +276,7 @@ class DailyReadingCard extends StatelessWidget {
                   const SizedBox(height: 12),
                   const Text(
                     'One day at a time. Every return counts.',
-                    style: TextStyle(color: Color(0xffefd39e), fontSize: 12),
+                    style: TextStyle(color: AppPalette.champagne, fontSize: 12),
                   ),
                 ],
               ),

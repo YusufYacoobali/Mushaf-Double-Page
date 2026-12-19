@@ -131,6 +131,11 @@ void main() {
     await tester.pumpAndSettle();
     final scan = find.byKey(const ValueKey('companion-scan'));
     expect(scan, findsOneWidget);
+    final headerNext = find.descendant(
+      of: find.byType(AppBar),
+      matching: find.byTooltip('Next ayah'),
+    );
+    expect(headerNext, findsNothing);
     final translation = TranslationManager.getSurah(2);
     expect(find.text(translation[7]!), findsOneWidget);
     final frame = tester.getRect(scan);
@@ -158,6 +163,12 @@ void main() {
     expect(find.text(urdu[8]!), findsNothing);
     tester.view.physicalSize = const Size(844, 390);
     await tester.pumpAndSettle();
+    expect(headerNext, findsOneWidget);
+    final nextIcon = find.descendant(
+      of: headerNext,
+      matching: find.byIcon(Icons.chevron_left_rounded),
+    );
+    expect(tester.widget<Icon>(nextIcon).color, AppPalette.emerald.onAccent);
     expect(find.text('Reveal translation'), findsOneWidget);
     await tester.tap(find.text('Reveal translation'));
     await tester.pumpAndSettle();

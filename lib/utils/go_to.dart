@@ -266,7 +266,8 @@ class _GoToDialogState extends State<GoToDialog> {
       style: TextStyle(
         color: p.surfaceText,
         fontWeight: FontWeight.w600,
-        fontSize: 18,
+        fontSize: 20,
+        fontVariations: const [FontVariation('wght', 620)],
         fontFamilyFallback: const ['NotoNaskh'],
       ),
       onTap: () => field.selection = TextSelection(
@@ -310,7 +311,18 @@ class _GoToDialogState extends State<GoToDialog> {
           horizontal: 12,
           vertical: 14,
         ),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+        floatingLabelStyle: TextStyle(
+          color: p.surfaceText,
+          fontWeight: FontWeight.w600,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: p.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: p.accent, width: 1.6),
+        ),
       ),
     );
   }
@@ -318,8 +330,10 @@ class _GoToDialogState extends State<GoToDialog> {
   Widget _editionMenu(AppPalette p) => PopupMenuButton<MushafEdition>(
     tooltip: 'Page in another edition',
     color: p.surfaceRaised,
-    elevation: 0,
-    constraints: const BoxConstraints(minWidth: 270, maxWidth: 354),
+    elevation: 2,
+    shadowColor: p.shadow,
+    clipBehavior: Clip.antiAlias,
+    constraints: const BoxConstraints(minWidth: 294, maxWidth: 354),
     initialValue: _source,
     onSelected: _chooseEdition,
     shape: RoundedRectangleBorder(
@@ -334,17 +348,33 @@ class _GoToDialogState extends State<GoToDialog> {
         PopupMenuItem(
           key: ValueKey('edition-${source.id}'),
           value: source,
+          height: 58,
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  source.title,
-                  style: TextStyle(
-                    color: p.surfaceText,
-                    fontWeight: source == _source
-                        ? FontWeight.bold
-                        : FontWeight.w500,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      source.name,
+                      style: TextStyle(
+                        fontSize: 14,
+                        letterSpacing: 0,
+                        color: source == _source ? p.accent : p.surfaceText,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${source.lines} lines · pp. ${source.firstPrintedNumber}–${source.printedNumber(source.lastAyahPage)}${source == edition ? " · Your copy" : ""}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        letterSpacing: 0,
+                        color: p.surfaceMuted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               if (source == _source) ...[
@@ -359,7 +389,7 @@ class _GoToDialogState extends State<GoToDialog> {
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
-          Icon(Icons.swap_horiz_rounded, color: p.accent),
+          Icon(Icons.swap_horiz_rounded, color: p.gold),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -395,22 +425,36 @@ class _GoToDialogState extends State<GoToDialog> {
     final title = _byPage
         ? '${surahNameFromNumber(passage.firstSurah, _source.id)} · ${passage.reference}'
         : '${surahNameFromNumber(target.surah!, edition.id)} · ${passage.reference} · p. $printed';
-    final color = p.isDark ? const Color(0xffbcead8) : const Color(0xff17483e);
+    final color = p.accent;
     return Semantics(
       liveRegion: true,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: .075),
-          borderRadius: BorderRadius.circular(17),
+          color: p.accentSoft,
+          borderRadius: BorderRadius.circular(18),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.w700, color: color),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.menu_book_rounded, color: color, size: 20),
+                const SizedBox(width: 9),
+                Flexible(
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      letterSpacing: 0,
+                      color: color,
+                    ),
+                  ),
+                ),
+              ],
             ),
             if (passage.continued && _byPage)
               Text(
@@ -436,12 +480,14 @@ class _GoToDialogState extends State<GoToDialog> {
               Wrap(
                 alignment: WrapAlignment.center,
                 spacing: 6,
+                runSpacing: 4,
                 children: [
                   for (final option in passage.destinations)
                     ChoiceChip(
                       key: ValueKey('jump-leaf-${option.page}'),
                       showCheckmark: false,
                       selected: target.page == option.page,
+                      shape: const StadiumBorder(),
                       backgroundColor: p.surfaceRaised,
                       materialTapTargetSize: MaterialTapTargetSize.padded,
                       selectedColor: p.accent,
@@ -530,12 +576,19 @@ class _GoToDialogState extends State<GoToDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SegmentedButton<bool>(
-          showSelectedIcon: false,
+          showSelectedIcon: true,
+          selectedIcon: const Icon(Icons.check_rounded, size: 18),
           style: SegmentedButton.styleFrom(
             backgroundColor: p.surfaceRaised,
             foregroundColor: p.surfaceText,
-            selectedBackgroundColor: const Color(0xff17483e),
-            selectedForegroundColor: Colors.white,
+            selectedBackgroundColor: p.accentSoft,
+            selectedForegroundColor: p.accent,
+            textStyle: const TextStyle(
+              fontFamily: 'Inter',
+              fontWeight: FontWeight.w600,
+              fontSize: 15,
+              letterSpacing: 0,
+            ),
             side: BorderSide(color: p.border),
             minimumSize: const Size(48, 46),
           ),
@@ -568,7 +621,11 @@ class _GoToDialogState extends State<GoToDialog> {
             child: Text(
               'Or paste a reference like 2:255',
               textAlign: TextAlign.center,
-              style: TextStyle(color: p.surfaceText, fontSize: 12),
+              style: TextStyle(
+                color: p.surfaceMuted,
+                fontSize: 13,
+                letterSpacing: 0,
+              ),
             ),
           ),
         ],
@@ -603,9 +660,10 @@ class _GoToDialogState extends State<GoToDialog> {
         FilledButton.icon(
           style: FilledButton.styleFrom(
             minimumSize: const Size(0, 48),
-            backgroundColor: const Color(0xff17483e),
-            foregroundColor: Colors.white,
+            backgroundColor: p.accent,
+            foregroundColor: p.onAccent,
           ),
+          iconAlignment: IconAlignment.end,
           label: const Text('Go'),
           icon: const Icon(Icons.arrow_forward_rounded),
           onPressed: target == null ? null : go,
@@ -623,7 +681,7 @@ class _GoToDialogState extends State<GoToDialog> {
         readerOverlay: true,
         radius: 28,
         child: ColoredBox(
-          color: p.surface.withValues(alpha: .82),
+          color: p.surface.withValues(alpha: .96),
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
             child: Column(
@@ -635,11 +693,7 @@ class _GoToDialogState extends State<GoToDialog> {
                     Expanded(
                       child: Text(
                         'Go to',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: p.surfaceText,
-                        ),
+                        style: AppPalette.heading(25, color: p.surfaceText),
                       ),
                     ),
                     IconButton(
@@ -649,6 +703,7 @@ class _GoToDialogState extends State<GoToDialog> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
                 LayoutBuilder(
                   builder: (context, box) {
                     if (!wide || box.maxWidth < 515) {
@@ -657,7 +712,7 @@ class _GoToDialogState extends State<GoToDialog> {
                     return Row(
                       children: [
                         Expanded(child: controls),
-                        const SizedBox(width: 22),
+                        const SizedBox(width: 28),
                         Expanded(child: destination),
                       ],
                     );

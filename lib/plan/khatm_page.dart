@@ -4,6 +4,7 @@ import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
 import '../models/mushaf_edition.dart';
 import '../utils/app_palette.dart';
+import '../utils/app_motion.dart';
 import '../utils/juz_quarters.dart';
 import 'khatm_checkpoint.dart';
 import 'group_khatm.dart';
@@ -130,9 +131,13 @@ class _KhatmPageState extends State<KhatmPage> {
     final unreadable = _invalid;
     final reset = await showDialog<bool>(
       context: context,
+      animationStyle: AppMotion.style(context),
       builder: (dialog) => AlertDialog(
         scrollable: true,
         title: const Text('Clear this plan?'),
+        contentTextStyle: Theme.of(
+          dialog,
+        ).textTheme.bodyLarge?.copyWith(height: 1.5),
         content: Text(
           unreadable
               ? 'This removes the unreadable personal plan from this device. Your group stays as it is.'
@@ -140,7 +145,7 @@ class _KhatmPageState extends State<KhatmPage> {
         ),
 
         actions: [
-          TextButton(
+          FilledButton.tonal(
             onPressed: () => Navigator.pop(dialog, false),
             child: const Text('Keep plan'),
           ),
@@ -203,10 +208,21 @@ class _KhatmPageState extends State<KhatmPage> {
   );
 
   Widget _content(BuildContext context, AppPalette p, KhatmPlan? plan) {
+    final showIcons =
+        MediaQuery.sizeOf(context).width >= 350 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 16;
     final tabs = SegmentedButton<bool>(
-      segments: const [
-        ButtonSegment(value: false, label: Text('My plan')),
-        ButtonSegment(value: true, label: Text('Group')),
+      segments: [
+        ButtonSegment(
+          value: false,
+          icon: showIcons ? const Icon(Icons.person_outline_rounded) : null,
+          label: const Text('My plan'),
+        ),
+        ButtonSegment(
+          value: true,
+          icon: showIcons ? const Icon(Icons.groups_outlined) : null,
+          label: const Text('Group'),
+        ),
       ],
       selected: {_group},
       style: SegmentedButton.styleFrom(
@@ -214,7 +230,7 @@ class _KhatmPageState extends State<KhatmPage> {
         selectedForegroundColor: p.onAccent,
         selectedBackgroundColor: p.accent,
         backgroundColor: p.surfaceRaised,
-        side: BorderSide.none,
+        side: BorderSide(color: p.border),
         textStyle: const TextStyle(
           fontFamily: 'Inter',
           fontSize: 14,
@@ -276,7 +292,7 @@ class _KhatmPageState extends State<KhatmPage> {
         ),
         _note(
           context,
-          'The first reading covers ${ayahCount(plan.todayTotal)}. A break never moves your plan forward.',
+          'Start with ${ayahCount(plan.todayTotal)}. Your place stays saved if you take a break.',
         ),
       ],
       details: [
@@ -309,6 +325,9 @@ class _KhatmPageState extends State<KhatmPage> {
                               selected: _days == days,
                               child: OutlinedButton(
                                 style: OutlinedButton.styleFrom(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
                                   backgroundColor: _days == days
                                       ? p.accentSoft
                                       : null,
@@ -327,9 +346,29 @@ class _KhatmPageState extends State<KhatmPage> {
                                 onPressed: _saving
                                     ? null
                                     : () => setState(() => _days = days),
-                                child: Text(
-                                  '$days days',
-                                  textAlign: TextAlign.center,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    if (_days == days &&
+                                        width >=
+                                            MediaQuery.textScalerOf(
+                                              context,
+                                            ).scale(98)) ...[
+                                      const Icon(Icons.check_rounded, size: 16),
+                                      const SizedBox(width: 4),
+                                    ],
+                                    Flexible(
+                                      child: Text(
+                                        '$days days',
+                                        style: TextStyle(
+                                          fontWeight: _days == days
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -339,18 +378,16 @@ class _KhatmPageState extends State<KhatmPage> {
                   },
                 ),
                 const SizedBox(height: 18),
-                FilledButton(
+                FilledButton.icon(
                   onPressed: _saving ? null : () => _save(plan),
-                  child: const Text('Start plan'),
+                  icon: const Icon(Icons.menu_book_rounded),
+                  label: const Text('Start plan'),
                 ),
               ],
             ),
           ),
         ),
-        _note(
-          context,
-          'Save your place at any ayah, or check off a quarter or an entire day.',
-        ),
+        _note(context, 'Mark any ayah, quarter or day as read.'),
       ],
     );
   }
@@ -377,7 +414,7 @@ class _KhatmPageState extends State<KhatmPage> {
               : 'Day ${plan.day} of ${plan.days}',
           title: plan.complete ? 'Khatm complete' : partLabel(start, end),
           detail: plan.complete
-              ? 'You’ve marked every portion of the Quran as read.'
+              ? 'You’ve marked all 30 juz as read.'
               : '${namedVerse(day.first, widget.mushaf)} to ${namedVerse(day.last, widget.mushaf)}',
           plan: plan,
         ),
@@ -402,9 +439,10 @@ class _KhatmPageState extends State<KhatmPage> {
         ],
         if (plan.complete) ...[
           const SizedBox(height: 12),
-          TextButton(
+          FilledButton.icon(
             onPressed: _saving ? null : _reset,
-            child: const Text('Start a new plan'),
+            icon: const Icon(Icons.restart_alt_rounded),
+            label: const Text('Start a new plan'),
           ),
         ],
       ],
@@ -415,7 +453,12 @@ class _KhatmPageState extends State<KhatmPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
+                  padding: EdgeInsets.fromLTRB(
+                    18,
+                    short ? 13 : 18,
+                    18,
+                    short ? 10 : 12,
+                  ),
                   child: Text(
                     '${ayahCount(plan.remainingToday)} left today',
                     style: _title(p),
@@ -452,8 +495,8 @@ class _KhatmPageState extends State<KhatmPage> {
           ),
           _note(
             context,
-            'Tap a range to read. Check off each quarter in order. '
-            'The $convention divisions stay the same across editions.',
+            'Tap a range to read. Mark quarters in order. '
+            '$convention divisions stay fixed across editions.',
           ),
           TextButton(
             onPressed: _saving ? null : _reset,
@@ -464,7 +507,7 @@ class _KhatmPageState extends State<KhatmPage> {
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: 18,
-                vertical: short ? 12 : 18,
+                vertical: short ? 10 : 18,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -486,6 +529,10 @@ class _KhatmPageState extends State<KhatmPage> {
                                   horizontal: 10,
                                 ),
                                 minimumSize: const Size(48, 48),
+                                backgroundColor: p.surfaceRaised,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(15),
+                                ),
                               ),
                               onPressed: () => Navigator.pop<ReadingRange>(
                                 context,
@@ -522,7 +569,7 @@ class _KhatmPageState extends State<KhatmPage> {
     final label = 'Juz ${i ~/ 4 + 1} · Part ${i % 4 + 1}';
     final ref = '${verseRef(range.first)} – ${verseRef(range.last)}';
     return Material(
-      color: current ? p.accentSoft.withValues(alpha: .55) : Colors.transparent,
+      color: current ? p.accentSoft : Colors.transparent,
       child: InkWell(
         onTap: () => Navigator.pop<ReadingRange>(context, range),
         child: Row(
@@ -540,7 +587,17 @@ class _KhatmPageState extends State<KhatmPage> {
                       style: TextStyle(
                         color: current ? p.accent : p.surfaceMuted,
                         fontWeight: FontWeight.w600,
-                        fontSize: 12,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      ref,
+                      style: TextStyle(
+                        fontSize: current ? 18 : 16,
+                        fontWeight: current ? FontWeight.w700 : FontWeight.w500,
+                        color: current ? p.accent : p.surfaceText,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                     if (current)
@@ -549,17 +606,9 @@ class _KhatmPageState extends State<KhatmPage> {
                         style: TextStyle(
                           color: p.accent,
                           fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                    const SizedBox(height: 3),
-                    Text(
-                      ref,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: current ? FontWeight.w700 : FontWeight.w500,
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -607,20 +656,16 @@ class _KhatmPageState extends State<KhatmPage> {
     );
   }
 
-  TextStyle _title(AppPalette p) => TextStyle(
-    fontSize: 18,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -.4,
-    color: p.surfaceText,
-  );
+  TextStyle _title(AppPalette p) =>
+      AppPalette.heading(21, color: p.surfaceText);
 
   Widget _note(BuildContext context, String text) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 16, 12, 4),
     child: Text(
       text,
       style: TextStyle(
-        fontSize: 13,
-        color: AppPalette.of(context).text,
+        fontSize: 14,
+        color: AppPalette.of(context).muted,
         height: 1.5,
       ),
       textAlign: TextAlign.center,

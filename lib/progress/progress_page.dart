@@ -147,6 +147,7 @@ class _ProgressPageState extends State<ProgressPage>
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final wide = constraints.maxWidth > 650;
+                  final compact = MediaQuery.sizeOf(context).height < 480;
                   final log = _log;
                   final journal = log == null
                       ? null
@@ -170,54 +171,56 @@ class _ProgressPageState extends State<ProgressPage>
                           'Couldn’t open your reading log. Try again.',
                         ),
                       );
-                  final calendar = Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ActivityCalendar(
-                        dates: stats.activityDates,
-                        logged: {
-                          for (final entry in log?.entries ?? <Passage>[])
-                            entry.day,
-                        },
-                        onSelect: journal == null
-                            ? null
-                            : (day) => journal.open(context, day: day),
-                        today: _today,
-                        month: _month,
-                        onMonthChanged: (month) =>
-                            setState(() => _month = month),
-                      ),
-                      const SizedBox(height: 14),
-                      if (!wide) ...[reading, const SizedBox(height: 14)],
-                      GlassPanel(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 18,
-                            horizontal: 20,
-                          ),
-                          child: Row(
-                            children: [
-                              _streakFigure(
-                                palette,
-                                stats.currentStreak,
-                                'Current streak',
-                              ),
-                              Container(
-                                width: 1,
-                                height: 40,
-                                color: palette.accent.withValues(alpha: .3),
-                              ),
-                              _streakFigure(
-                                palette,
-                                stats.bestStreak,
-                                'Best streak',
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+                  final calendar = ActivityCalendar(
+                    dates: stats.activityDates,
+                    logged: {
+                      for (final entry in log?.entries ?? <Passage>[])
+                        entry.day,
+                    },
+                    onSelect: journal == null
+                        ? null
+                        : (day) => journal.open(context, day: day),
+                    today: _today,
+                    month: _month,
+                    onMonthChanged: (month) => setState(() => _month = month),
                   );
+                  final streak = GlassPanel(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: compact ? 7 : 15,
+                        horizontal: 16,
+                      ),
+                      child: Row(
+                        children: [
+                          _streakFigure(
+                            palette,
+                            stats.currentStreak,
+                            'Current streak',
+                          ),
+                          Container(
+                            width: 1,
+                            height: 40,
+                            color: palette.accent.withValues(alpha: .3),
+                          ),
+                          _streakFigure(
+                            palette,
+                            stats.bestStreak,
+                            'Best streak',
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                  final returnButton = FilledButton.icon(
+                    onPressed: () =>
+                        Navigator.popUntil(context, (route) => route.isFirst),
+                    icon: const Icon(Icons.menu_book_outlined),
+                    label: const Text(
+                      'Return to the Quran',
+                      textAlign: TextAlign.center,
+                    ),
+                  );
+
                   final totals = _Totals(stats: stats, wide: wide);
                   final quote = DailyReadingCard(
                     compact: true,
@@ -237,26 +240,15 @@ class _ProgressPageState extends State<ProgressPage>
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  calendar,
-                                  const SizedBox(height: 14),
-                                  totals.appUse(context),
-                                  const SizedBox(height: 14),
-                                  quote,
-                                ],
-                              ),
-                            ),
+                            Expanded(child: calendar),
                             const SizedBox(width: 18),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   reading,
-                                  const SizedBox(height: 20),
-                                  totals,
+                                  SizedBox(height: compact ? 10 : 14),
+                                  streak,
                                 ],
                               ),
                             ),
@@ -264,23 +256,36 @@ class _ProgressPageState extends State<ProgressPage>
                         )
                       else ...[
                         calendar,
-                        const SizedBox(height: 24),
-                        totals,
-                        const SizedBox(height: 16),
-                        quote,
+                        const SizedBox(height: 14),
+                        reading,
+                        const SizedBox(height: 14),
+                        streak,
                       ],
-                      const SizedBox(height: 18),
-                      FilledButton.icon(
-                        onPressed: () => Navigator.popUntil(
-                          context,
-                          (route) => route.isFirst,
-                        ),
-                        icon: const Icon(Icons.menu_book_outlined),
-                        label: const Text(
-                          'Return to the Quran',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
+                      const SizedBox(height: 24),
+                      totals,
+                      const SizedBox(height: 16),
+                      if (wide)
+                        Row(
+                          children: [
+                            Expanded(child: quote),
+                            const SizedBox(width: 18),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  totals.appUse(context),
+                                  const SizedBox(height: 14),
+                                  returnButton,
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      else ...[
+                        quote,
+                        const SizedBox(height: 18),
+                        returnButton,
+                      ],
                     ],
                   );
                 },
@@ -297,9 +302,9 @@ class _ProgressPageState extends State<ProgressPage>
             '$days ${days == 1 ? 'day' : 'days'}',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: palette.text,
-              fontSize: 23,
-              letterSpacing: -.6,
+              color: palette.accent,
+              fontSize: 24,
+              fontFeatures: const [FontFeature.tabularFigures()],
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -308,8 +313,9 @@ class _ProgressPageState extends State<ProgressPage>
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: palette.text.withValues(alpha: .8),
-              fontSize: 13,
+              color: palette.text.withValues(alpha: .85),
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],
@@ -338,14 +344,10 @@ class _ProgressPageState extends State<ProgressPage>
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'About these numbers',
-                    style: TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -.5,
-                    ),
+                    style: AppPalette.heading(23),
                   ),
                 ),
                 const CloseButton(),
@@ -367,22 +369,22 @@ class _ProgressPageState extends State<ProgressPage>
                       (
                         Icons.calendar_today_outlined,
                         'Active days',
-                        'Gold marks days you opened the reader or listened. The ring marks today. Consecutive active days form a streak.',
+                        'Gold marks days you read or listened. The ring marks today. Active days in a row form a streak.',
                       ),
                       (
                         Icons.bookmark_added_outlined,
                         'What I read',
-                        'Dots mark passages you logged. These entries do not change your streak. Each repeat of an ayah counts as a reread.',
+                        'Dots mark logged passages. Logging keeps your streak unchanged. Each repeated ayah counts as a reread.',
                       ),
                       (
                         Icons.auto_stories_outlined,
                         'Reader',
-                        'Page visits include revisits. Reader time counts when the reader is visible. Translations count after about two seconds on screen.',
+                        'Revisits count. Time runs while the reader is visible. Translations count after about two seconds on screen.',
                       ),
                       (
                         Icons.headphones_rounded,
                         'Listening',
-                        'A play counts once 90% of an ayah has played. Replays count again. Distinct ayahs and surahs count each reference once.',
+                        'Each play counts at 90% of the ayah, including replays. Distinct totals count each ayah or surah once.',
                       ),
                       (
                         Icons.schedule_rounded,
@@ -402,7 +404,8 @@ class _ProgressPageState extends State<ProgressPage>
                                 Expanded(
                                   child: Text(
                                     label,
-                                    style: const TextStyle(
+                                    style: TextStyle(
+                                      color: p.accent,
                                       fontWeight: FontWeight.w600,
                                       fontSize: 16,
                                     ),
@@ -411,7 +414,14 @@ class _ProgressPageState extends State<ProgressPage>
                               ],
                             ),
                             const SizedBox(height: 5),
-                            Text(text, style: const TextStyle(height: 1.4)),
+                            Text(
+                              text,
+                              style: TextStyle(
+                                color: p.surfaceText,
+                                fontSize: 14.5,
+                                height: 1.45,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -445,6 +455,17 @@ class _Totals extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final since = stats.since;
+    final reading = _group(context, Icons.auto_stories_outlined, 'Reader', [
+      ('Time in reader', _time(stats.readingSeconds)),
+      ('Pages opened', _number(stats.pagesOpened)),
+      ('Translations viewed', _number(stats.translationsRead)),
+    ]);
+    final listening = _group(context, Icons.headphones_rounded, 'Listening', [
+      ('Listening time', _time(stats.listeningSeconds)),
+      ('Ayah plays', _number(stats.ayahsListened)),
+      ('Distinct ayahs', _number(stats.uniqueAyahs)),
+      ('Distinct surahs', _number(stats.surahsListened)),
+    ]);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -452,12 +473,7 @@ class _Totals extends StatelessWidget {
           padding: const EdgeInsetsDirectional.only(start: 5),
           child: Text(
             'All activity',
-            style: TextStyle(
-              color: p.text,
-              fontWeight: FontWeight.w600,
-              fontSize: 21,
-              letterSpacing: -.5,
-            ),
+            style: AppPalette.heading(23, color: p.text),
           ),
         ),
         const SizedBox(height: 3),
@@ -467,23 +483,29 @@ class _Totals extends StatelessWidget {
             since == null
                 ? 'On this device'
                 : 'On this device since ${MaterialLocalizations.of(context).formatShortDate(since)}',
-            style: TextStyle(fontSize: 13, color: p.text.withValues(alpha: .8)),
+            style: TextStyle(
+              fontSize: 14,
+              color: p.text.withValues(alpha: .82),
+            ),
           ),
         ),
         const SizedBox(height: 14),
-        _group(context, Icons.auto_stories_outlined, 'Reader', [
-          ('Pages opened', _number(stats.pagesOpened)),
-          ('Time in reader', _time(stats.readingSeconds)),
-          ('Translations viewed', _number(stats.translationsRead)),
-        ]),
-        const SizedBox(height: 12),
-        _group(context, Icons.headphones_rounded, 'Listening', [
-          ('Listening time', _time(stats.listeningSeconds)),
-          ('Ayah plays', _number(stats.ayahsListened)),
-          ('Distinct ayahs', _number(stats.uniqueAyahs)),
-          ('Distinct surahs', _number(stats.surahsListened)),
-        ]),
-        if (!wide) ...[const SizedBox(height: 12), appUse(context)],
+        if (wide)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: reading),
+              const SizedBox(width: 18),
+              Expanded(child: listening),
+            ],
+          )
+        else ...[
+          reading,
+          const SizedBox(height: 12),
+          listening,
+          const SizedBox(height: 12),
+          appUse(context),
+        ],
       ],
     );
   }
@@ -502,7 +524,7 @@ class _Totals extends StatelessWidget {
   ) {
     final p = AppPalette.of(context);
     final large = MediaQuery.textScalerOf(context).scale(16) > 21;
-    final accent = p.isDark ? p.accent : const Color(0xff195044);
+    final accent = p.accent;
     return GlassPanel(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
@@ -519,13 +541,13 @@ class _Totals extends StatelessWidget {
                     style: TextStyle(
                       color: accent,
                       fontWeight: FontWeight.w600,
-                      fontSize: 16,
+                      fontSize: 17,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            Divider(height: 18, color: p.accent.withValues(alpha: .17)),
             for (final (label, value) in figures)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -540,7 +562,7 @@ class _Totals extends StatelessWidget {
   Widget _figure(AppPalette p, String label, String value, bool large) {
     final title = Text(
       label,
-      style: TextStyle(color: p.text.withValues(alpha: .85), fontSize: 14),
+      style: TextStyle(color: p.text.withValues(alpha: .87), fontSize: 14.5),
     );
     final number = Text(
       value,
@@ -548,7 +570,6 @@ class _Totals extends StatelessWidget {
         color: p.text,
         fontSize: 18,
         fontWeight: FontWeight.w600,
-        letterSpacing: -.4,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );

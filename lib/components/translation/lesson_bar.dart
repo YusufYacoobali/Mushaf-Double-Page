@@ -218,7 +218,13 @@ class _LessonBarState extends State<LessonBar> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       sheetAnimationStyle: AppMotion.style(context),
-      builder: (ctx) => _LessonSheet(list: list, here: widget.here),
+      builder: (ctx) => _LessonSheet(
+        list: list,
+        here: widget.here,
+        onSaved: (updated) {
+          if (mounted) setState(() => _list = updated);
+        },
+      ),
     );
     if (!mounted) return;
     if (stop != null) widget.onOpen(stop);
@@ -232,7 +238,7 @@ class _LessonBarState extends State<LessonBar> {
     final saved = list?.contains(here.verse) ?? false;
     final chip = '${here.verse.$1}:${here.verse.$2}';
     return Material(
-      color: const Color(0xff17473e),
+      color: AppPalette.evergreen,
       borderRadius: BorderRadius.circular(22),
       child: LayoutBuilder(
         builder: (context, box) {
@@ -264,7 +270,9 @@ class _LessonBarState extends State<LessonBar> {
                       Icon(
                         icon,
                         size: 20,
-                        color: tap == null ? Colors.white54 : color,
+                        color: tap == null
+                            ? Colors.white54
+                            : AppPalette.champagne,
                       ),
                       if (!compact) ...[
                         const SizedBox(width: 6),
@@ -276,6 +284,10 @@ class _LessonBarState extends State<LessonBar> {
                             style: TextStyle(
                               color: tap == null ? Colors.white54 : color,
                               fontSize: 14,
+                              fontFamily: 'Inter',
+                              fontVariations: const [
+                                FontVariation('wght', 580),
+                              ],
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -288,6 +300,10 @@ class _LessonBarState extends State<LessonBar> {
             );
           }
 
+          const divider = SizedBox(
+            height: 22,
+            child: VerticalDivider(color: Colors.white24),
+          );
           return Row(
             children: [
               action(
@@ -296,6 +312,7 @@ class _LessonBarState extends State<LessonBar> {
                 'Go to ayah or page',
                 _jump,
               ),
+              divider,
               if (_error) ...[
                 action(
                   'Retry',
@@ -320,6 +337,7 @@ class _LessonBarState extends State<LessonBar> {
                   list == null || _busy ? null : () => _save(list.toggle(here)),
                   gold: saved,
                 ),
+                divider,
                 action(
                   'List · ${list?.stops.length ?? 0}',
                   Icons.format_list_numbered_rounded,
@@ -336,9 +354,14 @@ class _LessonBarState extends State<LessonBar> {
 }
 
 class _LessonSheet extends StatefulWidget {
-  const _LessonSheet({required this.list, required this.here});
+  const _LessonSheet({
+    required this.list,
+    required this.here,
+    required this.onSaved,
+  });
   final LessonList list;
   final LessonStop here;
+  final ValueChanged<LessonList> onSaved;
   @override
   State<_LessonSheet> createState() => _LessonSheetState();
 }
@@ -354,6 +377,7 @@ class _LessonSheetState extends State<_LessonSheet> {
     setState(() => _busy = true);
     final saved = await next.save();
     if (!mounted) return;
+    if (saved) widget.onSaved(next);
     setState(() {
       _busy = false;
       if (saved) {
@@ -382,6 +406,9 @@ class _LessonSheetState extends State<_LessonSheet> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: const Text('Clear list'),
           ),
         ],
@@ -430,11 +457,7 @@ class _LessonSheetState extends State<_LessonSheet> {
                         Expanded(
                           child: Text(
                             'Lesson passages',
-                            style: TextStyle(
-                              color: p.text,
-                              fontSize: 21,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: AppPalette.heading(22, color: p.surfaceText),
                           ),
                         ),
                         IconButton(
@@ -448,7 +471,7 @@ class _LessonSheetState extends State<_LessonSheet> {
                       rows.isEmpty
                           ? 'Use Go to for the teacher’s ayah or printed page. Tap Keep to collect references here, in lesson order.'
                           : 'Tap an ayah to revisit it. This list stays on your device.',
-                      style: TextStyle(color: p.surfaceText, height: 1.5),
+                      style: TextStyle(color: p.surfaceMuted, height: 1.5),
                     ),
                     if (stops.isNotEmpty) ...[
                       const SizedBox(height: 12),
@@ -463,6 +486,11 @@ class _LessonSheetState extends State<_LessonSheet> {
                           ),
                           TextButton(
                             onPressed: _busy ? null : _clear,
+                            style: TextButton.styleFrom(
+                              foregroundColor: Theme.of(
+                                context,
+                              ).colorScheme.error,
+                            ),
                             child: const Text('Clear list'),
                           ),
                         ],

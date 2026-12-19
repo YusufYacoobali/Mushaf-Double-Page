@@ -140,8 +140,38 @@ class _EditionPreviewState extends State<EditionPreview> {
     }
   }
 
-  Color _ink(AppPalette p) =>
-      p.isDark ? const Color(0xff93d5c0) : const Color(0xff155748);
+  final _sample = GlobalKey();
+  final _zoom = TransformationController();
+  Size? _screen;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final size = MediaQuery.sizeOf(context);
+    if (size != _screen) _zoom.value = Matrix4.identity();
+    _screen = size;
+  }
+
+  @override
+  void dispose() {
+    _zoom.dispose();
+    super.dispose();
+  }
+
+  // Offer the same close inspection to readers who cannot pinch. Keep
+  // the actual scan unobstructed and use the same pan limits for both.
+  void _toggleZoom() {
+    final viewport = _sample.currentContext?.size;
+    if (viewport == null) return;
+    if (_zoom.value.getMaxScaleOnAxis() > 1.001) {
+      _zoom.value = Matrix4.identity();
+      return;
+    }
+    final center = viewport.center(Offset.zero);
+    _zoom.value = Matrix4.identity()
+      ..translateByDouble(-center.dx, -center.dy, 0, 1)
+      ..scaleByDouble(2, 2, 1, 1);
+  }
 
   Widget _notice(String message, AppPalette p, {bool error = false}) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
@@ -151,11 +181,10 @@ class _EditionPreviewState extends State<EditionPreview> {
         message,
         textAlign: TextAlign.center,
         style: TextStyle(
-          fontSize: error ? 14 : 13,
-          height: 1.4,
-          color: error
-              ? Theme.of(context).colorScheme.error
-              : Color.lerp(p.surfaceMuted, p.surfaceText, .5),
+          fontSize: 14,
+          letterSpacing: 0,
+          height: 1.42,
+          color: error ? Theme.of(context).colorScheme.error : p.surfaceMuted,
         ),
       ),
     ),
@@ -176,9 +205,9 @@ class _EditionPreviewState extends State<EditionPreview> {
           children: [
             Semantics(
               header: true,
-              child: const Text(
+              child: Text(
                 'Remove download?',
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+                style: AppPalette.heading(24, color: p.surfaceText),
               ),
             ),
             const SizedBox(height: 16),
@@ -201,6 +230,7 @@ class _EditionPreviewState extends State<EditionPreview> {
                     edition.title,
                     style: TextStyle(
                       color: p.surfaceText,
+                      fontSize: 15.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -212,7 +242,12 @@ class _EditionPreviewState extends State<EditionPreview> {
               edition.legacy
                   ? 'Madani Classic is no longer available to download. Your bookmarks, reading progress and audio will stay on this device.'
                   : 'Only the page files will be removed. Your bookmarks, reading progress and audio will stay. You can download the pages again.',
-              style: TextStyle(color: p.surfaceText, height: 1.45),
+              style: TextStyle(
+                color: p.surfaceText,
+                height: 1.52,
+                fontSize: 14.5,
+                letterSpacing: 0,
+              ),
             ),
             const SizedBox(height: 18),
             Row(
@@ -265,18 +300,20 @@ class _EditionPreviewState extends State<EditionPreview> {
     // which page will be replaced by turning off a switch.
     Widget choice(bool resume, String label) => RadioListTile<bool>(
       value: resume,
-      activeColor: _ink(p),
+      visualDensity: const VisualDensity(vertical: -1),
+      activeColor: p.accent,
       selected: resume == _resume,
-      selectedTileColor: _ink(p).withValues(alpha: .09),
+      selectedTileColor: p.accent.withValues(alpha: .09),
       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: Text(
         label,
         style: TextStyle(
-          color: resume == _resume ? _ink(p) : p.surfaceText,
-          fontSize: 14,
+          color: resume == _resume ? p.accent : p.surfaceText,
+          fontSize: 14.5,
+          letterSpacing: 0,
           height: 1.3,
-          fontWeight: resume == _resume ? FontWeight.w700 : FontWeight.w500,
+          fontWeight: resume == _resume ? FontWeight.w600 : FontWeight.w500,
         ),
       ),
     );
@@ -297,7 +334,7 @@ class _EditionPreviewState extends State<EditionPreview> {
           const SizedBox(height: 6),
           _notice(
             _resume
-                ? 'Both reading positions stay saved. Your Quran bookmarks carry over.'
+                ? 'Both positions and Quran bookmarks stay saved.'
                 : 'This replaces your saved 1441H position with page $classic. Your Classic copy stays unchanged.',
             p,
           ),
@@ -327,7 +364,7 @@ class _EditionPreviewState extends State<EditionPreview> {
   Widget _actions(AppPalette p) {
     final edition = widget.edition;
     final progress = _progress;
-    final ink = _ink(p);
+    final ink = p.accent;
     final canChoose =
         !edition.legacy && (!widget.current || _damaged || widget.recovering);
     final removable =
@@ -378,7 +415,10 @@ class _EditionPreviewState extends State<EditionPreview> {
         ] else ...[
           if (!edition.legacy && !widget.offer && !_damaged)
             TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: ink),
+              style: TextButton.styleFrom(
+                foregroundColor: ink,
+                minimumSize: const Size(48, 48),
+              ),
               onPressed: () => _compare(p),
               icon: const Icon(Icons.compare_rounded, size: 20),
               label: const Text(
@@ -387,7 +427,7 @@ class _EditionPreviewState extends State<EditionPreview> {
               ),
             )
           else
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
           if (_error != null) _notice(_error!, p, error: true),
           if (widget.classicPage case final int original) _upgrade(original, p),
           if (_installed && !widget.offer && widget.classicPage == null)
@@ -399,14 +439,14 @@ class _EditionPreviewState extends State<EditionPreview> {
             ),
           if (!_installed && canChoose)
             _notice(
-              'Allow about ${edition.installationMB} MB of free space to install.',
+              'Needs about ${edition.installationMB} MB of free space.',
               p,
             ),
           if (canChoose)
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: ink,
-                foregroundColor: p.isDark ? p.surface : Colors.white,
+                foregroundColor: p.onAccent,
                 minimumSize: const Size(48, 50),
               ),
               onPressed: widget.checking ? null : _use,
@@ -448,24 +488,53 @@ class _EditionPreviewState extends State<EditionPreview> {
     final palette = AppPalette.of(context);
     final size = MediaQuery.sizeOf(context);
     final wide = size.width >= 540 && size.width > size.height;
-    final title = Semantics(
-      header: true,
-      child: Text(
-        edition.title,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: palette.surfaceText,
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
+    final title = Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              edition.title,
+              style: AppPalette.heading(
+                wide ? 22 : 20,
+                color: palette.surfaceText,
+              ),
+            ),
+          ),
         ),
-      ),
+        const SizedBox(width: 6),
+        ValueListenableBuilder<Matrix4>(
+          valueListenable: _zoom,
+          builder: (_, matrix, _) {
+            final enlarged = matrix.getMaxScaleOnAxis() > 1.001;
+            return IconButton.filledTonal(
+              style: IconButton.styleFrom(
+                foregroundColor: palette.accent,
+                backgroundColor: palette.accentSoft,
+              ),
+              onPressed: _toggleZoom,
+              tooltip: enlarged ? 'Reset sample zoom' : 'Zoom sample',
+              icon: Icon(
+                enlarged ? Icons.zoom_out_map_rounded : Icons.zoom_in_rounded,
+              ),
+            );
+          },
+        ),
+      ],
     );
-    final preview = InteractiveViewer(
-      maxScale: 5,
-      child: Image.asset(
-        edition.preview,
-        fit: BoxFit.contain,
-        semanticLabel: 'Sample page. Pinch to zoom.',
+    final preview = Center(
+      child: AspectRatio(
+        aspectRatio: edition.aspectRatio,
+        child: InteractiveViewer(
+          key: _sample,
+          transformationController: _zoom,
+          maxScale: 5,
+          child: Image.asset(
+            edition.preview,
+            fit: BoxFit.contain,
+            semanticLabel: 'Sample page. Pinch to zoom.',
+          ),
+        ),
       ),
     );
     final actions = _actions(palette);
@@ -488,25 +557,25 @@ class _EditionPreviewState extends State<EditionPreview> {
               ),
               backgroundColor: Colors.transparent,
               constraints: BoxConstraints(
-                maxWidth: wide ? 700 : 440,
+                maxWidth: wide ? 740 : 440,
                 maxHeight: 870,
               ),
               elevation: 0,
               child: GlassPanel(
                 floating: true,
                 radius: 30,
-                child: ColoredBox(
-                  color: palette.surface.withValues(alpha: .72),
+                child: Material(
+                  color: palette.surfaceRaised.withValues(alpha: .94),
                   child: wide
                       ? Padding(
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.fromLTRB(20, 12, 24, 12),
                           child: Row(
                             children: [
                               Expanded(
                                 flex: 4,
                                 child: SizedBox.expand(child: preview),
                               ),
-                              const SizedBox(width: 14),
+                              const SizedBox(width: 24),
                               Expanded(
                                 flex: 6,
                                 child: SingleChildScrollView(
@@ -517,7 +586,7 @@ class _EditionPreviewState extends State<EditionPreview> {
                           ),
                         )
                       : SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+                          padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -525,6 +594,7 @@ class _EditionPreviewState extends State<EditionPreview> {
                               title,
                               const SizedBox(height: 14),
                               SizedBox(height: sampleHeight, child: preview),
+                              const SizedBox(height: 8),
                               actions,
                             ],
                           ),

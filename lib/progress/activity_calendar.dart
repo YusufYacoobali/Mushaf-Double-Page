@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/app_palette.dart';
 
 /// Dates are local calendar days stored at UTC midnight to avoid DST shifts.
 /// The reader and audio both contribute a day, deduplicated by JourneyStore.
@@ -19,8 +20,8 @@ class ActivityCalendar extends StatelessWidget {
   final DateTime month;
   final ValueChanged<DateTime> onMonthChanged;
 
-  static const _gold = Color(0xffefd39e);
-  static const _ink = Color(0xff143932);
+  static const _gold = AppPalette.champagne;
+  static const _ink = Color(0xff0e332d);
 
   @override
   Widget build(BuildContext context) {
@@ -47,37 +48,31 @@ class ActivityCalendar extends StatelessWidget {
               ? 'No activity recorded'
               : 'No reader or listening activity')
         : '$count active ${count == 1 ? 'day' : 'days'}';
-    final titles = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final titles = Text(
+      heading,
+      style: AppPalette.heading(
+        compact ? 22 : 24,
+        color: const Color(0xfffffcf4),
+      ),
+    );
+    Widget legend(Color color, String label) => Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          heading,
-          style: const TextStyle(
-            fontSize: 23,
-            letterSpacing: -.6,
-            fontWeight: FontWeight.w600,
-            color: Color(0xfffffbf2),
-          ),
+        DecoratedBox(
+          decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+          child: const SizedBox.square(dimension: 8),
         ),
-        const SizedBox(height: 5),
-        Row(
-          children: [
-            const DecoratedBox(
-              decoration: BoxDecoration(shape: BoxShape.circle, color: _gold),
-              child: SizedBox.square(dimension: 9),
+        const SizedBox(width: 7),
+        Flexible(
+          child: Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 14,
+              height: 1.35,
+              fontWeight: FontWeight.w500,
             ),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Text(
-                summary,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: _gold,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ],
     );
@@ -105,7 +100,7 @@ class ActivityCalendar extends StatelessWidget {
               foregroundColor: Colors.white,
               disabledForegroundColor: Colors.white54,
               disabledBackgroundColor: Colors.white.withValues(alpha: .05),
-              minimumSize: const Size.square(42),
+              minimumSize: const Size.square(44),
             ),
             tooltip: label,
             onPressed: enabled ? () => onMonthChanged(date) : null,
@@ -119,12 +114,12 @@ class ActivityCalendar extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: [Color(0xff246153), _ink],
+          colors: [Color(0xff206052), AppPalette.evergreen, _ink],
         ),
         border: Border.all(color: const Color(0x556b977a)),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x3211372d),
+            color: Color(0x2111372d),
             blurRadius: 16,
             offset: Offset(0, 5),
           ),
@@ -133,7 +128,7 @@ class ActivityCalendar extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           15,
-          compact ? 13 : 20,
+          compact ? 10 : 15,
           15,
           compact ? 13 : 18,
         ),
@@ -153,6 +148,21 @@ class ActivityCalendar extends StatelessWidget {
                         controls,
                       ],
                     ),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 5, top: 4),
+              child: Wrap(
+                spacing: 18,
+                runSpacing: 5,
+                children: [
+                  legend(_gold, summary),
+                  if (marked > 0)
+                    legend(
+                      Colors.white,
+                      '$marked ${marked == 1 ? "day" : "days"} logged',
+                    ),
+                ],
+              ),
             ),
             SizedBox(height: compact ? 9 : 16),
             Semantics(
@@ -174,7 +184,7 @@ class ActivityCalendar extends StatelessWidget {
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xffbed4ca),
+                                color: Color(0xffcce0d9),
                               ),
                             ),
                           ),
@@ -203,22 +213,17 @@ class ActivityCalendar extends StatelessWidget {
                 ],
               ),
             ),
-            if (!todayInMonth || marked > 0 || onSelect != null)
+            if (!todayInMonth || marked == 0 && onSelect != null)
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  if (marked > 0 || onSelect != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(6, 10, 0, 4),
+                  if (marked == 0 && onSelect != null)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(6, 10, 0, 4),
                       child: Text(
-                        marked > 0
-                            ? '●   Passages logged on $marked ${marked == 1 ? 'day' : 'days'}'
-                            : 'Tap a date to log your reading',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Colors.white,
-                        ),
+                        'Tap a date to log your reading',
+                        style: TextStyle(fontSize: 14, color: Colors.white),
                       ),
                     ),
                   if (!todayInMonth)
@@ -279,21 +284,22 @@ class ActivityCalendar extends StatelessWidget {
                 alignment: Alignment.center,
                 children: [
                   Padding(
-                    padding: EdgeInsets.only(bottom: hasLog ? 7 : 0),
+                    padding: EdgeInsets.fromLTRB(3, 0, 3, hasLog ? 7 : 0),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
                         '$number',
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: compact ? 14 : 15,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                           height: 1,
                           fontWeight: active
-                              ? FontWeight.w700
+                              ? FontWeight.w600
                               : FontWeight.w500,
                           color: active
                               ? _ink
                               : future
-                              ? const Color(0xff9bb6ac)
+                              ? const Color(0xffb1cec5)
                               : Colors.white,
                         ),
                       ),

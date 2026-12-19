@@ -53,7 +53,7 @@ class ReaderDestination extends StatelessWidget {
   Widget build(BuildContext context) {
     final inBar = _LensFocus.maybeOf(context);
     final active = inBar == null ? selected : inBar.destination == this;
-    final color = active ? palette.accent : palette.text;
+    final color = active ? palette.onAccent : palette.text;
     return Semantics(
       button: true,
       selected: selected,
@@ -82,7 +82,13 @@ class ReaderDestination extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(symbol, size: compact ? 23 : 22, color: color),
+                  Icon(
+                    symbol,
+                    size: compact ? 24 : 22,
+                    color: active && !palette.isDark
+                        ? const Color(0xFFF4DEAD)
+                        : color,
+                  ),
                   if (!compact) ...[
                     const SizedBox(height: 2),
                     Flexible(
@@ -94,9 +100,12 @@ class ReaderDestination extends StatelessWidget {
                             label,
                             maxLines: 1,
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 11.5,
+                              fontVariations: [
+                                FontVariation('wght', active ? 655 : 545),
+                              ],
                               height: 1.1,
-                              letterSpacing: -.15,
+                              letterSpacing: -.1,
                               color: color,
                               fontWeight: active
                                   ? FontWeight.w700
@@ -139,7 +148,7 @@ class ReaderTabs extends StatefulWidget {
 }
 
 class _ReaderTabsState extends State<ReaderTabs> {
-  double? _position;
+  int? _position;
   int get _selected =>
       widget.actions.indexWhere((a) => a is ReaderDestination && a.selected);
 
@@ -153,18 +162,15 @@ class _ReaderTabsState extends State<ReaderTabs> {
         point.dy > 68 ||
         point.dx < -15 ||
         point.dx > width + 15;
-    setState(
-      () => _position = outside
-          ? null
-          : (x / width * widget.actions.length - .5).clamp(
-              0.0,
-              widget.actions.length - 1.0,
-            ),
-    );
+    final count = widget.actions.length;
+    final next = outside || count == 0
+        ? null
+        : (x / width * count).floor().clamp(0, count - 1);
+    if (_position != next) setState(() => _position = next);
   }
 
   void _release({bool cancel = false}) {
-    final i = _position?.round();
+    final i = _position;
     if (i == null) return;
     setState(() => _position = null);
     if (cancel || i >= widget.actions.length) return;
@@ -180,7 +186,7 @@ class _ReaderTabsState extends State<ReaderTabs> {
       children: [for (final action in actions) Expanded(child: action)],
     );
     if (_selected < 0 || actions.length < 2) return row;
-    final position = _position ?? _selected.toDouble();
+    final position = (_position ?? _selected).clamp(0, actions.length - 1);
     final reduced = AppMotion.reduced(context);
     final dragging = _position != null;
     return LayoutBuilder(
@@ -201,16 +207,15 @@ class _ReaderTabsState extends State<ReaderTabs> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                AnimatedPositionedDirectional(
-                  duration: dragging || reduced
-                      ? Duration.zero
-                      : AppMotion.exit,
-                  curve: AppMotion.curve,
+                // Move the lens and its contrasting label on the same frame,
+                // including when a drag is cancelled across several buttons.
+                PositionedDirectional(
                   start: position * width,
                   width: width,
                   top: 0,
                   bottom: 0,
                   child: AnimatedScale(
+                    key: const ValueKey('reader-tab-highlight'),
                     duration: reduced
                         ? Duration.zero
                         : const Duration(milliseconds: 140),
@@ -220,7 +225,7 @@ class _ReaderTabsState extends State<ReaderTabs> {
                     ),
                   ),
                 ),
-                _LensFocus(destination: actions[position.round()], child: row),
+                _LensFocus(destination: actions[position], child: row),
               ],
             ),
           ),

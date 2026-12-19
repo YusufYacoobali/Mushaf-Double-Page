@@ -157,11 +157,7 @@ class _SurahSummarySheetState extends State<SurahSummarySheet> {
                     header: true,
                     child: Text(
                       widget.surah.name,
-                      style: TextStyle(
-                        color: p.text,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: AppPalette.heading(22, color: p.surfaceText),
                     ),
                   ),
                   Text(

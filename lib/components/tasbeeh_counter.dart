@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../utils/app_motion.dart';
+import '../utils/app_palette.dart';
 
 /// Physical shell and LCD are painted; the three controls are real buttons.
 class TasbeehCounter extends StatelessWidget {
@@ -20,6 +21,7 @@ class TasbeehCounter extends StatelessWidget {
     child: LayoutBuilder(
       builder: (context, box) {
         final scale = box.maxWidth / 340;
+        final night = AppPalette.of(context).isDark;
         Widget control(
           String label,
           double x,
@@ -49,11 +51,15 @@ class TasbeehCounter extends StatelessWidget {
                           tooltip: label,
                           onPressed: value == '00000' ? null : tap,
                           style: IconButton.styleFrom(
-                            backgroundColor: const Color(0xffe9e1d0),
-                            foregroundColor: const Color(0xff3d3831),
-                            disabledBackgroundColor: const Color(0xffadb7aa),
+                            backgroundColor: night
+                                ? AppPalette.champagne
+                                : const Color(0xfffff5dc),
+                            foregroundColor: const Color(0xff163b32),
+                            disabledBackgroundColor: const Color(0xff9db4a6),
                             disabledForegroundColor: const Color(0xff405349),
                             shape: const CircleBorder(),
+                            elevation: 2,
+                            shadowColor: Colors.black54,
                             padding: EdgeInsets.zero,
                             side: const BorderSide(color: Color(0xffac9873)),
                           ),
@@ -89,7 +95,7 @@ class TasbeehCounter extends StatelessWidget {
 
         return Stack(
           children: [
-            Positioned.fill(child: CustomPaint(painter: _CounterShell())),
+            Positioned.fill(child: CustomPaint(painter: _CounterShell(night))),
             Positioned(
               left: 65 * scale,
               top: 76 * scale,
@@ -121,13 +127,23 @@ class TasbeehCounter extends StatelessWidget {
                   child: Container(
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: const LinearGradient(
+                      gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [Color(0xfffffcf1), Color(0xffded3bd)],
+                        colors: night
+                            ? const [
+                                Color(0xffefdbb6),
+                                Color(0xffcab080),
+                                Color(0xffb39567),
+                              ]
+                            : const [
+                                Color(0xfffffdf6),
+                                Color(0xfff8efd9),
+                                Color(0xffded1b2),
+                              ],
                       ),
                       border: Border.all(
-                        color: const Color(0xffb5a27d),
+                        color: const Color(0xffb79b64),
                         width: 2,
                       ),
                       boxShadow: const [
@@ -178,25 +194,36 @@ class _Engraving extends CustomPainter {
     canvas.translate(size.width / 2, size.height / 2);
     canvas.scale(size.width / 178);
     final petal = Path()
-      ..moveTo(0, 6)
-      ..lineTo(-12, 25)
-      ..lineTo(0, 49)
-      ..lineTo(12, 25)
+      ..moveTo(0, 14)
+      ..lineTo(-12, 31)
+      ..lineTo(0, 55)
+      ..lineTo(12, 31)
       ..close();
-    for (final color in [const Color(0xafffffff), const Color(0x88947b4e)]) {
+    final link = Path()
+      ..moveTo(0, 55)
+      ..lineTo(13, 36)
+      ..lineTo(39, 39);
+    for (final (color, offset) in const [
+      (Color(0xb0ffffff), 1.6),
+      (Color(0xb095753b), 0.0),
+    ]) {
       canvas.save();
-      if (color == const Color(0xafffffff)) canvas.translate(0, 1.6);
+      canvas.translate(0, offset);
       final pen = Paint()
         ..style = PaintingStyle.stroke
         ..strokeJoin = StrokeJoin.round
         ..strokeWidth = 1.5
         ..color = color;
       canvas.drawCircle(Offset.zero, 79, pen);
-      canvas.drawCircle(Offset.zero, 4, pen);
+      canvas.drawCircle(Offset.zero, 5, pen);
       for (var i = 0; i < 8; i++) {
         canvas.drawPath(petal, pen);
+        canvas.drawPath(link, pen);
+        canvas.drawCircle(const Offset(0, -64), 1.25, pen);
         canvas.rotate(math.pi / 4);
       }
+      pen.strokeWidth = .85;
+      canvas.drawCircle(Offset.zero, 74, pen);
       canvas.restore();
     }
   }
@@ -206,6 +233,9 @@ class _Engraving extends CustomPainter {
 }
 
 class _CounterShell extends CustomPainter {
+  const _CounterShell(this.night);
+  final bool night;
+
   Path _body() => Path()
     ..moveTo(87, 10)
     ..lineTo(253, 10)
@@ -220,14 +250,20 @@ class _CounterShell extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 340, size.height / 460);
     final body = _body();
-    canvas.drawShadow(body, const Color(0xff241b10), 14, true);
+    canvas.drawShadow(body, const Color(0x90172820), 12, true);
     canvas.drawPath(
       body,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xfffffcf1), Color(0xffc7b999), Color(0xffeee6d7)],
+          colors: [
+            Color(0xfffff5d6),
+            AppPalette.champagne,
+            Color(0xffad894d),
+            Color(0xfff5e6bf),
+            Color(0xffc5a868),
+          ],
         ).createShader(const Rect.fromLTWH(0, 0, 340, 460)),
     );
     canvas.drawPath(
@@ -247,7 +283,7 @@ class _CounterShell extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xff366359), Color(0xff173c35), Color(0xff102a26)],
+          colors: [Color(0xff2d6659), AppPalette.evergreen, Color(0xff0a2925)],
         ).createShader(const Rect.fromLTWH(0, 0, 340, 460)),
     );
     canvas.drawPath(
@@ -256,6 +292,16 @@ class _CounterShell extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1
         ..color = const Color(0xff907b56),
+    );
+    canvas.translate(170, 230);
+    canvas.scale(.973, .98);
+    canvas.translate(-170, -230);
+    canvas.drawPath(
+      body,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = const Color(0x80e9cc93),
     );
     canvas.restore();
     final recess = RRect.fromRectAndRadius(
@@ -276,10 +322,12 @@ class _CounterShell extends CustomPainter {
         const Radius.circular(7),
       ),
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xff9eaa90), Color(0xffc1c7aa)],
+          colors: night
+              ? const [Color(0xff9aa993), Color(0xffb7c7ad)]
+              : const [Color(0xffb0bb9e), Color(0xffc9cfb1)],
         ).createShader(const Rect.fromLTWH(57, 63, 226, 90)),
     );
     canvas.drawRRect(
@@ -295,7 +343,7 @@ class _CounterShell extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CounterShell oldDelegate) => false;
+  bool shouldRepaint(_CounterShell oldDelegate) => oldDelegate.night != night;
 }
 
 /// Vector segments scale to any number of digits; no rollover or font glyph
@@ -322,8 +370,14 @@ class SevenSegmentDisplay extends CustomPainter {
     final height = (digitWidth * 1.85).clamp(0.0, size.height);
     final unit = height / 2;
     final thickness = height * .085;
+    var significant = false;
     for (var i = 0; i < value.length; i++) {
       final number = int.tryParse(value[i]) ?? 0;
+      // Soften only the padded zeros. The final digit always has full ink.
+      significant = significant || number != 0 || i == value.length - 1;
+      final ink = significant
+          ? const Color(0xff18291e)
+          : const Color(0x6e28332b);
       final x = i * width + (width - digitWidth) / 2;
       final y = (size.height - height) / 2;
       final w = digitWidth;
@@ -369,7 +423,7 @@ class SevenSegmentDisplay extends CustomPainter {
           ),
           Paint()
             ..color = _digits[number] & (1 << n) != 0
-                ? const Color(0xff28332b)
+                ? ink
                 : const Color(0x1228332b),
         );
       }

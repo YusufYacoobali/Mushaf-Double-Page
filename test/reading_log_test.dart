@@ -218,6 +218,37 @@ void main() {
     },
   );
 
+  testWidgets(
+    'rotation changes range layout without losing an unsaved endpoint',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppPalette.emerald.toThemeData(),
+          home: const ProgressPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Log a passage'));
+      await tap(tester, find.text('Through end of surah'));
+      final first = find.text('From surah');
+      final last = find.text('Through surah');
+      expect(tester.getCenter(first).dy, lessThan(tester.getCenter(last).dy));
+      tester.view.physicalSize = const Size(844, 390);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(first).dx, lessThan(tester.getCenter(last).dx));
+      expect(find.text('7 ayahs'), findsOneWidget);
+      expect((await ReadingLog.load()).entries, isEmpty);
+      await tap(tester, find.text('Save passage'));
+      final row = (await ReadingLog.load()).entries.single;
+      expect(row.first, (1, 1));
+      expect(row.last, (1, 7));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('large text editor survives rotation and backdating', (
     tester,
   ) async {

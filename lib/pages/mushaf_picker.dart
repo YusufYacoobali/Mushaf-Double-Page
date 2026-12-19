@@ -11,9 +11,6 @@ import '../models/mushaf_edition.dart';
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 
-Color _ink(AppPalette p) =>
-    p.isDark ? const Color(0xFF93D5C0) : const Color(0xFF155748);
-
 enum _Filter {
   all('All'),
   indoPak('Indo-Pak'),
@@ -422,7 +419,10 @@ class _MushafPickerState extends State<MushafPicker> {
                 intro &&
                 constraints.maxWidth >= 540 &&
                 constraints.maxWidth > constraints.maxHeight;
-            final headerWidth = split ? constraints.maxWidth * .40 : 0.0;
+            final headerWidth = split
+                ? constraints.maxWidth *
+                      (widget.repairEdition == null ? .36 : .41)
+                : 0.0;
             final width = constraints.maxWidth - headerWidth - 32;
             final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
             final columns = ((width + 12) / (148 * scale.clamp(1, 1.8)))
@@ -483,145 +483,154 @@ class _MushafPickerState extends State<MushafPicker> {
         : _classicBackup
         ? MushafEdition.of(MushafEdition.classicId)
         : null;
+    final showLines =
+        offline != null &&
+        MushafEdition.all.any((e) => e != offline && e.name == offline.name);
+    final primaryTextReader = repair != null && offline == null;
+    final readNow = TextButton.icon(
+      key: const ValueKey('read-without-download'),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        foregroundColor: primaryTextReader ? p.onAccent : p.accent,
+        backgroundColor: primaryTextReader ? p.accent : null,
+      ),
+      onPressed: _openingLocal
+          ? null
+          : () => TranslationModal.readWithoutDownload(context),
+      icon: const Icon(Icons.auto_stories_outlined, size: 20),
+      label: const Text(
+        'Read without downloading',
+        textAlign: TextAlign.center,
+      ),
+    );
+    final outline = OutlinedButton.styleFrom(
+      foregroundColor: p.accent,
+      minimumSize: const Size(48, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      side: BorderSide(color: p.accent.withValues(alpha: .4)),
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         20,
         compact
             ? 8
             : showBook
-            ? 12
-            : 24,
+            ? 8
+            : 22,
         compact ? 4 : 20,
         compact ? 8 : 14,
       ),
-      child: Column(
-        children: [
-          if (showBook)
-            const ExcludeSemantics(
-              child: SizedBox.square(dimension: 88, child: WelcomeMushaf()),
-            )
-          else
-            GlassIcon(
-              upgrading ? Icons.auto_stories_outlined : Icons.cloud_off_rounded,
-              size: compact ? 40 : 50,
-            ),
-          SizedBox(height: showBook || compact ? 6 : 14),
-          _reveal(
-            Text(
-              repair == null ? 'Choose your Mushaf' : 'Keep reading',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: compact ? 23 : 26,
-                height: 1.15,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -.6,
-                color: p.text,
-              ),
-            ),
-            .44,
-          ),
-          const SizedBox(height: 8),
-          _reveal(
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 380),
-              child: Text(
-                repair == null
-                    ? 'Preview a page before you download.'
-                    : upgrading
-                    ? 'Madani Classic could not open. Madani 1441H has the same 604 Quran pages. Your bookmarks stay saved.'
-                    : '${repair.title} could not open. Your bookmarks are safe.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.4,
-                  color: p.text.withValues(alpha: .82),
-                ),
-              ),
-            ),
-            .46,
-          ),
-          if (repair == null) ...[
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: _ink(p),
-                minimumSize: const Size(48, 46),
-                side: BorderSide(color: _ink(p).withValues(alpha: .5)),
-              ),
-              icon: const Icon(Icons.manage_search_rounded, size: 22),
-              onPressed: _match,
-              label: const Text(
-                'Match my printed Mushaf',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
-          if (widget.opening) ...[
-            if (repair != null && offline == null) const SizedBox(height: 12),
-            TextButton.icon(
-              key: const ValueKey('read-without-download'),
-              style: TextButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                foregroundColor: repair != null && offline == null
-                    ? (p.isDark ? p.surface : Colors.white)
-                    : _ink(p),
-                backgroundColor: repair != null && offline == null
-                    ? _ink(p)
-                    : null,
-              ),
-              onPressed: _openingLocal
-                  ? null
-                  : () => TranslationModal.readWithoutDownload(context),
-              icon: const Icon(Icons.auto_stories_outlined, size: 20),
-              label: const Text(
-                'Read without downloading',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
-          if (repair != null) ...[
-            const SizedBox(height: 8),
-            if (offline != null) ...[
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: _ink(p),
-                  foregroundColor: p.isDark ? p.surface : Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 386),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showBook)
+                Center(
+                  child: ExcludeSemantics(
+                    child: SizedBox.square(
+                      dimension: compact ? 130 : 96,
+                      child: const WelcomeMushaf(),
+                    ),
+                  ),
+                )
+              else
+                Center(
+                  child: GlassIcon(
+                    upgrading
+                        ? Icons.auto_stories_outlined
+                        : Icons.cloud_off_rounded,
+                    size: compact ? 40 : 50,
                   ),
                 ),
-                onPressed: _openingLocal
-                    ? null
-                    : () => _continueOffline(offline),
-                icon: const Icon(Icons.offline_pin_outlined),
-                label: Text(
-                  'Continue offline with ${offline.title}',
-                  textAlign: TextAlign.center,
+              SizedBox(height: showBook || compact ? 6 : 12),
+              _reveal(
+                Semantics(
+                  header: true,
+                  child: Text(
+                    showBook ? 'Choose your Mushaf' : 'Keep reading',
+                    textAlign: TextAlign.center,
+                    style: AppPalette.heading(compact ? 24 : 29, color: p.text),
+                  ),
                 ),
+                .44,
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
+              _reveal(
+                Text(
+                  repair == null
+                      ? 'Preview a page before you download.'
+                      : upgrading
+                      ? 'Madani Classic could not open. Madani 1441H has the same 604 Quran pages. Your bookmarks stay saved.'
+                      : '${repair.title} could not open. Your bookmarks are safe.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    height: 1.45,
+                    color: p.muted,
+                    letterSpacing: 0,
+                  ),
+                ),
+                .46,
+              ),
+              SizedBox(height: compact ? 14 : 16),
+              if (repair == null)
+                OutlinedButton.icon(
+                  style: outline,
+                  icon: const Icon(Icons.manage_search_rounded, size: 22),
+                  onPressed: _match,
+                  label: const Text(
+                    'Match my printed Mushaf',
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              else ...[
+                if (offline != null)
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: p.accent,
+                      foregroundColor: p.onAccent,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                    ),
+                    onPressed: _openingLocal
+                        ? null
+                        : () => _continueOffline(offline),
+                    icon: const Icon(Icons.offline_pin_outlined),
+                    label: Text(
+                      'Continue offline with ${showLines ? offline.title : offline.name}',
+                      textAlign: TextAlign.center,
+                    ),
+                  )
+                else if (widget.opening)
+                  readNow,
+                if (!upgrading || offline != replacement) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    style: outline,
+                    onPressed: _openingLocal
+                        ? null
+                        : () => _preview(upgrading ? replacement : repair),
+                    icon: Icon(
+                      upgrading
+                          ? Icons.auto_stories_rounded
+                          : Icons.refresh_rounded,
+                    ),
+                    label: Text(
+                      upgrading ? 'Open Madani 1441H' : 'Repair download',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ],
+              if (widget.opening && !primaryTextReader) readNow,
             ],
-            if (!upgrading || offline != replacement)
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                ),
-                onPressed: _openingLocal
-                    ? null
-                    : () => _preview(upgrading ? replacement : repair),
-                icon: Icon(
-                  upgrading
-                      ? Icons.auto_stories_rounded
-                      : Icons.refresh_rounded,
-                ),
-                label: Text(
-                  upgrading ? 'Open Madani 1441H' : 'Repair download',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -696,7 +705,7 @@ class _MushafPickerState extends State<MushafPicker> {
         ? Icons.offline_pin_outlined
         : Icons.download_rounded;
     final color = selected || saved
-        ? _ink(palette)
+        ? palette.accent
         : palette.surfaceText.withValues(alpha: .82);
     final compact = MediaQuery.sizeOf(context).height < 500;
     return Semantics(
@@ -716,7 +725,7 @@ class _MushafPickerState extends State<MushafPicker> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(15),
                   child: AspectRatio(
-                    aspectRatio: compact ? 1.58 : 1.16,
+                    aspectRatio: compact ? 1.44 : 1.16,
                     child: Image.asset(
                       edition.preview,
                       fit: BoxFit.cover,
@@ -726,43 +735,32 @@ class _MushafPickerState extends State<MushafPicker> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Text(
                   edition.name,
                   style: TextStyle(
-                    fontSize: 15,
-                    height: 1.25,
-                    fontWeight: FontWeight.w700,
-                    color: palette.surfaceText,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '${edition.lines} lines',
-                  style: TextStyle(
-                    color: _ink(palette),
-                    fontSize: 13,
+                    fontSize: 15.5,
+                    height: 1.28,
+                    letterSpacing: -.15,
                     fontWeight: FontWeight.w600,
+                    color: palette.surfaceText,
                   ),
                 ),
                 if (edition.recommended)
                   Padding(
-                    padding: const EdgeInsets.only(top: 5),
+                    padding: const EdgeInsets.only(top: 4),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.star_rounded,
-                          size: 15,
-                          color: palette.accent,
-                        ),
+                        Icon(Icons.star_rounded, size: 16, color: palette.gold),
                         const SizedBox(width: 4),
                         Flexible(
                           child: Text(
                             'Recommended',
                             style: TextStyle(
-                              color: palette.accent,
-                              fontSize: 12,
+                              color: palette.gold,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w600,
+                              letterSpacing: 0,
                             ),
                           ),
                         ),
@@ -770,22 +768,44 @@ class _MushafPickerState extends State<MushafPicker> {
                     ),
                   ),
                 const Spacer(),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Icon(icon, color: color, size: 17),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        status,
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      Text(
+                        '${edition.lines} lines',
                         style: TextStyle(
-                          color: color,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,
+                          color: palette.surfaceMuted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: 0,
                         ),
                       ),
-                    ),
-                  ],
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, color: color, size: 16),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              status,
+                              style: TextStyle(
+                                color: color,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                                letterSpacing: 0,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

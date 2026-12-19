@@ -220,6 +220,7 @@ class ReaderDock extends StatelessWidget {
           : GlassPanel(
               readerOverlay: true,
               key: const ValueKey('reader-context-panel'),
+              tone: GlassTone.actions,
               radius: portrait ? 25 : 23,
               palette: palette,
               floating: true,
@@ -248,39 +249,30 @@ class ReaderDock extends StatelessWidget {
           ? _PortraitBar(palette: palette, actions: actions, zoom: zoom)
           : SingleChildScrollView(
               primary: pinned ? false : null,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  GlassPanel(
-                    readerOverlay: true,
-                    radius: 26,
-                    floating: true,
-                    palette: palette,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (var i = 0; i < actions.length; i++)
-                            _action(actions[i], i, reveal),
-                        ],
+              child: GlassPanel(
+                readerOverlay: true,
+                tone: GlassTone.paper,
+                radius: 26,
+                floating: true,
+                palette: palette,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < actions.length; i++)
+                        _action(actions[i], i, reveal),
+                      Divider(
+                        height: 14,
+                        indent: 12,
+                        endIndent: 12,
+                        color: palette.text.withValues(alpha: .22),
                       ),
-                    ),
+                      zoom,
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  GlassPanel(
-                    readerOverlay: true,
-                    radius: 26,
-                    floating: true,
-                    palette: palette,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 5),
-                      child: zoom,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
     );
@@ -396,7 +388,7 @@ class ReaderDock extends StatelessWidget {
   }
 }
 
-/// The separate size control swaps the tabs for a stepped slider. Expanding
+/// The size control swaps the tabs for a stepped slider. Expanding
 /// it doesn't move the page, ayah selection or audio controls.
 class _PortraitBar extends StatefulWidget {
   const _PortraitBar({
@@ -420,15 +412,16 @@ class _PortraitBarState extends State<_PortraitBar> {
     final p = widget.palette;
     final control = widget.zoom;
     final sizing = _sizing && control is ReaderZoom;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: GlassPanel(
-            readerOverlay: true,
-            radius: 28,
-            floating: true,
-            palette: p,
+    return GlassPanel(
+      readerOverlay: true,
+      tone: GlassTone.paper,
+      radius: 28,
+      floating: true,
+      palette: p,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
             child: Padding(
               padding: const EdgeInsets.all(4),
               child: AnimatedSwitcher(
@@ -448,60 +441,67 @@ class _PortraitBarState extends State<_PortraitBar> {
               ),
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        if (control is ReaderZoom)
-          SizedBox.square(
-            dimension: 56,
-            child: GlassPanel(
-              readerOverlay: true,
-              radius: 28,
-              floating: true,
-              palette: p,
+          VerticalDivider(
+            indent: 13,
+            endIndent: 13,
+            color: p.text.withValues(alpha: .22),
+          ),
+          if (control is ReaderZoom)
+            SizedBox(
+              width: 54,
               child: Tooltip(
                 message: sizing ? 'Done resizing' : 'Page size',
                 child: InkWell(
                   onTap: () => setState(() => _sizing = !_sizing),
-                  child: Center(
-                    child: sizing
-                        ? Icon(
-                            CupertinoIcons.check_mark,
-                            color: p.accent,
-                            size: 24,
-                          )
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                CupertinoIcons.zoom_in,
-                                color: p.text,
-                                size: 21,
-                              ),
-                              const SizedBox(height: 1),
-                              Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    control.percentage,
-                                    style: TextStyle(
-                                      color: p.text,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 10.5,
-                                      height: 1.1,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 4),
+                    child: Center(
+                      child: sizing
+                          ? Icon(
+                              CupertinoIcons.check_mark,
+                              color: p.accent,
+                              size: 24,
+                            )
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  CupertinoIcons.zoom_in,
+                                  color: p.text,
+                                  size: 22,
+                                ),
+                                const SizedBox(height: 2),
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      control.percentage,
+                                      style: TextStyle(
+                                        color: p.text,
+                                        fontWeight: FontWeight.w600,
+                                        fontVariations: const [
+                                          FontVariation('wght', 610),
+                                        ],
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                        fontSize: 11.5,
+                                        height: 1.1,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          )
-        else
-          Center(child: control),
-      ],
+            )
+          else
+            Center(child: control),
+        ],
+      ),
     );
   }
 }
@@ -541,19 +541,20 @@ class NavigationPullTab extends StatelessWidget {
                 child: RotatedBox(
                   quarterTurns: portrait ? 0 : 3,
                   child: SizedBox(
-                    width: 52 - t * 8,
-                    height: 20 - t * 4,
+                    width: 58 - t * 6,
+                    height: 20 - t * 2,
                     child: GlassPanel(
                       readerOverlay: true,
                       palette: palette,
                       floating: true,
                       radius: 12,
+                      tone: GlassTone.actions,
                       child: Transform.rotate(
                         angle: math.pi * t,
                         child: Icon(
-                          CupertinoIcons.chevron_up,
-                          color: palette.text,
-                          size: 13,
+                          Icons.keyboard_arrow_up_rounded,
+                          color: AppPalette.champagne,
+                          size: 18,
                         ),
                       ),
                     ),
@@ -619,7 +620,8 @@ class ReaderZoom extends StatelessWidget {
         percentage,
         style: TextStyle(
           color: palette.text,
-          fontSize: portrait ? 13 : 11,
+          fontSize: portrait ? 13 : 11.5,
+          fontVariations: const [FontVariation('wght', 610)],
           fontFeatures: const [FontFeature.tabularFigures()],
           fontWeight: FontWeight.w600,
         ),

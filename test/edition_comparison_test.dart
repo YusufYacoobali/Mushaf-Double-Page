@@ -121,7 +121,10 @@ void main() {
       t.view.physicalSize = const Size(844, 390);
       await t.pumpAndSettle();
       expect(find.text('1 possible match'), findsOneWidget);
-      await tap(t, find.byKey(const ValueKey('match-indopak_tajweed_15')));
+      final result = find.byKey(const ValueKey('match-indopak_tajweed_15'));
+      final sample = find.descendant(of: result, matching: find.byType(Image));
+      expect(t.widget<Image>(sample).fit, BoxFit.contain);
+      await tap(t, result);
       expect(find.text('Indo-Pak Colour Tajweed (15 lines)'), findsOneWidget);
       await tap(t, find.text('Compare editions'));
       await tap(t, find.byKey(const ValueKey('preview-madani_1441h_15')));

@@ -17,8 +17,8 @@ part 'audio/audio_player_panel.dart';
 part 'audio/audio_saved.dart';
 part 'audio/audio_recall.dart';
 
-const _jade = Color(0xff18453e);
-const _gold = Color(0xffefd398);
+const _jade = AppPalette.evergreen;
+const _gold = AppPalette.champagne;
 
 Future<T?> _audioSheet<T>(BuildContext context, Widget child) =>
     showModalBottomSheet<T>(
@@ -242,7 +242,7 @@ class _AudioModalState extends State<AudioModal> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _repeat(p),
-                const SizedBox(height: 8),
+                SizedBox(height: wide ? 12 : 16),
                 _PlayerPanel(
                   controller: _controller,
                   selection: plan,
@@ -254,7 +254,16 @@ class _AudioModalState extends State<AudioModal> {
             final heading = _Heading(
               title: 'Recitation',
               action: TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: p.surfaceText),
+                style: TextButton.styleFrom(
+                  foregroundColor: p.accent,
+                  backgroundColor: p.surfaceRaised,
+                  textStyle: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
                 icon: const Icon(Icons.bookmarks_outlined, size: 18),
                 label: const Text('Saved'),
                 onPressed: _saved,
@@ -269,7 +278,7 @@ class _AudioModalState extends State<AudioModal> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     heading,
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
                     Flexible(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -300,9 +309,9 @@ class _AudioModalState extends State<AudioModal> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   heading,
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 12),
                   source,
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 12),
                   player,
                 ],
               ),
@@ -341,7 +350,7 @@ class _AudioModalState extends State<AudioModal> {
         Material(
           color: p.surfaceRaised,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(18),
             side: BorderSide(color: p.border),
           ),
           clipBehavior: Clip.antiAlias,
@@ -354,7 +363,7 @@ class _AudioModalState extends State<AudioModal> {
                 _reciter.name,
                 _chooseReciter,
               ),
-              const Divider(indent: 50),
+              const Divider(indent: 48, endIndent: 16),
               if (playlist)
                 _row(
                   p,
@@ -372,7 +381,7 @@ class _AudioModalState extends State<AudioModal> {
                   _chooseSurah,
                 ),
                 if (range) ...[
-                  const Divider(indent: 50),
+                  const Divider(indent: 48, endIndent: 16),
                   _row(
                     p,
                     Icons.format_list_numbered_rounded,
@@ -385,9 +394,11 @@ class _AudioModalState extends State<AudioModal> {
             ],
           ),
         ),
-        if (!playlist || canReset)
+        if (!playlist || canReset) ...[
+          const SizedBox(height: 8),
           Wrap(
-            alignment: WrapAlignment.spaceEvenly,
+            alignment: WrapAlignment.center,
+            spacing: 4,
             children: [
               if (!playlist)
                 TextButton.icon(
@@ -396,23 +407,27 @@ class _AudioModalState extends State<AudioModal> {
                     _ListenRecall(plan: plan, controller: _controller),
                   ),
                   style: TextButton.styleFrom(
-                    foregroundColor: p.isDark ? _gold : _jade,
+                    foregroundColor: p.accent,
+                    backgroundColor: p.accentSoft,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    minimumSize: const Size(48, 42),
                   ),
                   icon: const Icon(Icons.record_voice_over_outlined, size: 19),
                   label: const Text(
                     'Listen & recall',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
               if (canReset)
                 TextButton.icon(
                   onPressed: () => _edit(_currentPage),
                   style: TextButton.styleFrom(foregroundColor: p.surfaceText),
-                  icon: const Icon(Icons.my_location_outlined, size: 17),
+                  icon: const Icon(Icons.my_location_outlined, size: 18),
                   label: const Text('Use current page'),
                 ),
             ],
           ),
+        ],
       ],
     );
   }
@@ -426,36 +441,56 @@ class _AudioModalState extends State<AudioModal> {
   ) {
     return InkWell(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 54),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
           children: [
             Icon(icon, color: p.accent, size: 21),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final stacked =
+                      _sourceMode == AudioSourceMode.playlist ||
+                      box.maxWidth <
+                          MediaQuery.textScalerOf(context).scale(248);
+                  final caption = Text(
                     label,
                     style: TextStyle(
-                      color: p.accent,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                      color: p.surfaceMuted,
+                      fontSize: stacked ? 13 : 14,
+                      fontWeight: FontWeight.w500,
+                      height: 1.35,
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
+                  );
+                  final selection = Text(
                     value,
+                    textAlign: stacked ? TextAlign.start : TextAlign.end,
                     style: TextStyle(
                       color: p.surfaceText,
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
+                      height: 1.4,
                     ),
-                  ),
-                ],
+                  );
+                  if (stacked) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [caption, const SizedBox(height: 3), selection],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      caption,
+                      const SizedBox(width: 12),
+                      Expanded(child: selection),
+                    ],
+                  );
+                },
               ),
             ),
+            const SizedBox(width: 6),
             Icon(Icons.chevron_right_rounded, color: p.surfaceMuted, size: 20),
           ],
         ),
@@ -499,13 +534,13 @@ class _AudioModalState extends State<AudioModal> {
                       onPressed: () => _edit(() => _repeatCount = count),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: _repeatCount == count
-                            ? p.onAccent
+                            ? _jade
                             : p.surfaceText,
                         backgroundColor: _repeatCount == count
-                            ? p.accent
+                            ? _gold
                             : p.surfaceRaised,
                         side: BorderSide(
-                          color: _repeatCount == count ? p.accent : p.border,
+                          color: _repeatCount == count ? _gold : p.border,
                         ),
                         padding: EdgeInsets.zero,
                         shape: RoundedRectangleBorder(
@@ -521,7 +556,7 @@ class _AudioModalState extends State<AudioModal> {
                             ? 'Play once'
                             : 'Repeat $count times',
                         style: TextStyle(
-                          fontSize: count == null ? 21 : 15,
+                          fontSize: count == null ? 22 : 16,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -560,22 +595,21 @@ class _Heading extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              title,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 21,
-                color: p.surfaceText,
-                letterSpacing: -.6,
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: AppPalette.heading(24, color: p.surfaceText),
               ),
             ),
           ),
         ),
         ?action,
+        const SizedBox(width: 2),
         IconButton(
           tooltip: 'Close',
           onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.close_rounded, size: 22),
+          icon: Icon(Icons.close_rounded, size: 22, color: p.surfaceMuted),
         ),
       ],
     );
@@ -613,7 +647,7 @@ class _Options extends StatelessWidget {
                     button: true,
                     child: Material(
                       color: index == selected && !underline
-                          ? (p.isDark ? const Color(0xff28675a) : _jade)
+                          ? (p.isDark ? const Color(0xff21695c) : _jade)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(19),
                       child: InkWell(
@@ -662,12 +696,13 @@ class _Options extends StatelessWidget {
                                   label,
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    color: index == selected && !underline
-                                        ? Colors.white
+                                    color: index == selected
+                                        ? (underline ? p.accent : Colors.white)
                                         : p.surfaceText,
-                                    fontSize: 13,
+                                    fontSize: 14,
+                                    height: 1.3,
                                     fontWeight: index == selected
-                                        ? FontWeight.w700
+                                        ? FontWeight.w600
                                         : FontWeight.w500,
                                   ),
                                 ),

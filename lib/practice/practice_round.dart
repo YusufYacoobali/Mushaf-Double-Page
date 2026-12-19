@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../components/adaptive_surface.dart';
@@ -140,7 +138,7 @@ class _PracticeRoundState extends State<PracticeRound> {
             Text(
               _testing ? 'Cue round complete' : 'Practice complete',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w600),
+              style: AppPalette.heading(26, color: RecallCover.ivory),
             ),
             const SizedBox(height: 6),
             Text(
@@ -250,16 +248,22 @@ class _PracticeRoundState extends State<PracticeRound> {
     final previousText = ayah > 1 ? widget.verses[ayah - 1] : null;
     final hidden = visibleText.isEmpty && !_previous && cue == null;
     final displayed = _previous ? ayah - 1 : ayah;
+    final height = MediaQuery.sizeOf(context).height;
+    final compact = height < 460;
+    final minHeight = compact
+        ? (height - 126).clamp(170.0, 274.0)
+        : (height * .42).clamp(220.0, 370.0);
     final labelStyle = TextStyle(
       color: hidden ? RecallCover.gold : palette.accent,
-      fontSize: 16,
-      fontWeight: FontWeight.w700,
+      fontSize: compact ? 17 : 18,
+      fontWeight: FontWeight.w600,
     );
-    final cueStyle = QuranArabicStyle.ayah(
+    // Use the complete ayah length so successive hints keep their scale.
+    TextStyle cueStyle(String cueText) => QuranArabicStyle.ayah(
       script: widget.script,
       fontSize: widget.fontSize,
       color: palette.surfaceText,
-      sizeBoost: 4,
+      sizeBoost: wordEnds(cueText).length > 12 ? 5 : 11,
     );
     final showCue = cue != null && !_revealed;
     final ref = '${widget.surah}:$displayed';
@@ -272,8 +276,12 @@ class _PracticeRoundState extends State<PracticeRound> {
         : '${widget.name} · $ref';
 
     final content = Padding(
-      padding: EdgeInsets.symmetric(horizontal: 18, vertical: hidden ? 22 : 16),
+      padding: EdgeInsets.symmetric(
+        horizontal: 18,
+        vertical: compact ? 16 : 24,
+      ),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
@@ -284,7 +292,7 @@ class _PracticeRoundState extends State<PracticeRound> {
               style: labelStyle,
             ),
           ),
-          SizedBox(height: hidden ? 18 : 8),
+          SizedBox(height: compact ? 12 : 24),
           if (cue != null && !_revealed) ...[
             if (cue.showReference)
               Text(
@@ -298,7 +306,7 @@ class _PracticeRoundState extends State<PracticeRound> {
                 widget.verses[i]!,
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.center,
-                style: cueStyle,
+                style: cueStyle(widget.verses[i]!),
               ),
             ],
             if (_words > 0) Divider(color: palette.border, height: 20),
@@ -309,28 +317,16 @@ class _PracticeRoundState extends State<PracticeRound> {
               key: _previousText,
               textDirection: TextDirection.rtl,
               textAlign: TextAlign.center,
-              style: cueStyle,
+              style: cueStyle(previousText),
             ),
           ] else if (hidden) ...[
-            Center(
-              child: CustomPaint(
-                painter: _Rosette(RecallCover.gold),
-                child: Padding(
-                  padding: const EdgeInsets.all(30),
-                  child: Icon(
-                    Icons.visibility_off_outlined,
-                    size: 26,
-                    color: RecallCover.gold,
-                  ),
-                ),
-              ),
-            ),
+            RecallSeal(color: RecallCover.gold, size: compact ? 82 : 110),
             const SizedBox(height: 22),
             Text(
               'Recite from memory',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w600,
+              style: AppPalette.heading(
+                compact ? 23 : 25,
                 color: RecallCover.ivory,
               ),
             ),
@@ -354,8 +350,8 @@ class _PracticeRoundState extends State<PracticeRound> {
                   script: widget.script,
                   fontSize: widget.fontSize,
                   color: palette.surfaceText,
-                  sizeBoost: 7,
-                  height: 2,
+                  sizeBoost: ends.length > 12 ? 7 : 14,
+                  height: 1.9,
                 ),
               ),
             ),
@@ -365,19 +361,15 @@ class _PracticeRoundState extends State<PracticeRound> {
       ),
     );
     final card = hidden
-        ? RecallCover(child: content)
-        : DecoratedBox(
-            decoration: BoxDecoration(
-              color: palette.surfaceRaised,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: palette.border),
+        ? RecallCover(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: minHeight),
+              child: content,
             ),
-            child: content,
-          );
+          )
+        : RecallPaper(minHeight: minHeight, child: content);
     final secondaryStyle = TextButton.styleFrom(
-      foregroundColor: palette.isDark
-          ? RecallCover.gold
-          : const Color(0xff18483e),
+      foregroundColor: palette.accent,
       minimumSize: const Size(48, 48),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
     );
@@ -516,7 +508,9 @@ class _PracticeRoundState extends State<PracticeRound> {
               ? '${widget.name} · Cue ${_index + 1} of ${_items.length}'
               : '${_index + 1} of ${_items.length}',
           textAlign: TextAlign.center,
-          style: TextStyle(fontWeight: FontWeight.w600, color: palette.text),
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(color: palette.accent),
         ),
         const SizedBox(height: 10),
         Semantics(
@@ -530,14 +524,14 @@ class _PracticeRoundState extends State<PracticeRound> {
                         Expanded(
                           child: Container(
                             margin: const EdgeInsets.symmetric(horizontal: 2),
-                            height: 5,
+                            height: 6,
                             decoration: BoxDecoration(
                               color: i == _index
-                                  ? palette.accent
+                                  ? palette.gold
                                   : i < _index
                                   ? (palette.isDark
                                         ? const Color(0xff59baa1)
-                                        : const Color(0xff18483e))
+                                        : palette.accent)
                                   : palette.border,
                               borderRadius: BorderRadius.circular(8),
                             ),
@@ -622,13 +616,18 @@ class _PracticeRoundState extends State<PracticeRound> {
                   Expanded(child: Center(child: readingArea(card))),
                   const SizedBox(width: 16),
                   SizedBox(
-                    width: constraints.maxWidth >= 670 ? 228 : 194,
+                    width: constraints.maxWidth >= 670 ? 242 : 194,
                     child: SingleChildScrollView(
                       primary: false,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [progress, actions],
+                      child: GlassPanel(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 18, 12, 8),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [progress, actions],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -686,29 +685,4 @@ class _PracticeRoundState extends State<PracticeRound> {
       ),
     ),
   );
-}
-
-class _Rosette extends CustomPainter {
-  const _Rosette(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final stroke = Paint()
-      ..color = color.withValues(alpha: .6)
-      ..style = PaintingStyle.stroke;
-    canvas.translate(size.width / 2, size.height / 2);
-    final square = Rect.fromCenter(center: Offset.zero, width: 60, height: 60);
-    for (var i = 0; i < 4; i++) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(square, const Radius.circular(5)),
-        stroke,
-      );
-      canvas.rotate(math.pi / 8);
-    }
-    canvas.drawCircle(Offset.zero, 24, stroke);
-  }
-
-  @override
-  bool shouldRepaint(_Rosette old) => old.color != color;
 }

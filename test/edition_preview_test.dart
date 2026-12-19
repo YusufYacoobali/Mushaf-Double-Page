@@ -56,6 +56,37 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  testWidgets('sample zoom is centred, reversible and resets on rotation', (
+    t,
+  ) async {
+    await show(
+      t,
+      scale: 1.6,
+      install: (_) => fail('Preview must not start a download'),
+      select: (_) => fail('Preview must not change the edition'),
+    );
+    final viewer = find.byType(InteractiveViewer);
+    final zoom = t.widget<InteractiveViewer>(viewer).transformationController!;
+    final center = t.getSize(viewer).center(Offset.zero);
+    expect(zoom.value.isIdentity(), isTrue);
+    final enlarge = find.byTooltip('Zoom sample');
+    await t.tap(enlarge);
+    await t.pumpAndSettle();
+    expect(zoom.value.getMaxScaleOnAxis(), greaterThan(1));
+    expect((zoom.toScene(center) - center).distance, lessThan(.01));
+    await t.tap(find.byTooltip('Reset sample zoom'));
+    await t.pumpAndSettle();
+    expect(zoom.value.isIdentity(), isTrue);
+    await t.tap(enlarge);
+    await t.pumpAndSettle();
+    t.view.physicalSize = const Size(568, 320);
+    await t.pumpAndSettle();
+    expect(zoom.value.isIdentity(), isTrue);
+    await tap(t, 'Cancel');
+    expect(find.byType(EditionPreview), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('Back from remove returns to the same preview and choice', (
     t,
   ) async {

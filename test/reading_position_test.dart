@@ -331,6 +331,33 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Clear a position draft to see suggestions again after rotation',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      await openSheet(t);
+      await tap(t, find.text('New'));
+      await tap(t, find.text('Revision'));
+      expect(find.byType(ActionChip), findsNothing);
+      await tap(t, find.byTooltip('Blue'));
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Revision',
+      );
+      expect(find.text('Blue'), findsOneWidget);
+      await tap(t, find.byTooltip('Clear name'));
+      await tap(t, find.text('Hifdh'));
+      await tap(t, find.text('Save position'));
+      final position = (await StorageManager.getReadingPositions()).single;
+      expect(position.name, 'Hifdh');
+      expect(position.colour, PositionColour.blue);
+    },
+  );
+
   testWidgets('New suggests unused names and colours', (t) async {
     await openSheet(t);
     await tap(t, find.text('New'));

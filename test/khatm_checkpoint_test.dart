@@ -155,6 +155,8 @@ void main() {
       expect(find.textContaining('Mark read through'), findsOneWidget);
       await press(t, find.text('Mark read through 2:60'));
       expect(find.textContaining('from 2:44 through 2:60'), findsOneWidget);
+      expect(find.textContaining('Resume at 2:61'), findsOneWidget);
+      expect(find.textContaining('81 ayahs left today'), findsOneWidget);
       await press(t, find.text('Cancel'));
       expect((await KhatmPlan.load())!.remaining!.first, (2, 44));
       await press(t, find.text('Mark read through 2:60'));

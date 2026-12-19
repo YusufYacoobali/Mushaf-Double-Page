@@ -227,6 +227,7 @@ void main() {
       expect(copied, contains('2:282'));
       expect(copied, contains('2:255'));
       await tap(find.byTooltip('Remove 2:282 from list'));
+      expect(find.text('List · 1'), findsOneWidget);
       expect((await LessonList.load()).stops.single.verse, (2, 255));
       await tap(find.text('Copy references'));
       expect(copied, isNot(contains('2:282')));
@@ -234,6 +235,7 @@ void main() {
       t.view.physicalSize = const Size(390, 844);
       await t.pumpAndSettle();
       await tap(find.text('Undo'));
+      expect(find.text('List · 2'), findsOneWidget);
       final restored = (await LessonList.load()).stops;
       expect(restored.first, start);
       expect(restored.last.verse, (2, 255));

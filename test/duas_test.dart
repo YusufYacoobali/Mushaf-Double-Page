@@ -270,6 +270,8 @@ void main() {
         t.widget<EditableText>(find.text(text)).textDirection,
         TextDirection.ltr,
       );
+      final firstAyah = find.text('Arabic fixture 5');
+      final sizeWithTranslation = t.widget<Text>(firstAyah).style!.fontSize!;
       for (final label in ['Hide translation', 'Show translation']) {
         final control = find.byTooltip(label);
         await t.ensureVisible(control);
@@ -280,7 +282,15 @@ void main() {
           find.text(text),
           label.startsWith('Hide') ? findsNothing : findsOneWidget,
         );
-        expect(find.text('Arabic fixture 5'), findsOneWidget);
+        final arabic = t.widget<Text>(firstAyah);
+        expect(arabic.textDirection, TextDirection.rtl);
+        expect(arabic.style!.fontFamily, 'IndoPak');
+        expect(
+          arabic.style!.fontSize,
+          label.startsWith('Hide')
+              ? greaterThan(sizeWithTranslation)
+              : equals(sizeWithTranslation),
+        );
       }
       t.view.physicalSize = const Size(844, 390);
       await t.pumpAndSettle();

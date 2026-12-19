@@ -58,9 +58,7 @@ class _EditionMatcherState extends State<EditionMatcher> {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    final ink = palette.isDark
-        ? const Color(0xFF93D5C0)
-        : const Color(0xFF155748);
+    final ink = palette.accent;
     final differences = {for (final e in _editions) e: _differences(e)};
     final closest = differences.values
         .map((v) => v.length)
@@ -75,6 +73,11 @@ class _EditionMatcherState extends State<EditionMatcher> {
           (_line == 0 ? 0 : (e.lines - _lines[_line]).abs());
       results.sort((a, b) => distance(a).compareTo(distance(b)));
     }
+    final largeType = MediaQuery.textScalerOf(context).scale(14) > 19;
+    final fullSample =
+        results.length == 1 &&
+        !largeType &&
+        MediaQuery.sizeOf(context).width >= 360;
     final summary = closest > 0
         ? results.length == 1
               ? 'No exact match · 1 close alternative'
@@ -89,7 +92,12 @@ class _EditionMatcherState extends State<EditionMatcher> {
       children: [
         Text(
           'Count lines on a full page. Choose Any if unsure.',
-          style: TextStyle(fontSize: 14, height: 1.42, color: palette.text),
+          style: TextStyle(
+            fontSize: 14,
+            height: 1.42,
+            letterSpacing: 0,
+            color: palette.muted,
+          ),
         ),
         const SizedBox(height: 14),
         _question(
@@ -118,14 +126,7 @@ class _EditionMatcherState extends State<EditionMatcher> {
         Semantics(
           liveRegion: true,
           header: true,
-          child: Text(
-            summary,
-            style: TextStyle(
-              color: ink,
-              fontWeight: FontWeight.w700,
-              fontSize: 17,
-            ),
-          ),
+          child: Text(summary, style: AppPalette.heading(20, color: ink)),
         ),
         const SizedBox(height: 4),
         Text(
@@ -133,8 +134,10 @@ class _EditionMatcherState extends State<EditionMatcher> {
               ? 'Each sample shows what would change.'
               : 'Tap a sample to check the script and layout.',
           style: TextStyle(
-            color: palette.text.withValues(alpha: .8),
-            fontSize: 13,
+            color: palette.muted,
+            fontSize: 14,
+            height: 1.4,
+            letterSpacing: 0,
           ),
         ),
         const SizedBox(height: 12),
@@ -151,15 +154,15 @@ class _EditionMatcherState extends State<EditionMatcher> {
                   child: Row(
                     children: [
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(
+                          fullSample ? 3 : 10,
+                        ),
                         child: Image.asset(
                           edition.preview,
-                          width: MediaQuery.textScalerOf(context).scale(14) > 19
-                              ? 58
-                              : 92,
-                          height: 96,
+                          width: fullSample ? 130 : (largeType ? 58 : 92),
+                          height: fullSample ? 204 : 96,
                           cacheWidth: 420,
-                          fit: BoxFit.cover,
+                          fit: fullSample ? BoxFit.contain : BoxFit.cover,
                           alignment: Alignment.topCenter,
                           excludeFromSemantics: true,
                         ),
@@ -173,7 +176,9 @@ class _EditionMatcherState extends State<EditionMatcher> {
                               edition.name,
                               style: TextStyle(
                                 fontSize: 16,
-                                fontWeight: FontWeight.w700,
+                                height: 1.3,
+                                letterSpacing: 0,
+                                fontWeight: FontWeight.w600,
                                 color: palette.surfaceText,
                               ),
                             ),
@@ -194,7 +199,7 @@ class _EditionMatcherState extends State<EditionMatcher> {
                               Text(
                                 "Different ${differences[edition]!.join(', ')}",
                                 style: TextStyle(
-                                  color: ink,
+                                  color: palette.gold,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 13,
                                 ),

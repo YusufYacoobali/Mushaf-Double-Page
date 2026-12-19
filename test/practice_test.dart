@@ -340,4 +340,28 @@ void main() {
     expect(find.text('First word'), findsOneWidget);
     expect(tester.getCenter(reveal), before);
   });
+
+  testWidgets('the passage count follows changes to the last ayah', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(find.text('2 ayahs'), findsOneWidget);
+    await tap(tester, 'Through');
+    final first = find.text('Ayah 5').last;
+    await tester.ensureVisible(first);
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+    expect(find.text('1 ayah'), findsOneWidget);
+    expect(find.text('Choose at least two ayahs.'), findsOneWidget);
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('1 ayah'), findsOneWidget);
+    await tap(tester, 'Start practice');
+    expect(find.text('1 of 1'), findsOneWidget);
+  });
 }

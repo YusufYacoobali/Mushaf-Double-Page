@@ -48,6 +48,8 @@ class ReaderAudioControls extends StatelessWidget {
   final VoidCallback? onStop;
   final ReaderAudioSelection? selection;
 
+  Color get _ink => palette.readerActionInk;
+
   Widget _button(
     String label,
     IconData icon,
@@ -57,22 +59,22 @@ class ReaderAudioControls extends StatelessWidget {
     enabled: onTap != null,
     child: SizedBox(
       width: 44,
-      height: portrait ? 42 : 40,
+      height: portrait ? 42 : 45,
       child: IconButton(
         tooltip: label,
         onPressed: onTap,
         padding: EdgeInsets.zero,
         style: IconButton.styleFrom(
-          backgroundColor: primary ? palette.accent : Colors.transparent,
+          backgroundColor: primary ? AppPalette.champagne : Colors.transparent,
         ),
         icon: Icon(
           icon,
-          size: primary ? 24 : 20,
-          color: onTap == null
-              ? palette.text.withValues(alpha: .38)
-              : primary
-              ? palette.onAccent
-              : palette.text,
+          size: primary ? 27 : 22,
+          color: primary
+              ? AppPalette.evergreen
+              : onTap == null
+              ? _ink.withValues(alpha: .38)
+              : _ink,
         ),
       ),
     ),
@@ -88,7 +90,7 @@ class ReaderAudioControls extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: clear,
         child: SizedBox(
-          height: portrait ? 42 : 36,
+          height: portrait ? 42 : 44,
           child: Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -98,8 +100,10 @@ class ReaderAudioControls extends StatelessWidget {
                   Text(
                     reference,
                     style: TextStyle(
-                      color: palette.text,
-                      fontSize: portrait ? 14 : 12,
+                      color: _ink,
+                      fontSize: portrait ? 15 : 12.5,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      fontVariations: const [FontVariation('wght', 620)],
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -107,7 +111,7 @@ class ReaderAudioControls extends StatelessWidget {
                   Icon(
                     Icons.cancel_rounded,
                     size: portrait ? 18 : 15,
-                    color: palette.muted,
+                    color: AppPalette.champagne,
                   ),
                 ],
               ),
@@ -186,9 +190,12 @@ class ReaderAudioControls extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (selected?.onPlaySelected != null)
-              Text(
-                'Selected',
-                style: TextStyle(color: palette.text, fontSize: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Selected',
+                  style: TextStyle(color: _ink, fontSize: 10),
+                ),
               ),
             if (clear != null)
               clearSelection()
@@ -207,7 +214,7 @@ class ReaderAudioControls extends StatelessWidget {
                       child: Text(
                         selected?.reference ?? reference,
                         style: TextStyle(
-                          color: palette.text,
+                          color: _ink,
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
@@ -216,8 +223,14 @@ class ReaderAudioControls extends StatelessWidget {
                   ),
                 ),
               ),
+            Divider(
+              height: 12,
+              indent: 12,
+              endIndent: 12,
+              color: _ink.withValues(alpha: .3),
+            ),
             ...buttons,
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
           ],
         ),
       );
@@ -230,12 +243,14 @@ class ReaderAudioControls extends StatelessWidget {
           builder: (context, constraints) {
             // Allow a full-sized touch target wherever the verse reference fits.
             final available = constraints.maxWidth;
-            final buttonWidth = ((available - 96) / buttons.length)
-                .clamp(36.0, 44.0)
-                .clamp(
-                  0.0,
-                  (available - 50).clamp(0.0, double.infinity) / buttons.length,
-                );
+            final buttonWidth =
+                ((available - (clear == null ? 96 : 78)) / buttons.length)
+                    .clamp(36.0, clear == null ? 44.0 : 50.0)
+                    .clamp(
+                      0.0,
+                      (available - 50).clamp(0.0, double.infinity) /
+                          buttons.length,
+                    );
             final large = MediaQuery.textScalerOf(context).scale(12) > 14;
             return Row(
               children: [
@@ -261,7 +276,7 @@ class ReaderAudioControls extends StatelessWidget {
                                         selected?.reference ?? reference,
                                         semanticsLabel: '$title, $subtitle',
                                         style: TextStyle(
-                                          color: palette.text,
+                                          color: _ink,
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -276,7 +291,7 @@ class ReaderAudioControls extends StatelessWidget {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: palette.text,
+                                      color: _ink,
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -287,9 +302,7 @@ class ReaderAudioControls extends StatelessWidget {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: palette.text.withValues(
-                                        alpha: .86,
-                                      ),
+                                      color: palette.readerActionDetail,
                                       fontSize: 11,
                                     ),
                                   ),
@@ -299,7 +312,12 @@ class ReaderAudioControls extends StatelessWidget {
                           ),
                         ),
                 ),
-                const SizedBox(width: 4),
+                VerticalDivider(
+                  width: 8,
+                  indent: 8,
+                  endIndent: 8,
+                  color: _ink.withValues(alpha: .3),
+                ),
                 for (final button in buttons)
                   SizedBox(width: buttonWidth, child: button),
               ],

@@ -196,6 +196,7 @@ class _PageBridgesState extends State<PageBridges> {
           appBar: glassAppBar(
             context,
             'Page turns',
+            subtitle: _ready ? _turn.edition.title : null,
             actions: [
               if (_revealed)
                 IconButton(
@@ -261,48 +262,58 @@ class _PageBridgesState extends State<PageBridges> {
               inverted: _inverted,
             )
           : RecallCover(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 26,
-                  horizontal: 16,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: size.width >= 590
+                      ? (size.height - 158).clamp(
+                          120.0,
+                          _turn.page <= _turn.edition.firstAyahPage + 1
+                              ? 230.0
+                              : 190.0,
+                        )
+                      : (size.height * .21).clamp(132.0, 208.0),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      children: [
-                        Icon(
-                          _turn.continues
-                              ? Icons.link_rounded
-                              : Icons.auto_stories_outlined,
-                          size: 22,
-                          color: RecallCover.gold,
-                        ),
-                        Text(
-                          'Page ${_turn.printed + 1}',
-                          style: const TextStyle(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    vertical: 26,
+                    horizontal: size.width >= 360 && size.width < 440 ? 44 : 16,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        children: [
+                          Icon(
+                            _turn.continues
+                                ? Icons.link_rounded
+                                : Icons.auto_stories_outlined,
+                            size: 26,
                             color: RecallCover.gold,
-                            fontWeight: FontWeight.w700,
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      _turn.continues
-                          ? 'Continue ayah ${_turn.ending.surah}:${_turn.ending.ayah} from memory.'
-                          : 'Recite the opening from memory.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 18,
-                        color: RecallCover.ivory,
+                          Text(
+                            'Page ${_turn.printed + 1}',
+                            style: const TextStyle(
+                              color: RecallCover.gold,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 14),
+                      Text(
+                        _turn.continues
+                            ? 'Continue ayah ${_turn.ending.surah}:${_turn.ending.ayah} from memory.'
+                            : 'Recite the opening from memory.',
+                        textAlign: TextAlign.center,
+                        style: AppPalette.heading(22, color: RecallCover.ivory),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -317,29 +328,23 @@ class _PageBridgesState extends State<PageBridges> {
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight: _pinActions && !wide
+              minHeight: _pinActions
                   ? (bounds.maxHeight - 22).clamp(0.0, double.infinity)
                   : 0,
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (!wide)
-                  Text(
-                    _turn.edition.title,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: p.muted,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
                 if (_reviewing)
                   Wrap(
                     alignment: WrapAlignment.center,
                     crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
                     children: [
+                      Icon(Icons.bookmark_rounded, color: p.gold, size: 20),
                       Text(
                         'Saved turn ${_saved.indexOf(_turn.page) + 1} of ${_saved.length}',
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
                       TextButton(
                         onPressed: _saving
@@ -349,7 +354,7 @@ class _PageBridgesState extends State<PageBridges> {
                       ),
                     ],
                   ),
-                if (!wide) const SizedBox(height: 16),
+                if (_reviewing && !wide) const SizedBox(height: 8),
                 if (wide)
                   Row(
                     textDirection: TextDirection.rtl,
@@ -367,16 +372,7 @@ class _PageBridgesState extends State<PageBridges> {
                   const SizedBox(height: 14),
                   answer,
                 ],
-                if (wide)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      _turn.edition.title,
-                      style: TextStyle(color: p.muted),
-                    ),
-                  )
-                else
-                  const SizedBox(height: 16),
+                if (!_pinActions) const SizedBox(height: 16),
                 if (!_pinActions)
                   Wrap(
                     alignment: WrapAlignment.center,
@@ -524,6 +520,17 @@ class _SavedTurns extends StatelessWidget {
         appBar: glassAppBar(context, 'Saved turns'),
         body: LayoutBuilder(
           builder: (context, box) {
+            if (pages.isEmpty) {
+              return Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: _intro(context),
+                  ),
+                ),
+              );
+            }
             final columns =
                 pages.length > 1 &&
                     box.maxWidth >= 690 &&
@@ -576,9 +583,9 @@ class _SavedTurns extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               if (pages.isEmpty) ...[
-                const Text(
+                Text(
                   'No saved turns yet',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+                  style: AppPalette.heading(25, color: RecallCover.ivory),
                 ),
                 const SizedBox(height: 8),
                 const Text(
@@ -588,7 +595,7 @@ class _SavedTurns extends StatelessWidget {
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: RecallCover.gold,
-                    foregroundColor: const Color(0xff173e38),
+                    foregroundColor: AppPalette.evergreen,
                   ),
                   onPressed: () async {
                     final page = await _pickPage(context, edition);
@@ -607,10 +614,7 @@ class _SavedTurns extends StatelessWidget {
                         pages.length == 1
                             ? 'Review 1 turn'
                             : 'Review ${pages.length} turns',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: AppPalette.heading(24, color: RecallCover.ivory),
                       ),
                     ),
                     const Icon(
@@ -637,7 +641,11 @@ class _SavedTurns extends StatelessWidget {
           leading: GlassIcon(
             turn.continues ? Icons.link_rounded : Icons.auto_stories_outlined,
           ),
-          title: Text('Pages ${turn.printed}–${turn.printed + 1}'),
+          minVerticalPadding: 14,
+          title: Text(
+            'Pages ${turn.printed}–${turn.printed + 1}',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           subtitle: Text(
             '$name · ${turn.ending.surah}:${turn.ending.ayah}${turn.continues ? ' · Split ayah' : ''}',
           ),
@@ -682,6 +690,7 @@ class _PageChoiceState extends State<_PageChoice> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Choose page'),
+    titleTextStyle: AppPalette.heading(23, color: AppPalette.of(context).text),
     scrollable: true,
     content: Column(
       mainAxisSize: MainAxisSize.min,

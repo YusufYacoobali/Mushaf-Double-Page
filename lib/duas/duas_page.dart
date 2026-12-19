@@ -230,9 +230,12 @@ class _DuasPageState extends State<DuasPage> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(
             children: [
-              const Text(
+              Text(
                 'Browse by topic',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+                style: AppPalette.heading(
+                  22,
+                  color: AppPalette.of(context).surfaceText,
+                ),
               ),
               const SizedBox(height: 16),
               GlassPanel(
@@ -247,12 +250,29 @@ class _DuasPageState extends State<DuasPage> {
                           SizedBox(
                             width: pair ? box.maxWidth / 2 : box.maxWidth,
                             child: ListTile(
-                              leading: Icon(_icon(t)),
+                              leading: Icon(
+                                _icon(t),
+                                color: AppPalette.of(context).gold,
+                              ),
                               minLeadingWidth: 20,
                               horizontalTitleGap: 10,
-                              title: Text(t.label),
+                              title: Text(
+                                t.label,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                               selected: t == _topic,
-                              trailing: Text('${t.duas.length} duas'),
+                              selectedTileColor: AppPalette.of(
+                                context,
+                              ).accentSoft,
+                              trailing: Text(
+                                '${t.duas.length} duas',
+                                style: TextStyle(
+                                  color: AppPalette.of(context).surfaceMuted,
+                                  fontSize: 13,
+                                ),
+                              ),
                               onTap: () => Navigator.pop(context, t),
                             ),
                           ),
@@ -328,7 +348,10 @@ class _DuasPageState extends State<DuasPage> {
         selected: active,
         child: Material(
           color: active ? p.accent : p.surfaceRaised,
-          borderRadius: BorderRadius.circular(18),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: active ? p.accent : p.border),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: select,
@@ -339,7 +362,7 @@ class _DuasPageState extends State<DuasPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(icon, color: active ? color : p.accent, size: 20),
+                      Icon(icon, color: active ? color : p.gold, size: 21),
                       if (topic == null) ...[
                         const SizedBox(width: 5),
                         Text('$count', style: TextStyle(color: color)),
@@ -424,17 +447,18 @@ class _DuasPageState extends State<DuasPage> {
                   children: [
                     const GlassIcon(Icons.favorite_border_rounded, size: 58),
                     const SizedBox(height: 16),
-                    const Text(
+                    Text(
                       'Your favourite duas',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 20,
+                      style: AppPalette.heading(
+                        22,
+                        color: AppPalette.of(context).surfaceText,
                       ),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Tap the heart beside a dua to keep it here. Read them together in one sitting.',
+                      'Save duas with the heart, then read them together in one sitting.',
+                      style: TextStyle(fontSize: 15, height: 1.5),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 12),
@@ -468,7 +492,7 @@ class _DuasPageState extends State<DuasPage> {
           selected: active,
           showCheckmark: false,
           shape: const StadiumBorder(),
-          side: BorderSide.none,
+          side: BorderSide(color: active ? palette.accent : palette.border),
           selectedColor: palette.accent,
           backgroundColor: palette.surfaceRaised,
           labelStyle: TextStyle(
@@ -499,17 +523,12 @@ class _DuasPageState extends State<DuasPage> {
               header: true,
               child: Row(
                 children: [
-                  Icon(_icon(topic), color: palette.accent, size: 21),
+                  Icon(_icon(topic), color: palette.gold, size: 22),
                   const SizedBox(width: 9),
-                  Expanded(
+                  Flexible(
                     child: Text(
                       topic.label,
-                      style: TextStyle(
-                        color: palette.text,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -.4,
-                      ),
+                      style: AppPalette.heading(20, color: palette.text),
                     ),
                   ),
                 ],
@@ -522,7 +541,7 @@ class _DuasPageState extends State<DuasPage> {
                 for (final dua in duas) ...[
                   if (dua != duas.first)
                     const Divider(indent: 55, endIndent: 18),
-                  _row(palette, dua),
+                  _row(context, palette, dua),
                 ],
               ],
             ),
@@ -532,7 +551,10 @@ class _DuasPageState extends State<DuasPage> {
     );
   }
 
-  Widget _row(AppPalette palette, QuranDua dua) {
+  Widget _row(BuildContext context, AppPalette palette, QuranDua dua) {
+    final compact =
+        MediaQuery.sizeOf(context).height < 460 ||
+        MediaQuery.textScalerOf(context).scale(14) > 19;
     final citation = _citation(dua);
     return Row(
       children: [
@@ -542,7 +564,12 @@ class _DuasPageState extends State<DuasPage> {
           child: InkWell(
             onTap: () => _open(dua),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 15, 12, 15),
+              padding: EdgeInsets.fromLTRB(
+                4,
+                compact ? 10 : 15,
+                12,
+                compact ? 10 : 15,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -554,15 +581,17 @@ class _DuasPageState extends State<DuasPage> {
                           style: TextStyle(
                             color: palette.text,
                             fontWeight: FontWeight.w600,
-                            fontSize: 15.5,
+                            fontSize: 16,
+                            letterSpacing: 0,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           citation,
                           style: TextStyle(
-                            color: palette.surfaceText.withValues(alpha: .8),
-                            fontSize: 13,
+                            color: palette.surfaceMuted,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],

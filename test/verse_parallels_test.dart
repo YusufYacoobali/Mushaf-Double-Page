@@ -435,4 +435,47 @@ void main() {
     expect(find.text('Show openings'), findsOneWidget);
     expect(find.text('Reveal ayah'), findsNWidgets(2));
   });
+
+  testWidgets(
+    'short comparisons share a readable scale and stay paired across rotation',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          const VerseParallels(
+            start: (7, 112),
+            mushaf: _edition,
+            loadSurah: _load,
+          ),
+        ),
+      );
+      await _settleIndex(tester);
+      for (final size in [
+        const Size(390, 844),
+        const Size(844, 390),
+        const Size(390, 844),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        final first = _displayed((7, 112)).hitTestable();
+        final second = _displayed((26, 37)).hitTestable();
+        final a = tester.widget<Text>(first);
+        final b = tester.widget<Text>(second);
+        expect(a.style!.fontSize, greaterThanOrEqualTo(32));
+        expect(b.style!.fontSize, a.style!.fontSize);
+        expect(a.textAlign, TextAlign.center);
+        final left = tester.getCenter(second);
+        final right = tester.getCenter(first);
+        if (size.width > size.height) {
+          expect(right.dy, closeTo(left.dy, 1));
+          expect(right.dy, greaterThan(size.height / 2));
+          expect(right.dx, greaterThan(left.dx));
+        } else {
+          expect(left.dy - right.dy, greaterThan(size.height / 4));
+        }
+      }
+    },
+  );
 }

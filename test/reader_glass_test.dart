@@ -8,6 +8,57 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('reader controls remain legible over white paper and black ink', () {
+    double contrast(Color ink, Color background) {
+      final a = Color.alphaBlend(ink, background).computeLuminance() + .05;
+      final b = background.computeLuminance() + .05;
+      return a > b ? a / b : b / a;
+    }
+
+    for (final p in [AppPalette.emerald, AppPalette.blackDark]) {
+      for (final stop in selectionLens(p).gradient!.colors) {
+        expect(contrast(p.onAccent, stop), greaterThanOrEqualTo(4.5));
+      }
+      for (final opacity in [
+        ReaderGlass.minimum,
+        ReaderGlass.defaultOpacity,
+        1.0,
+      ]) {
+        Iterable<Color> surfaces(GlassTone tone) sync* {
+          final panel = glassDecoration(
+            p,
+            floating: true,
+            tone: tone,
+            readerOpacity: opacity,
+          );
+          for (final stop in panel.gradient!.colors) {
+            for (final page in [Colors.white, Colors.black]) {
+              yield Color.alphaBlend(stop, page);
+            }
+          }
+        }
+
+        for (final background in surfaces(GlassTone.paper)) {
+          expect(contrast(p.text, background), greaterThanOrEqualTo(4.5));
+        }
+        for (final background in surfaces(GlassTone.actions)) {
+          expect(
+            contrast(p.readerActionInk, background),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            contrast(p.readerActionDetail, background),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            contrast(AppPalette.champagne, background),
+            greaterThanOrEqualTo(3),
+          );
+        }
+      }
+    }
+  });
+
   for (final size in [const Size(360, 780), const Size(844, 390)]) {
     testWidgets(
       'Settings adjusts the reader glass live and remembers it at $size',
