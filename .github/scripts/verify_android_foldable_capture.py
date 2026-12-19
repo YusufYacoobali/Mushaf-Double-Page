@@ -6,14 +6,13 @@ Duo's bottom-swipe extension; an Android capture must not inherit that exception
 """
 
 from datetime import datetime
-from functools import lru_cache
 import json
 import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps, ImageStat
 
-from verify_fitted_capture import bounds, rect, same_rect
+from verify_fitted_capture import bounds, rect, same_rect, scan_ratio
 
 
 POSTURES = {
@@ -26,18 +25,6 @@ PROFILES = {"galaxy-z-fold8", "galaxy-z-fold8-ultra"}
 EMULATION = "samsung-dimensions-stock-android"
 PACKAGE = "com.quran.quran_double_page"
 TOLERANCE = 0.5
-
-
-@lru_cache
-def shamarly_ratios():
-    path = Path(__file__).resolve().parents[2] / "assets/arabic-text/madani_shamarly_15_ayah_rects.json"
-    return json.loads(path.read_text(encoding="utf-8"))["_ratios"]
-
-
-def scan_ratio(edition, page):
-    if edition == "madani_shamarly_15":
-        return shamarly_ratios()[page]
-    return {"madani": 2096 / 3008, "indopak_tajweed": 721 / 1058}[edition]
 
 
 def close(actual, expected, message):

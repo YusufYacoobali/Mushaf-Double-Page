@@ -51,7 +51,8 @@ def capture(source, png, posture, percent, after, phase, before, state, udid, ex
     while time.monotonic() < deadline:
         try:
             frame = read(source)
-            assert_capture_state(frame, percent, mode, after, expected_page)
+            assert_capture_state(frame, percent, mode, after, expected_page,
+                                 expected_edition=os.getenv("READER_QA_EDITION"))
             check_geometry(frame, posture, phase, state)
             if posture.startswith("duo-unfolded") or posture == "duo-half-open-book":
                 # These reference frames were captured after the ordinary dock hid.
@@ -107,7 +108,7 @@ def capture(source, png, posture, percent, after, phase, before, state, udid, ex
                     {
                         k: frame[k]
                         for k in (
-                            "focusedPage", "mode", "zoom", "timestamp",
+                            "edition", "focusedPage", "mode", "zoom", "timestamp",
                             "viewport",
                             "padding",
                             "viewPadding",

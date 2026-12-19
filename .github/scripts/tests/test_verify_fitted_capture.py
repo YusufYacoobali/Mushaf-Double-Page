@@ -146,6 +146,46 @@ class CaptureTests(unittest.TestCase):
                         ]
                     )
 
+    def test_shamarly_duo_requires_requested_edition_and_unequal_scan_widths(self):
+        posture = "duo-unfolded-wide"
+        frame = snapshot(posture, page=8)
+        with self.assertRaisesRegex(AssertionError, "wrong requested Mushaf"):
+            capture.assert_capture_state(frame, 100, "spread", expected_page=8,
+                                         expected_edition="madani_shamarly_15")
+        frame["edition"] = "madani_shamarly_15"
+        height = 950 / (.6023541 + .6923077)
+        width = height * .6023541
+        frame["scroll"]["max"] = height - 669
+        frame["pages"] = {"9": rect(0, 0, width, height), "8": rect(width + 1, 0, 950 - width, height)}
+        self.save(frame)
+        result = capture.verify(self.png, self.metadata, 100, posture=posture, expected_page=8)
+        self.assertEqual(result["edition"], "madani_shamarly_15")
+        frame["pages"] = {"9": rect(0, 0, 475, height), "8": rect(476, 0, 475, height)}
+        with self.assertRaisesRegex(AssertionError, "page 9 bounds"):
+            capture.check_geometry(frame, posture)
+
+    def test_shamarly_book_checks_narrow_paper_edge_on_both_spreads(self):
+        posture = "duo-half-open-book"
+        for page, ratio in [(8, .6923077), (10, .6908905)]:
+            with self.subTest(page=page):
+                frame = snapshot(posture, page=page, centered_book=True)
+                frame["edition"] = "madani_shamarly_15"
+                height = 455.5 / ratio
+                top = (669 - height) / 2
+                frame["pages"] = {str(page + 1): rect(0, top, 455.5, height),
+                                  str(page): rect(495.5, top, 455.5, height)}
+                paper = copy.deepcopy(frame)
+                left = paper["pages"][str(page + 1)]
+                left.update(left=455.5 - height * .6023541, width=height * .6023541)
+                self.save(paper)
+                self.metadata.write_text(json.dumps(frame))
+                capture.verify(self.png, self.metadata, 100, posture=posture, expected_page=page)
+                with Image.open(self.png) as image:
+                    ImageDraw.Draw(image).rectangle((0, 0, left["left"] + 6, 669), fill="black")
+                    image.save(self.png)
+                with self.assertRaisesRegex(AssertionError, "missing paper edge"):
+                    capture.verify(self.png, self.metadata, 100, posture=posture, expected_page=page)
+
     def test_duo_centres_only_fitting_spreads(self):
         for zoom, phase in [(.6, "initial"), (1, "initial"), (1, "bottom")]:
             frame = snapshot("duo-unfolded-wide", zoom, bottom=phase == "bottom")

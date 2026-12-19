@@ -9,9 +9,9 @@ on:
         options: [targeted, full]
         default: targeted
       target:
-        description: Device/posture (ignored for full verification)
+        description: Device/posture (duo-shamarly uses layout only, ignored for full verification)
         type: choice
-        options: [duo-smoke, duo-book, duo-folded, duo-portrait, duo-landscape, ipad-mini, ipad-pro11, ipad-pro13]
+        options: [duo-smoke, duo-shamarly, duo-book, duo-folded, duo-portrait, duo-landscape, ipad-mini, ipad-pro11, ipad-pro13]
         default: duo-smoke
       test_case:
         description: Verify layout independently of control interactions
@@ -33,6 +33,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - if: inputs.level == 'targeted' && inputs.target == 'duo-shamarly' && inputs.test_case != 'layout'
+        run: echo "::error::Use layout for the five Shamarly captures" && exit 1
       - run: python3 .github/scripts/require_fast_checks.py
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,6 +58,8 @@ jobs:
     if: inputs.level == 'full' || startsWith(inputs.target, 'duo-')
     runs-on: xcode-27
     timeout-minutes: 25
+    env:
+      READER_QA_EDITION: ${{ inputs.level == 'targeted' && inputs.target == 'duo-shamarly' && 'madani_shamarly_15' || 'indopak_tajweed' }}
     concurrency:
       group: reader-duo-device-${{ github.ref }}
       cancel-in-progress: false
@@ -76,10 +80,10 @@ jobs:
         id: pages
         with:
           path: .ci/quran-pages
-          key: reader-pages-${{ hashFiles('lib/logic/mushaf_installer.dart', 'lib/logic/storage_manager.dart', 'lib/pages/loading.dart') }}
+          key: reader-pages${{ env.READER_QA_EDITION == 'madani_shamarly_15' && '-shamarly' || '' }}-${{ hashFiles('lib/logic/mushaf_installer.dart', 'lib/logic/storage_manager.dart', 'lib/pages/loading.dart') }}
       - name: Capture only requested Duo cases
         env:
-          DUO_TARGET: ${{ inputs.level == 'full' && 'duo-smoke' || inputs.target }}
+          DUO_TARGET: ${{ (inputs.level == 'full' || inputs.target == 'duo-shamarly') && 'duo-smoke' || inputs.target }}
           READER_TEST_CASE: ${{ inputs.level == 'full' && 'all' || inputs.test_case }}
           READER_CAPTURE_PROFILE: ${{ inputs.level == 'full' && 'endpoints' || 'smoke' }}
           READER_ASSET_CACHE: ${{ github.workspace }}/.ci/quran-pages
@@ -88,7 +92,7 @@ jobs:
         if: always() && steps.pages.outputs.cache-hit != 'true' && hashFiles('.ci/quran-pages/pages.json') != ''
         with:
           path: .ci/quran-pages
-          key: reader-pages-${{ hashFiles('lib/logic/mushaf_installer.dart', 'lib/logic/storage_manager.dart', 'lib/pages/loading.dart') }}
+          key: ${{ steps.pages.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

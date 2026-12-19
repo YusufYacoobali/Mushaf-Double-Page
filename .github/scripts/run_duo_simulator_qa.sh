@@ -9,6 +9,14 @@ STARTUP_READY=0
 CASE="${READER_TEST_CASE:-layout}"
 TARGET="${DUO_TARGET:-duo-smoke}"
 PROFILE="${READER_CAPTURE_PROFILE:-smoke}"
+export READER_QA_EDITION="${READER_QA_EDITION:-indopak_tajweed}"
+# Match the unequal-width Shamarly pair used by the Samsung visual checks.
+case "$READER_QA_EDITION" in
+  indopak_tajweed) export READER_QA_PAGE=4 ;;
+  madani_shamarly_15) export READER_QA_PAGE=8 ;;
+  *) echo "Unknown Duo edition $READER_QA_EDITION" >&2; exit 2 ;;
+esac
+NEXT_PAGE=$((READER_QA_PAGE + 2))
 # Exercise real folding without restarting the app between fixed-zoom frames.
 if [[ "$CASE" == layout && "$PROFILE" == smoke ]]; then
   command -v xcodegen >/dev/null || brew install xcodegen
@@ -161,7 +169,7 @@ PY
    bash .github/scripts/capture_duo_zoom.sh "$LABEL" "$MIN" 100
   elif [[ "$CASE" == layout ]]; then
    op screenshot 155 python3 .github/scripts/capture_reader_endpoint.py "$DATA/Documents/reader-geometry.json" \
-     "screenshots/$LABEL-max-100.png" "$LABEL" 100 "$CAPTURE_AFTER" --page 4 --state "$STATE" --udid "$UDID"
+     "screenshots/$LABEL-max-100.png" "$LABEL" 100 "$CAPTURE_AFTER" --page "$READER_QA_PAGE" --state "$STATE" --udid "$UDID"
   else
    bash .github/scripts/capture_duo_zoom.sh "$LABEL" 100 100
   fi
@@ -169,16 +177,25 @@ PY
    SWIPE_AFTER="$(date +%s)"
    op gesture 165 python3 .github/scripts/record_book_swipe.py
    op screenshot 155 python3 .github/scripts/capture_reader_endpoint.py "$DATA/Documents/reader-geometry.json" \
-     screenshots/duo-half-open-book-after-swipe.png "$LABEL" 100 "$SWIPE_AFTER" --page 6 --state "$STATE" --udid "$UDID"
-   op gesture 15 python3 - "$DATA/Documents/reader-geometry.json" "$DATA/Library/Preferences/$BUNDLE_ID.plist" <<'PY'
-import json,plistlib,sys,time
-rendered=json.load(open(sys.argv[1]));assert rendered['focusedPage']==6,rendered
-page=None
+     screenshots/duo-half-open-book-after-swipe.png "$LABEL" 100 "$SWIPE_AFTER" --page "$NEXT_PAGE" --state "$STATE" --udid "$UDID"
+   op gesture 15 python3 - "$DATA/Documents/reader-geometry.json" "$DATA/Library/Preferences/$BUNDLE_ID.plist" "$NEXT_PAGE" <<'PY'
+import json, os, plistlib, sys, time
+edition = os.environ["READER_QA_EDITION"]
+expected = int(sys.argv[3])
+with open(sys.argv[1]) as stream:
+    rendered = json.load(stream)
+assert rendered["edition"] == edition and rendered["focusedPage"] == expected, rendered
 for _ in range(10):
- page=plistlib.load(open(sys.argv[2],'rb')).get('flutter.CurrentPage1_indopak_tajweed')
- if page==6:break
- time.sleep(.3)
-result={'expectedFocusedPage':6,'observedFocusedPage':page};json.dump(result,open('screenshots/duo-book-swipe-result.json','w'));assert page==6,result
+    with open(sys.argv[2], "rb") as stream:
+        page = plistlib.load(stream).get(f"flutter.CurrentPage1_{edition}")
+    if page == expected:
+        break
+    time.sleep(.3)
+result = {"edition": edition, "expectedFocusedPage": expected, "observedFocusedPage": page}
+with open("screenshots/duo-book-swipe-result.json", "w") as stream:
+    json.dump(result, stream)
+print(result)
+assert page == expected, result
 PY
   fi
  fi

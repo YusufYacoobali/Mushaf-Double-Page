@@ -2,6 +2,7 @@
 """Check the measured reader and the visible paper against native inputs."""
 
 from datetime import datetime
+from functools import lru_cache
 import json
 import math
 from pathlib import Path
@@ -19,6 +20,18 @@ MODES = {
 }
 
 
+@lru_cache
+def shamarly_ratios():
+    path = Path(__file__).resolve().parents[2] / "assets/arabic-text/madani_shamarly_15_ayah_rects.json"
+    return json.loads(path.read_text(encoding="utf-8"))["_ratios"]
+
+
+def scan_ratio(edition, page):
+    if edition == "madani_shamarly_15":
+        return shamarly_ratios()[page]
+    return {"madani": 2096 / 3008, "indopak_tajweed": 721 / 1058}[edition]
+
+
 def rect(left, top, width, height):
     return dict(left=left, top=top, width=width, height=height)
 
@@ -31,7 +44,10 @@ def same_rect(actual, expected):
     return all(math.isclose(actual[k], expected[k], abs_tol=0.5) for k in expected)
 
 
-def assert_capture_state(data, expected_zoom=None, expected_mode=None, after=None, expected_page=None):
+def assert_capture_state(data, expected_zoom=None, expected_mode=None, after=None, expected_page=None,
+                         expected_edition=None):
+    if expected_edition is not None:
+        assert data["edition"] == expected_edition, "wrong requested Mushaf"
     mode = data["mode"]
     assert mode in MODES.values() and (expected_mode is None or mode == expected_mode), (
         "wrong reading mode"
@@ -124,7 +140,6 @@ def check_geometry(data, posture, phase="initial", state=None):
     panels = native_panels(data)
     w, h = (data["viewport"][k] for k in ("width", "height"))
     mode, z = data["mode"], data["zoom"]
-    aspect = 2096 / 3008 if data["edition"] == "madani" else 721 / 1058
     pages = sorted(data["pages"].items(), key=lambda item: item[1]["left"])
     assert (
         data["sizing"]
@@ -162,6 +177,7 @@ def check_geometry(data, posture, phase="initial", state=None):
         assert data["scroll"] is None
     else:
         assert int(pages[0][0]) == int(pages[1][0]) + 1, "wrong RTL page order"
+        left_ratio, right_ratio = [scan_ratio(data["edition"], page) for page, _ in pages]
         if mode == "spread":
             assert len(panels) == 1
             safe_panel = panels[0]
@@ -181,8 +197,10 @@ def check_geometry(data, posture, phase="initial", state=None):
                 dict(safe_panel, left=safe_panel["left"] + region_half + 1, width=region_half),
             ]
             half = (reading["width"] - 1) / 2
-            width = half * z
-            height = width / aspect
+            # Both scans fill the spread at a common height. Margin marks
+            # can make one leaf wider, even at the same zoom.
+            height = 2 * half * z / (left_ratio + right_ratio)
+            left_width, right_width = height * left_ratio, height * right_ratio
             scroll = data["scroll"]
             assert scroll and scroll["settled"] and same_rect(scroll["viewport"], reading), (
                 "missing settled scroll viewport"
@@ -195,12 +213,12 @@ def check_geometry(data, posture, phase="initial", state=None):
             assert abs(offset - (overflow if phase == "bottom" else 0)) <= 0.5, "wrong scroll endpoint"
             if phase == "bottom":
                 assert overflow > 0.5, "no vertical overflow to demonstrate"
-            x = reading["left"] + half - width
+            x = reading["left"] + half * (1 - z)
             inset = max(0, (reading["height"] - height) / 2) if posture == "duo-unfolded-wide" else 0
             top = reading["top"] + inset - offset
             expected = [
-                rect(x, top, width, height),
-                rect(x + width + 1, top, width, height),
+                rect(x, top, left_width, height),
+                rect(x + left_width + 1, top, right_width, height),
             ]
         else:
             assert len(panels) == 2, "book needs two physical panels"
@@ -229,6 +247,7 @@ def check_geometry(data, posture, phase="initial", state=None):
                 regions = [dict(panel, height=h - panel["top"]) for panel in panels]
             left, right = regions
             reading = dict(left, width=bounds(right)[2] - left["left"])
+            aspect = max(left_ratio, right_ratio)
             width = min(min(p["width"], p["height"] * aspect) for p in regions) * z
             height = width / aspect
             expected = [
@@ -336,6 +355,14 @@ def verify(
         )
     for page, frame in data["pages"].items():
         l, t, r, b = bounds(frame)
+        if data["mode"] == "dualScreenBook":
+            # The frame fits the wider scan, but each leaf is aligned to
+            # the hinge. Sample the actual paper edge of the narrower leaf.
+            paper_width = (b - t) * scan_ratio(data["edition"], page)
+            if int(page) == data["focusedPage"]:
+                r = l + paper_width
+            else:
+                l = r - paper_width
         cl, ct, cr, cb = bounds(reading)
         crop_box = tuple(
             round(v * dpr)
@@ -378,6 +405,7 @@ def verify(
         assert max(hi - lo for lo, hi in image.crop(box).getextrema()) > 30, "blank folded dock"
     result = {
         "verified": True,
+        "edition": data["edition"],
         "zoom": data["zoom"],
         "rendered_pages": data["pages"],
         "viewport_pixels": image.size,

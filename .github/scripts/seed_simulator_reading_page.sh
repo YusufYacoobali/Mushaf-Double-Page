@@ -16,10 +16,11 @@ import os
 import plistlib
 import sys
 path=sys.argv[1]
+edition=os.environ.get("READER_QA_EDITION", "indopak_tajweed")
 page=int(os.environ.get("READER_QA_PAGE", "4"))
 single_zoom=int(os.environ.get("READER_QA_SINGLE_ZOOM", "80"))
 spread_zoom=int(os.environ.get("READER_QA_SPREAD_ZOOM", "70"))
-assert 1 <= page <= 851, "Invalid Quran page"
+assert 1 <= page <= {"indopak_tajweed": 851, "madani_shamarly_15": 524}[edition], "Invalid Quran page"
 assert 70 <= single_zoom <= 100 and 60 <= spread_zoom <= 100, "Invalid reader zoom"
 data={}
 if os.path.exists(path):
@@ -27,12 +28,13 @@ if os.path.exists(path):
         with open(path,"rb") as f: data=plistlib.load(f)
     except Exception: data={}
 data.update({
-    "flutter.CurrentPage1_indopak_tajweed": page,
+    "flutter.mushaf": edition,
+    f"flutter.CurrentPage1_{edition}": page,
     "flutter.quran_single_page_scale": single_zoom / 100,
     "flutter.quran_landscape_page_scale": spread_zoom / 100,
     "flutter.reader_controls_arrow_only": False,
     "flutter.review_prompt_rate_chosen": True,
 })
 with open(path,"wb") as f: plistlib.dump(data,f,fmt=plistlib.FMT_BINARY)
-print(f"CI simulator starting page={page}, single zoom={single_zoom}%, spread zoom={spread_zoom}%")
+print(f"CI simulator starting edition={edition}, page={page}, single zoom={single_zoom}%, spread zoom={spread_zoom}%")
 PY
