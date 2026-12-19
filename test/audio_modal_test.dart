@@ -68,6 +68,75 @@ void main() {
     );
   }
 
+  testWidgets(
+    'scope and continuous repeat survive rotation and Stop is a labelled icon',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final player = FakePlayer();
+      final controller = QuranAudioController.forTesting(
+        player: player,
+        repository: ControlledRepository(),
+      );
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AudioModal(
+              controller: controller,
+              initialSurah: 2,
+              initialFromAyah: 255,
+              initialToAyah: 257,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Whole passage'), findsOneWidget);
+      expect(find.text('Each ayah'), findsOneWidget);
+      final infinity = find.text('∞');
+      expect(
+        tester.widget<Text>(infinity).style!.fontSize!,
+        greaterThan(tester.widget<Text>(find.text('10x')).style!.fontSize!),
+      );
+      expect(
+        tester.widget<Text>(infinity).semanticsLabel,
+        'Repeat continuously',
+      );
+      await tester.tap(find.text('Each ayah'));
+      await tester.tap(infinity);
+      await tester.pumpAndSettle();
+      final prefs = await AudioPreferences.load();
+      expect(prefs!.repeatMode, AudioRepeatMode.ayah);
+      expect(prefs.repeatCount, isNull);
+      expect(player.starts, 0);
+      tester.view.physicalSize = const Size(568, 320);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Play'));
+      await tester.tap(find.text('Play'));
+      await tester.pumpAndSettle();
+      expect(controller.plan!.repeatMode, AudioRepeatMode.ayah);
+      expect(controller.plan!.repeatCount, isNull);
+      expect(find.text('Stop'), findsNothing);
+      expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+      final stop = find.byTooltip('Stop audio');
+      await tester.ensureVisible(stop);
+      await tester.tap(stop);
+      await tester.pumpAndSettle();
+      expect(controller.hasActivePlayback, isFalse);
+      await tester.ensureVisible(find.text('Whole passage'));
+      await tester.tap(find.text('Whole passage'));
+      await tester.pumpAndSettle();
+      expect(
+        (await AudioPreferences.load())!.repeatMode,
+        AudioRepeatMode.range,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+    },
+  );
+
   testWidgets('Salah Bukhatir can be selected and restored', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final controller = QuranAudioController.forTesting(
@@ -193,6 +262,7 @@ void main() {
         expect(saved!.sourceMode, AudioSourceMode.playlist);
         expect(saved.surahQueue, [2, 1]);
         expect(find.text('2 surahs · Edit'), findsOneWidget);
+        expect(find.text('Whole queue'), findsOneWidget);
         // Selecting a mode edits the plan without interrupting or starting audio.
         expect(player.starts, active ? 1 : 0);
         expect(tester.takeException(), isNull);

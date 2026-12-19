@@ -237,7 +237,7 @@ class _AudioModalState extends State<AudioModal> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                const GlassIcon(Icons.headphones_rounded),
+                  const GlassIcon(Icons.headphones_rounded),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -349,20 +349,14 @@ class _AudioModalState extends State<AudioModal> {
               const SizedBox(height: 10),
               Divider(height: 1, color: palette.border.withValues(alpha: .8)),
               const SizedBox(height: 10),
-              _compactSelect<AudioRepeatMode>(
-                palette: palette,
-                icon: Icons.repeat_rounded,
-                value: _repeatMode,
-                items: AudioRepeatMode.values,
-                label: (mode) => mode == AudioRepeatMode.range
-                    ? (_sourceMode == AudioSourceMode.playlist
-                          ? 'Repeat entire queue'
-                          : 'Range repeat')
-                    : 'Verse repeat',
-                onChanged: (mode) {
-                  setState(() => _repeatMode = mode);
-                  _persistPreferences();
-                },
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final mode in AudioRepeatMode.values)
+                      Expanded(child: _repeatScope(palette, mode)),
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
               SizedBox(
@@ -439,7 +433,6 @@ class _AudioModalState extends State<AudioModal> {
                       : 'Skip ayah',
                 ),
               ),
-              TextButton(onPressed: controller.stop, child: const Text('Stop')),
             ],
           ),
           const SizedBox(height: 7),
@@ -513,23 +506,20 @@ class _AudioModalState extends State<AudioModal> {
                 ),
               ),
             ),
-            if (hasActiveAudio) ...[
+            if (hasActiveAudio || controller.error != null) ...[
               const SizedBox(width: 8),
-              OutlinedButton.icon(
+              IconButton.outlined(
+                tooltip: 'Stop audio',
                 onPressed: controller.stop,
-                style: OutlinedButton.styleFrom(
+                style: IconButton.styleFrom(
                   foregroundColor: palette.accent,
-                  minimumSize: const Size(102, 54),
+                  minimumSize: const Size.square(54),
                   side: BorderSide(color: palette.border),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
-                icon: const Icon(Icons.stop_rounded, size: 20),
-                label: const Text(
-                  'Stop',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
+                icon: const Icon(Icons.stop_rounded, size: 26),
               ),
             ],
           ],
@@ -651,30 +641,104 @@ class _AudioModalState extends State<AudioModal> {
     );
   }
 
+  Widget _repeatScope(AppPalette palette, AudioRepeatMode mode) {
+    final selected = _repeatMode == mode;
+    final whole = mode == AudioRepeatMode.range;
+    final label = whole
+        ? switch (_sourceMode) {
+            AudioSourceMode.playlist => 'Whole queue',
+            AudioSourceMode.surah => 'Whole surah',
+            AudioSourceMode.range => 'Whole passage',
+          }
+        : 'Each ayah';
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: InkWell(
+        onTap: () {
+          setState(() => _repeatMode = mode);
+          _persistPreferences();
+        },
+        child: Container(
+          alignment: Alignment.center,
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: selected ? palette.accent : palette.border,
+                width: selected ? 3 : 1,
+              ),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (MediaQuery.textScalerOf(context).scale(16) <= 20) ...[
+                Icon(
+                  whole ? Icons.repeat_rounded : Icons.repeat_one_rounded,
+                  size: 18,
+                  color: selected ? palette.accent : palette.surfaceMuted,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: selected ? palette.accent : palette.surfaceText,
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _repeatChoice(AppPalette palette, {required int? count}) {
     final selected = _repeatCount == count;
-    return InkWell(
-      onTap: () {
-        setState(() => _repeatCount = count);
-        _persistPreferences();
-      },
-      borderRadius: BorderRadius.circular(26),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        constraints: const BoxConstraints(minWidth: 46),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: selected ? palette.accent : palette.surfaceRaised,
-          borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: selected ? palette.accent : palette.border),
-        ),
-        child: Text(
-          count == null ? '∞' : '${count}x',
-          style: TextStyle(
-            color: selected ? palette.onAccent : palette.surfaceText,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: InkWell(
+        onTap: () {
+          setState(() => _repeatCount = count);
+          _persistPreferences();
+        },
+        borderRadius: BorderRadius.circular(26),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: BoxDecoration(
+            color: selected ? palette.accent : palette.surfaceRaised,
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(
+              color: selected ? palette.accent : palette.border,
+            ),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              count == null ? '∞' : '${count}x',
+              semanticsLabel: count == null
+                  ? 'Repeat continuously'
+                  : count == 1
+                  ? 'Play once'
+                  : 'Repeat $count times',
+              style: TextStyle(
+                color: selected ? palette.onAccent : palette.surfaceText,
+                fontSize: count == null ? 25 : 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ),
       ),
