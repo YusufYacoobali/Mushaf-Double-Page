@@ -84,8 +84,34 @@ class _LoadingScreenState extends State<LoadingScreen> {
   }
 
   Future<void> _continue() async {
-    if (!_welcome) return;
-    setState(() => _welcome = false);
+    if (ModalRoute.isCurrentOf(context) != true) return;
+    final reduced = AppMotion.reduced(context);
+    // The welcome route stays opaque while the picker fades in over it.
+    // The book travels above both routes, so it never fades away.
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder<void>(
+        settings: const RouteSettings(name: '/choose-mushaf'),
+        allowSnapshotting: false,
+        transitionDuration: reduced
+            ? Duration.zero
+            : const Duration(milliseconds: 560),
+        pageBuilder: (pickerContext, animation, _) => MushafPicker(
+          selected: null,
+          entrance: reduced ? null : animation,
+          onOpened: () => _openReader(pickerContext),
+        ),
+        transitionsBuilder: (_, animation, _, child) => reduced
+            ? child
+            : FadeTransition(
+                opacity: animation.drive(
+                  CurveTween(
+                    curve: const Interval(0, .4, curve: Curves.easeInOut),
+                  ),
+                ),
+                child: child,
+              ),
+      ),
+    );
     try {
       await StorageManager.completeWelcome();
     } catch (error) {
@@ -94,7 +120,11 @@ class _LoadingScreenState extends State<LoadingScreen> {
   }
 
   void _read() {
-    if (!mounted) return;
+    if (mounted) _openReader(context);
+  }
+
+  static void _openReader(BuildContext context) {
+    if (!context.mounted) return;
     final duration = AppMotion.duration(context, true);
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
@@ -110,17 +140,14 @@ class _LoadingScreenState extends State<LoadingScreen> {
   @override
   Widget build(BuildContext context) {
     if (_checking) return const ReaderOpening();
-    return AnimatedSwitcher(
-      duration: AppMotion.duration(context),
-      switchInCurve: AppMotion.curve,
-      child: _welcome && _unavailable == null
-          ? WelcomePage(onContinue: _continue)
-          : MushafPicker(
-              selected: null,
-              readerMushaf: _unavailable?.id,
-              onOpened: _read,
-              repairEdition: _unavailable,
-            ),
+    if (_welcome && _unavailable == null) {
+      return WelcomePage(onContinue: _continue);
+    }
+    return MushafPicker(
+      selected: null,
+      readerMushaf: _unavailable?.id,
+      onOpened: _read,
+      repairEdition: _unavailable,
     );
   }
 }

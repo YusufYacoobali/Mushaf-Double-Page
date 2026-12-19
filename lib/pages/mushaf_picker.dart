@@ -2,6 +2,7 @@ import '../components/glass.dart';
 import 'package:flutter/material.dart';
 
 import '../components/adaptive_surface.dart';
+import '../components/welcome_mushaf.dart';
 import '../logic/storage_manager.dart';
 import '../models/mushaf_edition.dart';
 import '../utils/app_motion.dart';
@@ -31,15 +32,37 @@ class MushafPicker extends StatefulWidget {
     this.readerMushaf,
     this.readerPage,
     this.onOpened,
+    this.entrance,
     this.repairEdition,
   });
 
   final String? selected;
   final VoidCallback? onOpened;
+  final Animation<double>? entrance;
   final MushafEdition? repairEdition;
   bool get opening => onOpened != null;
   final String? readerMushaf;
   final int? readerPage;
+
+  static const _previewWidth = 540;
+
+  static Iterable<MushafEdition> _recommendedFirst(
+    Iterable<MushafEdition> editions,
+  ) => editions
+      .where((e) => e.recommended)
+      .followedBy(editions.where((e) => !e.recommended));
+
+  static void preloadFirstRows(BuildContext context) {
+    // Use the card's exact decode size so the picker reuses the bundled
+    // previews. No edition downloads are started by the welcome screen.
+    final editions = MushafEdition.all.where((e) => !e.legacy);
+    for (final edition in _recommendedFirst(editions).take(4)) {
+      precacheImage(
+        ResizeImage(AssetImage(edition.preview), width: _previewWidth),
+        context,
+      );
+    }
+  }
 
   /// Give existing owners one explicit upgrade offer. Cancelling, going back
   /// or losing connectivity leaves their current offline copy available.
@@ -245,6 +268,26 @@ class _MushafPickerState extends State<MushafPicker> {
     ),
   );
 
+  Widget _reveal(Widget child, double start) {
+    final entrance = widget.entrance;
+    if (entrance == null) return child;
+    final progress = entrance.drive(
+      CurveTween(
+        curve: Interval(start, start + .38, curve: Curves.easeOutCubic),
+      ),
+    );
+    return FadeTransition(
+      opacity: progress,
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0, .14),
+          end: Offset.zero,
+        ).animate(progress),
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
@@ -264,7 +307,7 @@ class _MushafPickerState extends State<MushafPicker> {
                 padding: const EdgeInsets.only(bottom: 28),
                 children: [
                   _welcome(palette),
-                  _filters(),
+                  _reveal(_filters(), .49),
                   for (final row in _rows(columns, palette))
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -293,6 +336,7 @@ class _MushafPickerState extends State<MushafPicker> {
 
   Widget _welcome(AppPalette p) {
     final repair = widget.repairEdition;
+    final showBook = repair == null;
     final upgrading = repair?.legacy == true;
     final replacement = MushafEdition.of(MushafEdition.replacementId);
     final offline = _installed.isNotEmpty
@@ -301,39 +345,45 @@ class _MushafPickerState extends State<MushafPicker> {
         ? MushafEdition.of(MushafEdition.classicId)
         : null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 28, 20, 18),
+      padding: EdgeInsets.fromLTRB(20, showBook ? 12 : 28, 20, 18),
       child: Column(
         children: [
-          GlassIcon(
-            repair == null
-                ? Icons.auto_stories_rounded
-                : Icons.cloud_off_rounded,
-            size: 50,
-          ),
-          const SizedBox(height: 14),
-          Text(
-            repair == null ? 'Choose your Mushaf' : 'Keep reading',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 26,
-              height: 1.15,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -.6,
-              color: p.text,
+          if (showBook)
+            const ExcludeSemantics(
+              child: SizedBox.square(dimension: 88, child: WelcomeMushaf()),
+            )
+          else
+            const GlassIcon(Icons.cloud_off_rounded, size: 50),
+          SizedBox(height: showBook ? 6 : 14),
+          _reveal(
+            Text(
+              repair == null ? 'Choose your Mushaf' : 'Keep reading',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 26,
+                height: 1.15,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -.6,
+                color: p.text,
+              ),
             ),
+            .44,
           ),
           const SizedBox(height: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 380),
-            child: Text(
-              repair == null
-                  ? 'Preview a page, then download your favourite edition to read offline.'
-                  : upgrading
-                  ? 'Madani 1441H replaces Madani Classic. Your reading page and Quran bookmarks will carry over.'
-                  : '${repair.title} could not open. Repair the download or choose another edition.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, height: 1.4, color: p.muted),
+          _reveal(
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: Text(
+                repair == null
+                    ? 'Preview a page, then download your favourite edition to read offline.'
+                    : upgrading
+                    ? 'Madani 1441H replaces Madani Classic. Your reading page and Quran bookmarks will carry over.'
+                    : '${repair.title} could not open. Repair the download or choose another edition.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, height: 1.4, color: p.muted),
+              ),
             ),
+            .46,
           ),
           if (repair != null) ...[
             const SizedBox(height: 14),
@@ -377,27 +427,29 @@ class _MushafPickerState extends State<MushafPicker> {
     );
     final editions = [
       if (availableFirst) ...choices.where((e) => _installed.contains(e.id)),
-      ...visible.where((e) => e.recommended),
-      ...visible.where((e) => !e.recommended),
+      ...MushafPicker._recommendedFirst(visible),
     ];
     for (var start = 0; start < editions.length; start += columns) {
-      yield Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < columns; i++) ...[
-                if (i > 0) const SizedBox(width: 12),
-                Expanded(
-                  child: start + i < editions.length
-                      ? _card(editions[start + i], palette)
-                      : const SizedBox.shrink(),
-                ),
+      yield _reveal(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < columns; i++) ...[
+                  if (i > 0) const SizedBox(width: 12),
+                  Expanded(
+                    child: start + i < editions.length
+                        ? _card(editions[start + i], palette)
+                        : const SizedBox.shrink(),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
+        .52 + (start ~/ columns).clamp(0, 2) * .05,
       );
     }
     const old = MushafEdition.classicId;
@@ -456,7 +508,7 @@ class _MushafPickerState extends State<MushafPicker> {
                           fit: BoxFit.cover,
                           alignment: Alignment.topCenter,
                           excludeFromSemantics: true,
-                          cacheWidth: 540,
+                          cacheWidth: MushafPicker._previewWidth,
                         ),
                         if (edition.recommended)
                           Align(

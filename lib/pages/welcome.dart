@@ -7,6 +7,7 @@ import '../components/welcome_mushaf.dart';
 import '../models/mushaf_edition.dart';
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
+import 'mushaf_picker.dart';
 
 class WelcomePage extends StatefulWidget {
   const WelcomePage({super.key, required this.onContinue});
@@ -27,6 +28,7 @@ class _WelcomePageState extends State<WelcomePage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_started) MushafPicker.preloadFirstRows(context);
     if (AppMotion.reduced(context)) {
       _arrival.value = 1;
     } else if (!_started) {
@@ -44,6 +46,13 @@ class _WelcomePageState extends State<WelcomePage>
   void dispose() {
     _arrival.dispose();
     super.dispose();
+  }
+
+  void _continue() {
+    if (!_arrival.isCompleted) {
+      _arrival.animateTo(1, duration: const Duration(milliseconds: 300));
+    }
+    widget.onContinue();
   }
 
   @override
@@ -134,7 +143,7 @@ class _WelcomePageState extends State<WelcomePage>
                     SizedBox(height: short ? 12 : 19),
                     FilledButton(
                       key: const ValueKey('welcome-continue'),
-                      onPressed: widget.onContinue,
+                      onPressed: _continue,
                       style: FilledButton.styleFrom(
                         backgroundColor: palette.text,
                         foregroundColor: palette.scaffold,

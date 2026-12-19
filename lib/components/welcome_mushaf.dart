@@ -7,7 +7,35 @@ import '../utils/app_palette.dart';
 /// The cover opens to the right. Both pages are original scans, displayed
 /// upright throughout the turn. No network or installed edition is required.
 class WelcomeMushaf extends StatelessWidget {
-  const WelcomeMushaf({super.key, required this.animation});
+  const WelcomeMushaf({super.key, this.animation = kAlwaysCompleteAnimation});
+  final Animation<double> animation;
+
+  @override
+  Widget build(BuildContext context) => Hero(
+    tag: 'welcome-mushaf',
+    createRectTween: (begin, end) => _BookFlight(begin: begin, end: end),
+    // Keep the page turn running if the reader taps before the cover opens.
+    flightShuttleBuilder: (_, _, _, from, _) => (from.widget as Hero).child,
+    child: FittedBox(
+      key: const ValueKey('welcome-spread'),
+      child: SizedBox.square(
+        dimension: 360,
+        child: _Book(animation: animation),
+      ),
+    ),
+  );
+}
+
+// Settle the spread above the heading before the picker copy appears.
+class _BookFlight extends RectTween {
+  _BookFlight({super.begin, super.end});
+
+  @override
+  Rect? lerp(double t) => super.lerp(Curves.easeOutCubic.transform(t));
+}
+
+class _Book extends StatelessWidget {
+  const _Book({required this.animation});
   final Animation<double> animation;
 
   @override

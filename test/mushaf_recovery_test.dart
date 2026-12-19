@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 import 'package:mushaf_two_page/utils/reader_highlight_preferences.dart';
 import 'package:mushaf_two_page/pages/settings.dart';
 import 'package:flutter/material.dart';
@@ -508,6 +510,94 @@ void main() {
     expect(ReaderGlass.opacity.value, .82);
     expect(ReaderGlass.opacityFor(true).value, 1);
     expect(await StorageManager.needsWelcome(returning: false), isFalse);
+  });
+
+  testWidgets('the welcome spread moves over an opaque background', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(390, 844);
+    addTearDown(t.view.reset);
+    final canvas = GlobalKey();
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: canvas,
+        child: const MaterialApp(home: LoadingScreen()),
+      ),
+    );
+    await waitForWidget(t, find.byType(WelcomePage));
+    await t.pumpAndSettle();
+    final spread = find.byKey(const ValueKey('welcome-spread'));
+    final start = t.getRect(spread);
+    await t.tap(find.byKey(const ValueKey('welcome-continue')));
+    await t.pump();
+
+    // Settling first would miss the transparent frames between both screens.
+    final box =
+        canvas.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    var elapsed = 0;
+    for (final ms in [25, 75, 150, 225, 325, 450]) {
+      await t.pump(Duration(milliseconds: ms - elapsed));
+      elapsed = ms;
+      final alpha = await t.runAsync(() async {
+        final image = await box.toImage();
+        try {
+          final pixels = await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          );
+          return pixels!.getUint8(3);
+        } finally {
+          image.dispose();
+        }
+      });
+      expect(alpha, 255, reason: 'background at ${ms}ms');
+      if (ms == 150) {
+        final moving = t.getRect(spread);
+        expect(moving.width, inExclusiveRange(88, start.width));
+        expect(moving.center.dy, lessThan(start.center.dy));
+      }
+      if (ms == 325) {
+        final title = t.getRect(find.text('Choose your Mushaf'));
+        expect(t.getRect(spread).bottom, lessThan(title.top));
+      }
+    }
+    await t.pumpAndSettle();
+    expect(find.byType(WelcomePage), findsNothing);
+    final picker = find.byType(MushafPicker);
+    expect(Navigator.of(t.element(picker)).canPop(), isFalse);
+    expect(docs.listSync(), isEmpty);
+
+    // The original loading route has been disposed when a download completes.
+    await t.runAsync(() async => writeTestMushaf(docs, id));
+    await StorageManager.markMushafDownloaded(id, edition.version);
+    await StorageManager.startReading(edition);
+    t.widget<MushafPicker>(picker).onOpened!();
+    await waitForWidget(t, find.byType(MyPDFViewer));
+    await t.pumpWidget(const SizedBox());
+    await t.pumpAndSettle();
+  });
+
+  testWidgets('reduced motion shows the picker immediately', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    await t.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: const LoadingScreen(),
+      ),
+    );
+    await waitForWidget(t, find.byType(WelcomePage));
+    final next = find.byKey(const ValueKey('welcome-continue'));
+    await t.ensureVisible(next);
+    await t.pump();
+    await t.tap(next);
+    await t.pump();
+    await t.pump();
+    expect(find.byType(WelcomePage), findsNothing);
+    expect(find.text('Choose your Mushaf'), findsOneWidget);
+    expect(t.widget<MushafPicker>(find.byType(MushafPicker)).entrance, isNull);
+    await t.pumpAndSettle();
   });
 
   testWidgets('first launch welcomes once before previews and downloads', (
