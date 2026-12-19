@@ -4,23 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../utils/app_palette.dart';
 
-// The launch mark uses the same binding and ornament as the opening book.
-// Drawing the cover on its own avoids decoding the pages on every startup.
-class MushafEmblem extends StatelessWidget {
-  const MushafEmblem({super.key});
-
-  @override
-  Widget build(BuildContext context) => const FittedBox(
-    child: SizedBox.square(
-      dimension: 240,
-      child: CustomPaint(
-        painter: _Illumination(Color(0xFFBA914E)),
-        child: Center(child: SizedBox(width: 92, height: 142, child: _Cover())),
-      ),
-    ),
-  );
-}
-
 /// The cover opens to the right. Both pages are original scans, displayed
 /// upright throughout the turn. No network or installed edition is required.
 class WelcomeMushaf extends StatelessWidget {
@@ -68,9 +51,7 @@ class _Book extends StatelessWidget {
           return AnimatedBuilder(
             animation: animation,
             child: CustomPaint(
-              painter: _Illumination(
-                palette.isDark ? palette.accent : const Color(0xFFAC813E),
-              ),
+              painter: _Illumination(palette.accent),
               size: Size.square(bounds.maxWidth),
             ),
             builder: (context, ornament) {
@@ -165,7 +146,7 @@ class _Book extends StatelessWidget {
   }
 }
 
-const _binding = AppPalette.evergreen;
+const _binding = Color(0xFF123F38);
 
 class _Leaf extends StatelessWidget {
   const _Leaf({required this.right});
@@ -250,7 +231,7 @@ class _Cover extends StatelessWidget {
   const _Cover();
   @override
   Widget build(BuildContext context) {
-    const gold = AppPalette.champagne;
+    const gold = Color(0xFFE9CD8F);
     return DecoratedBox(
       decoration: const BoxDecoration(
         borderRadius: BorderRadius.horizontal(left: Radius.circular(7)),
@@ -274,15 +255,12 @@ class _Cover extends StatelessWidget {
             border: Border.all(color: gold, width: .8),
             borderRadius: BorderRadius.circular(4),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(3),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: gold, width: .55),
-                borderRadius: BorderRadius.circular(3),
-              ),
-              child: const CustomPaint(
-                painter: _Illumination(gold, cover: true),
+          child: FractionallySizedBox(
+            widthFactor: .89,
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: CustomPaint(
+                painter: const _Illumination(gold, cover: true),
               ),
             ),
           ),
@@ -319,18 +297,6 @@ class _Illumination extends CustomPainter {
       canvas.rotate(math.pi / 12);
     }
     if (cover) {
-      for (final x in [-1, 1]) {
-        for (final y in [-1, 1]) {
-          final corner = Offset(size.width * x / 2, size.height * y / 2);
-          canvas.drawArc(
-            Rect.fromCircle(center: corner, radius: r * .29),
-            math.atan2(-y.toDouble(), -x.toDouble()) - math.pi / 4,
-            math.pi / 2,
-            false,
-            pen,
-          );
-        }
-      }
       canvas.drawCircle(Offset.zero, r * .19, pen);
       canvas.drawRect(
         Rect.fromCenter(center: Offset.zero, width: r * .22, height: r * .22),

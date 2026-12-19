@@ -89,7 +89,11 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
                 header: true,
                 child: Text(
                   'Sources',
-                  style: AppPalette.heading(22, color: p.surfaceText),
+                  style: TextStyle(
+                    color: p.text,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               FilledButton(

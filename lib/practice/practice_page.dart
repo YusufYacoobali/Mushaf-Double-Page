@@ -97,10 +97,6 @@ class _PracticePageState extends State<PracticePage> {
         animationStyle: AppMotion.style(context),
         builder: (ctx) => AlertDialog(
           scrollable: true,
-          titleTextStyle: AppPalette.heading(
-            23,
-            color: AppPalette.of(ctx).text,
-          ),
           title: Text(
             _sameRange(passage, previous)
                 ? 'Restart this passage?'
@@ -222,10 +218,7 @@ class _PracticePageState extends State<PracticePage> {
     final palette = AppPalette.of(context);
     return Material(
       color: palette.surfaceRaised,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: palette.border),
-        borderRadius: BorderRadius.circular(18),
-      ),
+      borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: () async {
@@ -238,7 +231,7 @@ class _PracticePageState extends State<PracticePage> {
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 10, 8),
+                    padding: const EdgeInsets.fromLTRB(20, 10, 10, 0),
                     child: Row(
                       children: [
                         Expanded(
@@ -251,9 +244,10 @@ class _PracticePageState extends State<PracticePage> {
                                   'Through' => 'Last ayah',
                                   _ => 'Choose a surah',
                                 },
-                                style: AppPalette.heading(
-                                  22,
+                                style: TextStyle(
+                                  fontSize: 18,
                                   color: palette.surfaceText,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                               if (label != 'Surah')
@@ -261,7 +255,7 @@ class _PracticePageState extends State<PracticePage> {
                                   '${_name(_surah)} · $min–$max',
                                   style: TextStyle(
                                     color: palette.surfaceMuted,
-                                    fontSize: 14,
+                                    fontSize: 13,
                                   ),
                                 ),
                             ],
@@ -313,17 +307,18 @@ class _PracticePageState extends State<PracticePage> {
                     Text(
                       label,
                       style: TextStyle(
-                        fontSize: 13,
-                        color: palette.gold,
+                        fontSize: 12,
+                        color: palette.accent,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
                       title(value),
-                      style: Theme.of(
-                        context,
-                      ).textTheme.titleMedium?.copyWith(fontSize: 18),
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
@@ -360,7 +355,6 @@ class _PracticePageState extends State<PracticePage> {
 
   Widget _setup(PracticeProgress progress) {
     final palette = AppPalette.of(context);
-    final compact = MediaQuery.sizeOf(context).height < 460;
     final current = progress.passage;
     final range = (surah: _surah, first: _first, current: _first, last: _last);
     final restarting =
@@ -382,10 +376,7 @@ class _PracticePageState extends State<PracticePage> {
     final intro = RecallCover(
       onTap: current == null ? null : () => _start(passage: current),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: compact ? 18 : 24,
-        ),
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -402,31 +393,29 @@ class _PracticePageState extends State<PracticePage> {
                 Expanded(
                   child: Text(
                     current == null ? 'Choose a passage' : 'Resume practice',
-                    style: AppPalette.heading(23, color: RecallCover.ivory),
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -.5,
+                    ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 10),
             if (current == null)
-              const Padding(
-                padding: EdgeInsets.only(right: 34),
-                child: Text(
-                  'Recite from memory, then reveal each ayah to check it.',
-                ),
+              const Text(
+                'Recite from memory, then reveal each ayah to check it.',
               )
             else ...[
               Wrap(
+                alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 16,
+                spacing: 12,
                 runSpacing: 4,
                 children: [
                   Text(
                     '${_name(current.surah)} · ${current.surah}:${current.current}',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w500,
-                    ),
                   ),
                   Text(
                     remaining == 1 ? '1 ayah left' : '$remaining ayahs left',
@@ -465,7 +454,7 @@ class _PracticePageState extends State<PracticePage> {
           );
     final form = GlassPanel(
       child: Padding(
-        padding: EdgeInsets.all(compact ? 14 : 18),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -501,11 +490,10 @@ class _PracticePageState extends State<PracticePage> {
     final cue = GlassPanel(
       child: ListTile(
         enabled: _first < _last,
-        minVerticalPadding: compact ? 12 : 17,
         leading: const GlassIcon(Icons.shuffle_rounded),
-        title: Text(
+        title: const Text(
           'Continue from a cue',
-          style: Theme.of(context).textTheme.titleMedium,
+          style: TextStyle(fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
           _first == _last
@@ -535,28 +523,17 @@ class _PracticePageState extends State<PracticePage> {
         )
       else
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          child: Row(
-            children: [
-              Icon(Icons.replay_rounded, color: palette.gold, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Mark an ayah “Again” to save it here for review.',
-                  style: TextStyle(color: palette.muted, height: 1.45),
-                ),
-              ),
-            ],
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Text(
+            'Mark an ayah “Again” to save it here for review.',
+            style: TextStyle(color: palette.muted, height: 1.45),
           ),
         ),
       for (final s in surahs) ...[
         GlassPanel(
           child: ListTile(
             leading: const GlassIcon(Icons.replay_rounded),
-            title: Text(
-              _name(s),
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            title: Text(_name(s)),
             subtitle: Text(
               progress.review[s]!.length == 1
                   ? 'Ayah ${progress.review[s]!.single}'
@@ -569,7 +546,7 @@ class _PracticePageState extends State<PracticePage> {
         const SizedBox(height: 10),
       ],
     ];
-    final gap = SizedBox(height: compact ? 12 : 16);
+    const gap = SizedBox(height: 12);
     return LayoutBuilder(
       builder: (context, box) {
         final wide =

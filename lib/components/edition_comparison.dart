@@ -74,9 +74,10 @@ class _EditionComparisonState extends State<EditionComparison> {
                         header: true,
                         child: Text(
                           'Compare with',
-                          style: AppPalette.heading(
-                            23,
+                          style: TextStyle(
                             color: palette.surfaceText,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
@@ -116,17 +117,7 @@ class _EditionComparisonState extends State<EditionComparison> {
                             subtitle: choice.id == widget.current
                                 ? const Text('In use')
                                 : null,
-                            title: Text(
-                              choice.title,
-                              style: TextStyle(
-                                fontWeight: choice == _other
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                                fontSize: 15,
-                                letterSpacing: 0,
-                                height: 1.35,
-                              ),
-                            ),
+                            title: Text(choice.title),
                             trailing: choice == _other
                                 ? const Icon(Icons.check_circle_rounded)
                                 : null,
@@ -213,9 +204,8 @@ class _EditionComparisonState extends State<EditionComparison> {
                             : 'Pinch to zoom both samples. Passages may differ.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 13.5,
-                          letterSpacing: 0,
-                          color: AppPalette.of(context).muted,
+                          fontSize: 13,
+                          color: AppPalette.of(context).text,
                         ),
                       ),
                     ),
@@ -244,7 +234,9 @@ class _EditionComparisonState extends State<EditionComparison> {
 
   Widget _sample(MushafEdition edition, double height, {required bool fixed}) {
     final palette = AppPalette.of(context);
-    final ink = palette.accent;
+    final ink = palette.isDark
+        ? const Color(0xFF93D5C0)
+        : const Color(0xFF155748);
     return GlassPanel(
       radius: 22,
       child: Column(
@@ -310,8 +302,6 @@ class _EditionComparisonState extends State<EditionComparison> {
                     edition.title,
                     style: TextStyle(
                       fontSize: 14.5,
-                      height: 1.34,
-                      letterSpacing: 0,
                       fontWeight: FontWeight.w600,
                       color: palette.surfaceText,
                     ),
@@ -329,11 +319,7 @@ class _EditionComparisonState extends State<EditionComparison> {
       message: 'Change comparison edition',
       child: TextButton(
         onPressed: _choose,
-        style: TextButton.styleFrom(
-          foregroundColor: ink,
-          backgroundColor: palette.accentSoft,
-          minimumSize: const Size(48, 42),
-        ),
+        style: TextButton.styleFrom(foregroundColor: ink),
         child: const Text('Change'),
       ),
     );
@@ -349,10 +335,8 @@ class _EditionComparisonState extends State<EditionComparison> {
         return Row(
           children: [
             Expanded(child: title),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
-              child: change,
-            ),
+            const SizedBox(height: 26, child: VerticalDivider()),
+            change,
           ],
         );
       },

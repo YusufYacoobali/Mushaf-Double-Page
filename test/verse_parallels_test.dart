@@ -463,17 +463,26 @@ void main() {
         final second = _displayed((26, 37)).hitTestable();
         final a = tester.widget<Text>(first);
         final b = tester.widget<Text>(second);
-        expect(a.style!.fontSize, greaterThanOrEqualTo(32));
+        expect(a.style!.fontSize, 25);
         expect(b.style!.fontSize, a.style!.fontSize);
-        expect(a.textAlign, TextAlign.center);
+        expect(a.textAlign, TextAlign.right);
+        expect(b.textAlign, TextAlign.right);
+        expect(a.textDirection, TextDirection.rtl);
+        expect(b.textDirection, TextDirection.rtl);
         final left = tester.getCenter(second);
         final right = tester.getCenter(first);
         if (size.width > size.height) {
           expect(right.dy, closeTo(left.dy, 1));
-          expect(right.dy, greaterThan(size.height / 2));
+          expect(
+            tester.getRect(first).left,
+            greaterThan(tester.getRect(second).right),
+          );
           expect(right.dx, greaterThan(left.dx));
         } else {
-          expect(left.dy - right.dy, greaterThan(size.height / 4));
+          expect(
+            tester.getRect(second).top,
+            greaterThan(tester.getRect(first).bottom),
+          );
         }
       }
     },

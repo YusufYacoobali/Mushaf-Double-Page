@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart'
-    show LicenseEntryWithLineBreaks, LicenseRegistry;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -16,11 +14,6 @@ export 'reader/reader_screen.dart' show MyPDFViewer;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks(const [
-      'Lora',
-    ], await rootBundle.loadString('assets/fonts/Lora-OFL.txt'));
-  });
   unawaited(removeRetiredAudioCache());
   // Never await optional notification setup before Flutter's first frame.
   // On iOS 27 its plugin initialization can wait indefinitely for a scene or

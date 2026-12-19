@@ -213,7 +213,6 @@ class _PanelState extends State<_Panel> {
 
   @override
   Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
     final surahs = surahsFromLogicalPage(
       widget.currentLogicalPage,
       widget.mushaf,
@@ -263,18 +262,13 @@ class _PanelState extends State<_Panel> {
     // Keep partial lines of enlarged text clear of the two fixed controls.
     final enlarged = MediaQuery.textScalerOf(context).scale(16) > 19;
     final compact = MediaQuery.sizeOf(context).height <= 440;
-    final listGap = enlarged
-        ? (compact ? 16.0 : 8.0)
-        : compact
-        ? 3.0
-        : 6.0;
+    final listGap = enlarged ? (compact ? 16.0 : 8.0) : 0.0;
 
     return GlassPanel(
       readerOverlay: true,
       floating: true,
       radius: 28,
-      child: ColoredBox(
-        color: p.surface.withValues(alpha: .90),
+      child: SizedBox.expand(
         key: const ValueKey('surah-juz-panel'),
         child: SafeArea(
           minimum: const EdgeInsets.only(top: 12, bottom: 12),
@@ -290,11 +284,8 @@ class _PanelState extends State<_Panel> {
                         message: 'Go to ayah or page',
                         child: FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: p.accentSoft,
-                            foregroundColor: p.accent,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(18),
-                            ),
+                            backgroundColor: const Color(0xff17483e),
+                            foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             minimumSize: const Size(0, 48),
                           ),
@@ -302,9 +293,9 @@ class _PanelState extends State<_Panel> {
                           child: Row(
                             children: [
                               Icon(
-                                Icons.explore_outlined,
-                                color: p.accent,
-                                size: 25,
+                                Icons.near_me_outlined,
+                                color: const Color(0xffefd398),
+                                size: 22,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
@@ -331,9 +322,8 @@ class _PanelState extends State<_Panel> {
                                                 'Current location $location',
                                             style: TextStyle(
                                               fontWeight: FontWeight.w600,
-                                              color: p.surfaceMuted,
+                                              color: const Color(0xffefd398),
                                               fontSize: 12,
-                                              letterSpacing: 0,
                                             ),
                                           ),
                                       ],
@@ -344,7 +334,7 @@ class _PanelState extends State<_Panel> {
                               const SizedBox(width: 6),
                               Icon(
                                 Icons.arrow_forward_rounded,
-                                color: p.accent,
+                                color: const Color(0xffefd398),
                                 size: 19,
                               ),
                             ],
@@ -412,10 +402,10 @@ class _BottomSelector extends StatelessWidget {
     final palette = AppPalette.of(context);
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 14),
-      padding: const EdgeInsets.all(4),
+      margin: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
-        color: palette.border.withValues(alpha: .44),
+        color: palette.surfaceRaised.withValues(alpha: .86),
         borderRadius: BorderRadius.circular(30),
       ),
       child: LayoutBuilder(
@@ -434,7 +424,7 @@ class _BottomSelector extends StatelessWidget {
                   width: segmentWidth,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: palette.accent,
+                    color: palette.accentSoft,
                     borderRadius: BorderRadius.circular(22),
                     boxShadow: [
                       BoxShadow(
@@ -479,9 +469,9 @@ class _BottomSelector extends StatelessWidget {
                   child: Text(
                     text,
                     style: TextStyle(
-                      color: selected ? palette.onAccent : palette.surfaceMuted,
-                      fontSize: 15,
-                      letterSpacing: 0,
+                      color: selected
+                          ? palette.surfaceText
+                          : palette.surfaceMuted,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

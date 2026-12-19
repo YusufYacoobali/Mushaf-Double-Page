@@ -103,7 +103,11 @@ Future<List<String>?> chooseCompanionSources(
                 'Translations',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: AppPalette.heading(22, color: p.surfaceText),
+                style: TextStyle(
+                  color: p.text,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 20,
+                ),
               ),
             ),
             if (draft.length == 2)

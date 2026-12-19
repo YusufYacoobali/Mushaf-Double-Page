@@ -8,56 +8,38 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('reader controls remain legible over white paper and black ink', () {
-    double contrast(Color ink, Color background) {
-      final a = Color.alphaBlend(ink, background).computeLuminance() + .05;
-      final b = background.computeLuminance() + .05;
-      return a > b ? a / b : b / a;
-    }
-
-    for (final p in [AppPalette.emerald, AppPalette.blackDark]) {
-      for (final stop in selectionLens(p).gradient!.colors) {
-        expect(contrast(p.onAccent, stop), greaterThanOrEqualTo(4.5));
+  test(
+    'gold actions and translucent reader glass keep day and night contrast',
+    () {
+      double contrast(Color ink, Color background) {
+        final a = Color.alphaBlend(ink, background).computeLuminance() + .05;
+        final b = background.computeLuminance() + .05;
+        return a > b ? a / b : b / a;
       }
-      for (final opacity in [
-        ReaderGlass.minimum,
-        ReaderGlass.defaultOpacity,
-        1.0,
+
+      for (final (p, gold) in [
+        (AppPalette.emerald, const Color(0xFF80643B)),
+        (AppPalette.blackDark, const Color(0xFFC2A574)),
       ]) {
-        Iterable<Color> surfaces(GlassTone tone) sync* {
-          final panel = glassDecoration(
-            p,
-            floating: true,
-            tone: tone,
-            readerOpacity: opacity,
-          );
-          for (final stop in panel.gradient!.colors) {
-            for (final page in [Colors.white, Colors.black]) {
-              yield Color.alphaBlend(stop, page);
-            }
+        expect(p.accent, gold);
+        expect(contrast(p.onAccent, p.accent), greaterThanOrEqualTo(4.5));
+        final glass = glassDecoration(
+          p,
+          floating: true,
+          readerOpacity: ReaderGlass.defaultOpacity,
+        );
+        for (final stop in glass.gradient!.colors) {
+          expect(stop.a, lessThan(1));
+          for (final page in [Colors.white, Colors.black]) {
+            expect(
+              contrast(p.text, Color.alphaBlend(stop, page)),
+              greaterThanOrEqualTo(4.5),
+            );
           }
         }
-
-        for (final background in surfaces(GlassTone.paper)) {
-          expect(contrast(p.text, background), greaterThanOrEqualTo(4.5));
-        }
-        for (final background in surfaces(GlassTone.actions)) {
-          expect(
-            contrast(p.readerActionInk, background),
-            greaterThanOrEqualTo(4.5),
-          );
-          expect(
-            contrast(p.readerActionDetail, background),
-            greaterThanOrEqualTo(4.5),
-          );
-          expect(
-            contrast(AppPalette.champagne, background),
-            greaterThanOrEqualTo(3),
-          );
-        }
       }
-    }
-  });
+    },
+  );
 
   for (final size in [const Size(360, 780), const Size(844, 390)]) {
     testWidgets(

@@ -62,24 +62,27 @@ class ReadingJournal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    final compact = MediaQuery.sizeOf(context).height < 480;
     final latest = log.latest(today);
     final next = latest?.next;
     final totals = readingTotals(log.entries);
     return GlassPanel(
       child: Padding(
-        padding: compact
-            ? const EdgeInsets.fromLTRB(18, 6, 18, 10)
-            : const EdgeInsets.fromLTRB(18, 14, 18, 14),
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Expanded(
+                Icon(Icons.bookmark_added_outlined, color: p.accent, size: 22),
+                const SizedBox(width: 9),
+                const Expanded(
                   child: Text(
                     'What I read',
-                    style: AppPalette.heading(22, color: p.text),
+                    style: TextStyle(
+                      fontSize: 21,
+                      letterSpacing: -.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 if (log.entries.isNotEmpty &&
@@ -94,13 +97,13 @@ class ReadingJournal extends StatelessWidget {
                     message: 'All logged passages',
                     child: TextButton.icon(
                       onPressed: () => open(context),
-                      icon: const Icon(Icons.history_rounded, size: 19),
+                      icon: const Icon(Icons.history_rounded, size: 20),
                       label: const Text('History'),
                     ),
                   ),
               ],
             ),
-            if (!compact) const SizedBox(height: 6),
+            const SizedBox(height: 6),
             if (latest == null)
               const Text(
                 'Keep a private record of passages you read, including from a printed Quran.',
@@ -110,27 +113,21 @@ class ReadingJournal extends StatelessWidget {
               Text(
                 _summary(totals),
                 style: TextStyle(
-                  fontSize: 16,
-                  color: p.accent,
-                  height: 1.4,
+                  fontSize: 15,
+                  color: p.text,
                   fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              SizedBox(height: compact ? 3 : 6),
+              const SizedBox(height: 6),
               Text(
                 'Last read  ·  ${_label(latest)}',
-                style: TextStyle(
-                  color: p.text.withValues(alpha: .88),
-                  fontSize: 14.5,
-                  height: 1.4,
-                ),
+                style: TextStyle(color: p.text.withValues(alpha: .82)),
               ),
             ],
-            SizedBox(height: compact ? 10 : 14),
+            const SizedBox(height: 14),
             FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: AppPalette.evergreen,
+                backgroundColor: const Color(0xff195044),
                 foregroundColor: Colors.white,
               ),
               onPressed: () => open(context, add: true),
@@ -138,20 +135,12 @@ class ReadingJournal extends StatelessWidget {
               label: const Text('Log a passage', textAlign: TextAlign.center),
             ),
             if (next != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(
-                    backgroundColor: p.accentSoft.withValues(alpha: .7),
-                    foregroundColor: p.accent,
-                    minimumSize: const Size(48, 48),
-                  ),
-                  onPressed: () => Navigator.pop(context, next),
-                  icon: const Icon(Icons.menu_book_outlined, size: 19),
-                  label: Text(
-                    'Continue at ${_name(next.$1)} ${verseRef(next)}',
-                    textAlign: TextAlign.center,
-                  ),
+              TextButton.icon(
+                onPressed: () => Navigator.pop(context, next),
+                icon: const Icon(Icons.menu_book_outlined, size: 19),
+                label: Text(
+                  'Continue at ${_name(next.$1)} ${verseRef(next)}',
+                  textAlign: TextAlign.center,
                 ),
               ),
           ],
@@ -268,14 +257,23 @@ class _JournalSheetState extends State<_JournalSheet> {
         ? (original == null ? 'Log a passage' : 'Edit passage')
         : widget.day == null
         ? 'All logged passages'
-        : material.formatShortDate(date);
+        : material.formatMediumDate(date);
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
             if (_nested && !busy) BackButton(onPressed: _back),
-            Expanded(child: Text(heading, style: AppPalette.heading(23))),
+            Expanded(
+              child: Text(
+                heading,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -.5,
+                ),
+              ),
+            ),
             if (!_nested && !busy) const CloseButton(),
           ],
         ),
@@ -284,7 +282,9 @@ class _JournalSheetState extends State<_JournalSheet> {
           ..._historyHeader()
         else ...[
           if (deleting)
-            _removedEntry(original!, material)
+            Text(
+              'Remove ${_label(original!)} from your log for ${material.formatShortDate(original!.day)}?',
+            )
           else
             ..._editor(material),
           if (failed)
@@ -368,62 +368,25 @@ class _JournalSheetState extends State<_JournalSheet> {
     return rows.map((row) => row.$2).toList();
   }
 
-  Widget _removedEntry(Passage entry, MaterialLocalizations material) {
-    final p = AppPalette.of(context);
-    return Material(
-      color: p.surfaceRaised,
-      borderRadius: BorderRadius.circular(18),
-      child: ListTile(
-        title: Text(
-          _label(entry),
-          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
-        ),
-        subtitle: Text(
-          '${material.formatShortDate(entry.day)}  ·  ${_count(entry.length)}',
-        ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        leading: Icon(Icons.menu_book_outlined, color: p.accent),
-      ),
-    );
-  }
-
   List<Widget> _historyHeader() {
-    final p = AppPalette.of(context);
-    final summary = Text(
-      _entries.isEmpty
-          ? 'No passages logged for this day.'
-          : _summary(readingTotals(_entries)),
-      style: TextStyle(
-        fontSize: 15,
-        color: p.accent,
-        fontWeight: FontWeight.w500,
-        height: 1.4,
-      ),
-    );
-    final add = FilledButton.icon(
-      onPressed: _edit,
-      icon: const Icon(Icons.add_rounded),
-      label: const Text('Log a passage', textAlign: TextAlign.center),
-    );
+    final totals = readingTotals(_entries);
     return [
-      LayoutBuilder(
-        builder: (ctx, box) {
-          if (box.maxWidth >= MediaQuery.textScalerOf(ctx).scale(510)) {
-            return Row(
-              children: [
-                Expanded(child: summary),
-                const SizedBox(width: 16),
-                add,
-              ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [summary, const SizedBox(height: 14), add],
-          );
-        },
+      Text(
+        _entries.isEmpty
+            ? 'No passages logged for this day.'
+            : _summary(totals),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 12),
+      FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: const Color(0xff195044),
+          foregroundColor: Colors.white,
+        ),
+        onPressed: _edit,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Log a passage'),
+      ),
+      const SizedBox(height: 12),
     ];
   }
 
@@ -453,9 +416,9 @@ class _JournalSheetState extends State<_JournalSheet> {
                 child: Text(
                   material.formatShortDate(entry.day),
                   style: TextStyle(
-                    color: p.gold,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
+                    color: p.accent,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
                   ),
                 ),
               ),
@@ -466,52 +429,20 @@ class _JournalSheetState extends State<_JournalSheet> {
     );
   }
 
-  Widget _row(Passage entry) {
-    final p = AppPalette.of(context);
-    final count = Text(
-      _count(entry.length),
-      style: TextStyle(
-        fontSize: 14,
-        color: p.surfaceMuted,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      ),
-    );
-    final title = Text(
+  Widget _row(Passage entry) => ListTile(
+    contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
+    title: Text(
       _label(entry),
-      style: TextStyle(
-        fontSize: 16,
-        height: 1.4,
-        fontWeight: FontWeight.w600,
-        color: p.surfaceText,
-      ),
-    );
-    return LayoutBuilder(
-      builder: (ctx, box) {
-        final inline =
-            box.maxWidth >= MediaQuery.textScalerOf(ctx).scale(322) &&
-            entry.first.$1 == entry.last.$1;
-        return ListTile(
-          contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
-          title: inline
-              ? Row(
-                  children: [
-                    Expanded(child: title),
-                    const SizedBox(width: 8),
-                    count,
-                  ],
-                )
-              : title,
-          subtitle: inline ? null : count,
-          onTap: () => Navigator.pop(context, entry.first),
-          trailing: IconButton(
-            tooltip: 'Edit ${_label(entry)}',
-            icon: Icon(Icons.edit_outlined, size: 20, color: p.accent),
-            onPressed: () => _edit(entry),
-          ),
-        );
-      },
-    );
-  }
+      style: const TextStyle(fontWeight: FontWeight.w600),
+    ),
+    subtitle: Text(_count(entry.length)),
+    onTap: () => Navigator.pop(context, entry.first),
+    trailing: IconButton(
+      tooltip: 'Edit ${_label(entry)}',
+      icon: const Icon(Icons.edit_outlined, size: 20),
+      onPressed: () => _edit(entry),
+    ),
+  );
 
   List<Widget> _editor(MaterialLocalizations material) {
     final passage = Passage(date, first, last);
@@ -615,8 +546,8 @@ class _JournalSheetState extends State<_JournalSheet> {
                     child: Text(
                       surah
                           ? '$label surah'
-                          : '${_name(verse.$1)} · ${start ? 'First' : 'Last'} ayah',
-                      style: AppPalette.heading(21),
+                          : '${_name(verse.$1)} · $label ayah',
+                      style: Theme.of(ctx).textTheme.titleMedium,
                     ),
                   ),
                   const CloseButton(),
@@ -670,10 +601,7 @@ class _JournalSheetState extends State<_JournalSheet> {
     final p = AppPalette.of(context);
     Widget field(String label, String text, bool chapter) => Material(
       color: p.surfaceRaised,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: p.border.withValues(alpha: .75)),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: busy ? null : () => _pick(start: start, surah: chapter),
@@ -688,8 +616,8 @@ class _JournalSheetState extends State<_JournalSheet> {
                     Text(
                       label,
                       style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                         color: p.accent,
                       ),
                     ),
@@ -726,7 +654,7 @@ class _JournalSheetState extends State<_JournalSheet> {
                 Expanded(child: chapter),
                 const SizedBox(width: 10),
                 SizedBox(
-                  width: MediaQuery.textScalerOf(ctx).scale(118),
+                  width: MediaQuery.textScalerOf(ctx).scale(111),
                   child: verse,
                 ),
               ],

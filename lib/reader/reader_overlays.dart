@@ -146,9 +146,10 @@ extension _ReaderOverlays on _MyPDFViewerState {
                           Expanded(
                             child: Text(
                               '$name  •  $surah:$ayah',
-                              style: AppPalette.heading(
-                                18,
+                              style: TextStyle(
                                 color: palette.text,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
@@ -162,6 +163,7 @@ extension _ReaderOverlays on _MyPDFViewerState {
                           ),
                           IconButton(
                             tooltip: 'Close translation',
+                            visualDensity: VisualDensity.compact,
                             onPressed: () => Navigator.pop(ctx),
                             icon: Icon(
                               Icons.close_rounded,
@@ -190,12 +192,9 @@ extension _ReaderOverlays on _MyPDFViewerState {
                           Text(
                             translations[index].$1,
                             style: TextStyle(
-                              color: palette.gold,
-                              fontSize: 13.5,
-                              fontVariations: const [
-                                FontVariation('wght', 630),
-                              ],
-                              fontWeight: FontWeight.w600,
+                              color: palette.accent,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           const SizedBox(height: 5),

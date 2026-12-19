@@ -50,7 +50,6 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
       if (scroll.position.isScrollingNotifier.value) return;
       Scrollable.ensureVisible(
         section,
-        alignment: box.size.height <= viewport.size.height ? .5 : 0,
         duration: AppMotion.duration(context, false),
         curve: AppMotion.curve,
       );
@@ -197,7 +196,6 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
   }
 
   Widget _section(int index) {
-    final p = AppPalette.of(context);
     final juz = index + 1;
     final open = expanded == juz;
     final progress = _openness(index);
@@ -219,24 +217,11 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
               tooltip: '${open ? "Hide" : "Show"} quarters of Juz $juz',
               icon: Transform.rotate(
                 angle: math.pi * progress,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: juz == widget.currentJuz
-                        ? Colors.white.withValues(alpha: .12)
-                        : open
-                        ? p.accentSoft
-                        : p.border.withValues(alpha: .38),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(5),
-                    child: Icon(
-                      Icons.expand_more,
-                      color: juz == widget.currentJuz
-                          ? AppPalette.champagne
-                          : p.accent,
-                    ),
-                  ),
+                child: Icon(
+                  Icons.expand_more,
+                  color: juz == widget.currentJuz
+                      ? const Color(0xffefd398)
+                      : null,
                 ),
               ),
               onPressed: () => _toggle(juz),

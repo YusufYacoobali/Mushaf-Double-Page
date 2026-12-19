@@ -120,29 +120,16 @@ class _ListenRecallState extends State<_ListenRecall> {
     onPopInvokedWithResult: (didPop, _) {
       if (didPop && _owned && _audio.hasActivePlayback) _audio.stop();
     },
-    child: AnimatedBuilder(
-      animation: _audio,
-      builder: (context, _) {
-        final p = AppPalette.of(context);
-        final active = _owned && _audio.hasActivePlayback;
-        final heard = _heard && !_finished;
-        final shown = heard && _revealed;
-        final reference =
-            '${widget.plan.surahInfo.name} · ${widget.plan.surah}:$_ayah';
-        final hide = TextButton.icon(
-          onPressed: _toggleAnswer,
-          style: TextButton.styleFrom(foregroundColor: p.accent),
-          icon: const Icon(Icons.visibility_off_outlined, size: 19),
-          label: const Text('Hide ayah'),
-        );
-        final wide =
-            MediaQuery.sizeOf(context).width >=
-            MediaQuery.textScalerOf(context).scale(560);
-        return _Picker(
-          title: shown && wide ? reference : 'Listen & recall',
-          action: shown && wide ? hide : null,
-          compact: true,
-          child: Scrollbar(
+    child: _Picker(
+      title: 'Listen & recall',
+      compact: true,
+      child: AnimatedBuilder(
+        animation: _audio,
+        builder: (context, _) {
+          final p = AppPalette.of(context);
+          final active = _owned && _audio.hasActivePlayback;
+          final heard = _heard && !_finished;
+          return Scrollbar(
             controller: _scroll,
             thumbVisibility: true,
             child: SingleChildScrollView(
@@ -150,23 +137,28 @@ class _ListenRecallState extends State<_ListenRecall> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (shown) ...[
-                    if (!wide)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              reference,
-                              style: TextStyle(
-                                color: p.surfaceText,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
+                  if (heard && _revealed) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${widget.plan.surahInfo.name} · ${widget.plan.surah}:$_ayah',
+                            style: TextStyle(
+                              color: p.surfaceText,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                          hide,
-                        ],
-                      ),
+                        ),
+                        TextButton.icon(
+                          onPressed: _toggleAnswer,
+                          style: TextButton.styleFrom(
+                            foregroundColor: p.surfaceText,
+                          ),
+                          icon: const Icon(Icons.visibility_off_outlined),
+                          label: const Text('Hide ayah'),
+                        ),
+                      ],
+                    ),
                     _reveal(p),
                     const SizedBox(height: 12),
                     _controls(p, heard),
@@ -199,9 +191,9 @@ class _ListenRecallState extends State<_ListenRecall> {
                 ],
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     ),
   );
 
@@ -256,9 +248,8 @@ class _ListenRecallState extends State<_ListenRecall> {
                 reference,
                 style: const TextStyle(
                   color: _gold,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   fontSize: 14,
-                  fontVariations: [FontVariation('wght', 600)],
                 ),
               ),
             ),
@@ -267,39 +258,40 @@ class _ListenRecallState extends State<_ListenRecall> {
         const SizedBox(height: 14),
         Semantics(
           liveRegion: true,
-          child: Text(title, style: AppPalette.heading(25, color: _cream)),
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -.4,
+            ),
+          ),
         ),
         const SizedBox(height: 4),
         Text(
           detail,
           style: const TextStyle(color: _pale, fontSize: 14, height: 1.4),
         ),
-        if (_attempt != null) ...[
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: LinearProgressIndicator(
-                  value: done / _round.length,
-                  semanticsLabel: 'Ayahs practised',
-                  semanticsValue: '$done of ${_round.length}',
-                  backgroundColor: Colors.white24,
-                  color: _gold,
-                  borderRadius: BorderRadius.circular(4),
-                ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: LinearProgressIndicator(
+                value: done / _round.length,
+                semanticsLabel: 'Ayahs practised',
+                semanticsValue: '$done of ${_round.length}',
+                backgroundColor: Colors.white24,
+                color: _gold,
+                borderRadius: BorderRadius.circular(4),
               ),
-              const SizedBox(width: 12),
-              Text(
-                '$index of ${_round.length}',
-                style: const TextStyle(
-                  color: _pale,
-                  fontSize: 13,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ),
-        ],
+            ),
+            const SizedBox(width: 12),
+            Text(
+              '$index / ${_round.length}',
+              style: const TextStyle(color: _pale, fontSize: 13),
+            ),
+          ],
+        ),
       ],
     );
     final listening = Column(
@@ -309,7 +301,7 @@ class _ListenRecallState extends State<_ListenRecall> {
           _audio.error ??
               (_audio.isIntroduction
                   ? 'The opening comes before the ayah.'
-                  : 'When the audio stops, recite from memory.'),
+                  : 'Recite from memory when the audio stops.'),
           style: const TextStyle(color: _pale, fontSize: 14, height: 1.45),
         ),
         if (_audio.introductionNotice case final notice?)
@@ -450,7 +442,7 @@ class _ListenRecallState extends State<_ListenRecall> {
           ),
         ] else ...[
           Text(
-            'Recite from memory after each ayah. Reveal the text to check your recitation.',
+            'Recite after each recording. Reveal the ayah to check it and mark any you want to revisit.',
             style: copy,
           ),
           if (_audio.hasActivePlayback)

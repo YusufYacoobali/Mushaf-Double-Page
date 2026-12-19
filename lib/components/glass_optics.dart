@@ -124,10 +124,10 @@ class _EdgeLight extends CustomPainter {
       end: Alignment.bottomRight,
       colors: dark
           ? const [
-              Color(0x60FFFFFF),
+              Color(0xCCFFFFFF),
               Color(0x32FFFFFF),
               Color(0x16FFFFFF),
-              Color(0x38FFFFFF),
+              Color(0x8CFFFFFF),
             ]
           : const [
               Colors.white,
@@ -140,13 +140,13 @@ class _EdgeLight extends CustomPainter {
     canvas.drawRRect(
       edge.deflate(1.9),
       p
-        ..strokeWidth = 1.3
-        ..color = Colors.black.withValues(alpha: dark ? .06 : .025),
+        ..strokeWidth = 2.4
+        ..color = Colors.black.withValues(alpha: dark ? .09 : .04),
     );
     canvas.drawRRect(
       edge.deflate(.7),
       p
-        ..strokeWidth = 1
+        ..strokeWidth = 1.4
         ..color = Colors.white
         ..shader = reflection,
     );

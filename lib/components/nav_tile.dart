@@ -3,35 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
 
 class NavTile extends StatelessWidget {
-  // The scroll view assigns a fixed height to each row. Use the exact
-  // same metrics for painting and measuring, including variable font axes.
-  static TextStyle? _titleStyle(ThemeData theme) =>
-      theme.textTheme.titleMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-        fontVariations: const [FontVariation('wght', 610)],
-        letterSpacing: 0,
-      );
-
-  static TextStyle? _captionStyle(ThemeData theme) =>
-      theme.textTheme.bodySmall?.copyWith(letterSpacing: .05);
-
-  static TextStyle? _badgeStyle(ThemeData theme) =>
-      theme.textTheme.titleMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-        fontVariations: const [FontVariation('wght', 630)],
-      );
-
-  static TextStyle? _measureStyle(BuildContext context, TextStyle? style) =>
-      MediaQuery.boldTextOf(context)
-      ? style?.copyWith(fontWeight: FontWeight.bold)
-      : style;
-
   /// Measure once when computing scroll extents for the entire list.
   static Size badgeSize(BuildContext context) {
     final painter = TextPainter(
       text: TextSpan(
         text: '114',
-        style: _measureStyle(context, _badgeStyle(Theme.of(context))),
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
       ),
       textDirection: TextDirection.ltr,
       textScaler: MediaQuery.textScalerOf(context),
@@ -101,7 +80,7 @@ class NavTile extends StatelessWidget {
         );
     double height(String text, TextStyle? style) {
       final painter = TextPainter(
-        text: TextSpan(text: text, style: _measureStyle(context, style)),
+        text: TextSpan(text: text, style: style),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
       )..layout(maxWidth: textWidth);
@@ -111,8 +90,13 @@ class NavTile extends StatelessWidget {
     }
 
     final textHeight =
-        height(title, _titleStyle(theme)) +
-        (englishTitle == null ? 0 : height(englishTitle, _captionStyle(theme)));
+        height(
+          title,
+          theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+        ) +
+        (englishTitle == null
+            ? 0
+            : height(englishTitle, theme.textTheme.bodySmall));
     return 10 +
         2 * _verticalInset(context, hasButton) +
         math.max(
@@ -125,32 +109,17 @@ class NavTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final palette = AppPalette.of(context);
-    final reader = showStart || trailing != null || badgeText != null;
-    const gold = AppPalette.champagne;
+    const gold = Color(0xfff3d89e);
     final badgeColor = selected ? gold : palette.accent;
     final pageWidth = _pageWidth(context, printedPage);
-    final frameSize = badgeSize(context);
-    final inline = reader && !selected;
 
     return Semantics(
       selected: selected,
-      child: Container(
+      child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        decoration: inline
-            ? BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: palette.border.withValues(alpha: .72),
-                    width: 0,
-                  ),
-                ),
-              )
-            : null,
         child: Material(
           color: selected
-              ? AppPalette.evergreen
-              : inline
-              ? Colors.transparent
+              ? const Color(0xff17483e)
               : palette.surfaceRaised.withValues(alpha: .94),
           borderRadius: BorderRadius.circular(19),
           child: InkWell(
@@ -165,37 +134,24 @@ class NavTile extends StatelessWidget {
                 borderRadius: BorderRadius.circular(19),
                 border: Border.all(
                   color: selected
-                      ? palette.isDark
-                            ? gold.withValues(alpha: .46)
-                            : AppPalette.evergreen
-                      : inline
-                      ? Colors.transparent
+                      ? const Color(0xff225c50)
                       : palette.border.withValues(alpha: .5),
                 ),
               ),
               child: Row(
                 children: [
                   CustomPaint(
-                    painter: _NumberFrame(
-                      reader
-                          ? selected
-                                ? gold
-                                : palette.gold
-                          : badgeColor,
-                      filled: reader && selected,
-                      quarter: badgeText != null,
-                    ),
+                    painter: _NumberFrame(badgeColor),
                     child: Container(
-                      width: frameSize.width,
+                      width: badgeSize(context).width,
                       constraints: const BoxConstraints(minHeight: 42),
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       alignment: Alignment.center,
                       child: Text(
                         badgeText ?? number.toString(),
-                        style: _badgeStyle(theme)?.copyWith(
-                          color: reader && selected
-                              ? AppPalette.evergreen
-                              : badgeColor,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: badgeColor,
                         ),
                       ),
                     ),
@@ -210,7 +166,8 @@ class NavTile extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          style: _titleStyle(theme)?.copyWith(
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
                             color: selected
                                 ? Colors.white
                                 : palette.surfaceText,
@@ -220,7 +177,7 @@ class NavTile extends StatelessWidget {
                         if (englishTitle != null)
                           Text(
                             englishTitle!,
-                            style: _captionStyle(theme)?.copyWith(
+                            style: theme.textTheme.bodySmall?.copyWith(
                               color: selected
                                   ? gold
                                   : Color.lerp(
@@ -261,10 +218,9 @@ class NavTile extends StatelessWidget {
                                   ? 'Starts on page $printedPage'
                                   : 'Page $printedPage',
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                letterSpacing: 0,
-                                color: selected ? gold : palette.surfaceMuted,
+                                color: badgeColor,
                               ),
                             ),
                           ],
@@ -291,10 +247,8 @@ class NavTile extends StatelessWidget {
 }
 
 class _NumberFrame extends CustomPainter {
-  const _NumberFrame(this.color, {required this.filled, required this.quarter});
+  const _NumberFrame(this.color);
   final Color color;
-  final bool filled;
-  final bool quarter;
 
   static final Path _frame = _createFrame();
 
@@ -320,23 +274,12 @@ class _NumberFrame extends CustomPainter {
       ..color = color.withValues(alpha: .5);
     canvas.save();
     canvas.translate(size.width / 2, size.height / 2);
-    // A wrapped title can be several times taller than the number. Keep
-    // the medallion centred and independent of the number of title lines.
-    canvas.scale(size.width / 42, math.min(size.width, size.height) / 42);
-    final fill = Paint()..color = filled ? color : color.withValues(alpha: .07);
-    if (quarter) {
-      canvas.drawCircle(Offset.zero, 17, fill);
-      canvas.drawCircle(Offset.zero, 17, outline);
-    } else {
-      canvas.drawPath(_frame, fill);
-      canvas.drawPath(_frame, outline);
-    }
+    canvas.scale(size.width / 42, size.height / 42);
+    canvas.drawPath(_frame, Paint()..color = color.withValues(alpha: .08));
+    canvas.drawPath(_frame, outline);
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_NumberFrame oldDelegate) =>
-      oldDelegate.color != color ||
-      oldDelegate.filled != filled ||
-      oldDelegate.quarter != quarter;
+  bool shouldRepaint(_NumberFrame oldDelegate) => oldDelegate.color != color;
 }

@@ -156,8 +156,7 @@ class TranslationAyahRow extends StatelessWidget {
                 child: Text(
                   item.reference,
                   style: TextStyle(
-                    fontSize: 14,
-                    fontVariations: const [FontVariation('wght', 620)],
+                    fontSize: 13,
                     color: isFocused ? p.onAccent : p.accent,
                     fontWeight: FontWeight.w700,
                   ),
@@ -303,9 +302,8 @@ class TranslationAyahRow extends StatelessWidget {
                       name,
                       style: TextStyle(
                         color: p.accent,
-                        fontSize: 14,
-                        fontVariations: const [FontVariation('wght', 630)],
-                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),

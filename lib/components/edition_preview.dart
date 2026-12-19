@@ -173,6 +173,9 @@ class _EditionPreviewState extends State<EditionPreview> {
       ..scaleByDouble(2, 2, 1, 1);
   }
 
+  Color _ink(AppPalette p) =>
+      p.isDark ? const Color(0xff93d5c0) : const Color(0xff155748);
+
   Widget _notice(String message, AppPalette p, {bool error = false}) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: Semantics(
@@ -181,10 +184,11 @@ class _EditionPreviewState extends State<EditionPreview> {
         message,
         textAlign: TextAlign.center,
         style: TextStyle(
-          fontSize: 14,
-          letterSpacing: 0,
-          height: 1.42,
-          color: error ? Theme.of(context).colorScheme.error : p.surfaceMuted,
+          fontSize: error ? 14 : 13,
+          height: 1.4,
+          color: error
+              ? Theme.of(context).colorScheme.error
+              : Color.lerp(p.surfaceMuted, p.surfaceText, .5),
         ),
       ),
     ),
@@ -205,9 +209,9 @@ class _EditionPreviewState extends State<EditionPreview> {
           children: [
             Semantics(
               header: true,
-              child: Text(
+              child: const Text(
                 'Remove download?',
-                style: AppPalette.heading(24, color: p.surfaceText),
+                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
               ),
             ),
             const SizedBox(height: 16),
@@ -230,7 +234,6 @@ class _EditionPreviewState extends State<EditionPreview> {
                     edition.title,
                     style: TextStyle(
                       color: p.surfaceText,
-                      fontSize: 15.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -242,12 +245,7 @@ class _EditionPreviewState extends State<EditionPreview> {
               edition.legacy
                   ? 'Madani Classic is no longer available to download. Your bookmarks, reading progress and audio will stay on this device.'
                   : 'Only the page files will be removed. Your bookmarks, reading progress and audio will stay. You can download the pages again.',
-              style: TextStyle(
-                color: p.surfaceText,
-                height: 1.52,
-                fontSize: 14.5,
-                letterSpacing: 0,
-              ),
+              style: TextStyle(color: p.surfaceText, height: 1.45),
             ),
             const SizedBox(height: 18),
             Row(
@@ -300,20 +298,18 @@ class _EditionPreviewState extends State<EditionPreview> {
     // which page will be replaced by turning off a switch.
     Widget choice(bool resume, String label) => RadioListTile<bool>(
       value: resume,
-      visualDensity: const VisualDensity(vertical: -1),
-      activeColor: p.accent,
+      activeColor: _ink(p),
       selected: resume == _resume,
-      selectedTileColor: p.accent.withValues(alpha: .09),
+      selectedTileColor: _ink(p).withValues(alpha: .09),
       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: Text(
         label,
         style: TextStyle(
-          color: resume == _resume ? p.accent : p.surfaceText,
-          fontSize: 14.5,
-          letterSpacing: 0,
+          color: resume == _resume ? _ink(p) : p.surfaceText,
+          fontSize: 14,
           height: 1.3,
-          fontWeight: resume == _resume ? FontWeight.w600 : FontWeight.w500,
+          fontWeight: resume == _resume ? FontWeight.w700 : FontWeight.w500,
         ),
       ),
     );
@@ -334,7 +330,7 @@ class _EditionPreviewState extends State<EditionPreview> {
           const SizedBox(height: 6),
           _notice(
             _resume
-                ? 'Both positions and Quran bookmarks stay saved.'
+                ? 'Both reading positions stay saved. Your Quran bookmarks carry over.'
                 : 'This replaces your saved 1441H position with page $classic. Your Classic copy stays unchanged.',
             p,
           ),
@@ -364,7 +360,7 @@ class _EditionPreviewState extends State<EditionPreview> {
   Widget _actions(AppPalette p) {
     final edition = widget.edition;
     final progress = _progress;
-    final ink = p.accent;
+    final ink = _ink(p);
     final canChoose =
         !edition.legacy && (!widget.current || _damaged || widget.recovering);
     final removable =
@@ -415,10 +411,7 @@ class _EditionPreviewState extends State<EditionPreview> {
         ] else ...[
           if (!edition.legacy && !widget.offer && !_damaged)
             TextButton.icon(
-              style: TextButton.styleFrom(
-                foregroundColor: ink,
-                minimumSize: const Size(48, 48),
-              ),
+              style: TextButton.styleFrom(foregroundColor: ink),
               onPressed: () => _compare(p),
               icon: const Icon(Icons.compare_rounded, size: 20),
               label: const Text(
@@ -427,7 +420,7 @@ class _EditionPreviewState extends State<EditionPreview> {
               ),
             )
           else
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
           if (_error != null) _notice(_error!, p, error: true),
           if (widget.classicPage case final int original) _upgrade(original, p),
           if (_installed && !widget.offer && widget.classicPage == null)
@@ -439,14 +432,14 @@ class _EditionPreviewState extends State<EditionPreview> {
             ),
           if (!_installed && canChoose)
             _notice(
-              'Needs about ${edition.installationMB} MB of free space.',
+              'Allow about ${edition.installationMB} MB of free space to install.',
               p,
             ),
           if (canChoose)
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: ink,
-                foregroundColor: p.onAccent,
+                foregroundColor: p.isDark ? p.surface : Colors.white,
                 minimumSize: const Size(48, 50),
               ),
               onPressed: widget.checking ? null : _use,
@@ -495,8 +488,9 @@ class _EditionPreviewState extends State<EditionPreview> {
             header: true,
             child: Text(
               edition.title,
-              style: AppPalette.heading(
-                wide ? 22 : 20,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 18,
                 color: palette.surfaceText,
               ),
             ),
@@ -557,25 +551,25 @@ class _EditionPreviewState extends State<EditionPreview> {
               ),
               backgroundColor: Colors.transparent,
               constraints: BoxConstraints(
-                maxWidth: wide ? 740 : 440,
+                maxWidth: wide ? 700 : 440,
                 maxHeight: 870,
               ),
               elevation: 0,
               child: GlassPanel(
                 floating: true,
                 radius: 30,
-                child: Material(
-                  color: palette.surfaceRaised.withValues(alpha: .94),
+                child: ColoredBox(
+                  color: palette.surface.withValues(alpha: .72),
                   child: wide
                       ? Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 12, 24, 12),
+                          padding: const EdgeInsets.all(16),
                           child: Row(
                             children: [
                               Expanded(
                                 flex: 4,
                                 child: SizedBox.expand(child: preview),
                               ),
-                              const SizedBox(width: 24),
+                              const SizedBox(width: 14),
                               Expanded(
                                 flex: 6,
                                 child: SingleChildScrollView(
@@ -586,7 +580,7 @@ class _EditionPreviewState extends State<EditionPreview> {
                           ),
                         )
                       : SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+                          padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -594,7 +588,6 @@ class _EditionPreviewState extends State<EditionPreview> {
                               title,
                               const SizedBox(height: 14),
                               SizedBox(height: sampleHeight, child: preview),
-                              const SizedBox(height: 8),
                               actions,
                             ],
                           ),

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../models/mushaf_edition.dart';
 import '../utils/juz_quarters.dart';
-import '../utils/app_palette.dart';
 import '../utils/page_ayah_index.dart';
 import '../utils/reader_layout.dart';
 import '../utils/surah_mapper.dart';
@@ -71,7 +70,7 @@ class ReaderLocation extends StatelessWidget {
         ? 'Ayah $first'
         : 'Ayahs $first–$last';
     final ink = onWhite ? const Color(0xff153f37) : const Color(0xfff8f2e6);
-    final gold = onWhite ? const Color(0xff765629) : AppPalette.champagne;
+    final gold = onWhite ? const Color(0xff765629) : const Color(0xffd5b886);
     final number = edition.printedNumber(page);
 
     Widget side(String title, String caption, {bool right = false}) => Expanded(
@@ -83,14 +82,22 @@ class ReaderLocation extends StatelessWidget {
               ? CrossAxisAlignment.end
               : CrossAxisAlignment.start,
           children: [
-            Text(title, maxLines: 1, style: AppPalette.heading(19, color: ink)),
+            Text(
+              title,
+              maxLines: 1,
+              style: TextStyle(
+                color: ink,
+                fontWeight: FontWeight.w600,
+                fontSize: 17,
+                letterSpacing: -.3,
+              ),
+            ),
             const SizedBox(height: 3),
             Text(
               caption,
               style: TextStyle(
                 color: gold,
                 fontSize: 12.5,
-                fontVariations: const [FontVariation('wght', 500)],
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -130,7 +137,11 @@ class ReaderLocation extends StatelessWidget {
                             fit: BoxFit.scaleDown,
                             child: Text(
                               '$number',
-                              style: AppPalette.heading(18, color: ink),
+                              style: TextStyle(
+                                color: ink,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ),

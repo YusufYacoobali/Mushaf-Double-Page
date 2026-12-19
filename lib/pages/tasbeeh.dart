@@ -56,8 +56,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
       animationStyle: AppMotion.style(context),
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        insetPadding: const EdgeInsets.all(20),
-        title: Text('Reset this count?', style: AppPalette.heading(23)),
+        title: const Text('Reset this count?'),
         content: _confirmation(dhikr, deleting: false),
         actions: [
           TextButton(
@@ -109,26 +108,24 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                     fontFamilyFallback: ['NotoNaskh'],
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 Text(
                   deleting ? 'Saved count · $count' : 'Count · $count → 0',
                   style: TextStyle(
                     color: p.accent,
                     fontWeight: FontWeight.w600,
-                    fontSize: 16,
-                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         Text(
           deleting
               ? 'This removes the phrase and its saved count.'
               : 'Your other counts will stay the same.',
-          style: TextStyle(fontSize: 15, height: 1.45, color: p.surfaceMuted),
+          style: const TextStyle(height: 1.4),
         ),
       ],
     );
@@ -197,9 +194,12 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
+                        const Text(
                           'Delete custom dhikr?',
-                          style: AppPalette.heading(23),
+                          style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         const SizedBox(height: 16),
                         _confirmation(selected!, deleting: true),
@@ -255,9 +255,11 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                                     manage
                                         ? 'Custom dhikr'
                                         : 'Choose your dhikr',
-                                    style: AppPalette.heading(
-                                      23,
+                                    style: TextStyle(
                                       color: p.surfaceText,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 21,
+                                      letterSpacing: -.5,
                                     ),
                                   ),
                                 ),
@@ -280,11 +282,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                                   items.isEmpty
                                       ? 'Add a phrase in any language. Each dhikr keeps its own count on this device.'
                                       : 'Tap a phrase to resume counting.',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    height: 1.45,
-                                    color: p.surfaceMuted,
-                                  ),
+                                  style: const TextStyle(height: 1.4),
                                 ),
                               ),
                             const SizedBox(height: 6),
@@ -327,35 +325,21 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
-                    Material(
-                      color: manage ? p.accent : p.accentSoft,
-                      borderRadius: BorderRadius.circular(18),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        minTileHeight: 50,
-                        title: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.add_rounded,
-                              color: manage ? p.onAccent : p.accent,
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                manage ? 'Add custom dhikr' : 'Custom dhikr',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: manage ? p.onAccent : p.accent,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        onTap: edit,
+                    ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
                       ),
+                      tileColor: p.accentSoft,
+                      leading: Icon(Icons.add_rounded, color: p.accent),
+                      title: Text(
+                        manage ? 'Add custom dhikr' : 'Custom dhikr',
+                        style: TextStyle(
+                          color: p.accent,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
+                      ),
+                      onTap: edit,
                     ),
                   ],
                 );
@@ -402,16 +386,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
       ],
     );
     final large = MediaQuery.textScalerOf(context).scale(16) > 21;
-    final count = Text(
-      'Count · ${_store.countFor(d.id)}',
-      style: TextStyle(
-        color: p.accent,
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-        height: 1.55,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      ),
-    );
+    final count = Text('Count · ${_store.countFor(d.id)}');
     return Material(
       color: p.surfaceRaised,
       borderRadius: BorderRadius.circular(18),
@@ -427,8 +402,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
           textDirection: _direction(d.label),
           style: const TextStyle(
             fontWeight: FontWeight.w600,
-            fontSize: 16,
-            height: 1.4,
+            fontSize: 15,
             fontFamilyFallback: ['NotoNaskh'],
           ),
         ),
@@ -446,9 +420,9 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
 
   Widget _choice(BuildContext ctx, AppPalette p, Dhikr d) {
     final selected = _store.selected.id == d.id;
-    const emerald = AppPalette.evergreen;
+    const emerald = Color(0xff19473e);
     final ink = selected ? const Color(0xfffffbf2) : p.surfaceText;
-    final accent = selected ? AppPalette.champagne : p.accent;
+    final accent = selected ? const Color(0xffefd39e) : p.accent;
     final count = _store.countFor(d.id);
     final wrapCount =
         d.custom ||
@@ -470,7 +444,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
       child: ListTile(
         selected: selected,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-        minVerticalPadding: 9,
+        minVerticalPadding: 10,
         title: Row(
           children: [
             Expanded(
@@ -481,8 +455,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                   color: ink,
                   fontFamilyFallback: ['NotoNaskh'],
                   fontWeight: FontWeight.w600,
-                  fontSize: 16,
-                  height: 1.3,
+                  fontSize: 15,
                 ),
               ),
             ),
@@ -512,9 +485,8 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                         Text(
                           d.meaning,
                           style: TextStyle(
-                            fontSize: 14,
-                            height: 1.3,
-                            color: ink.withValues(alpha: .88),
+                            fontSize: 13,
+                            color: ink.withValues(alpha: .82),
                           ),
                         ),
                         Text(
@@ -523,8 +495,7 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                           style: TextStyle(
                             fontFamily: 'NotoNaskh',
                             fontSize: 22,
-                            height: 1.4,
-                            color: selected ? AppPalette.champagne : p.accent,
+                            color: ink,
                           ),
                         ),
                       ],
@@ -640,9 +611,6 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                       TextButton.icon(
                         style: TextButton.styleFrom(
                           backgroundColor: p.surfaceRaised,
-                          side: BorderSide(
-                            color: p.gold.withValues(alpha: .37),
-                          ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 20,
                             vertical: 10,
@@ -659,8 +627,8 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                           textDirection: _direction(d.label),
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: p.accent,
-                            fontSize: 18,
+                            color: p.surfaceText,
+                            fontSize: 17,
                             fontWeight: FontWeight.w600,
                             fontFamilyFallback: const ['NotoNaskh'],
                           ),
@@ -673,9 +641,11 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                           textDirection: TextDirection.rtl,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: p.accent,
+                            color: p.isDark
+                                ? p.accent
+                                : const Color(0xff19473e),
                             fontFamily: 'NotoNaskh',
-                            fontSize: compact ? 36 : 46,
+                            fontSize: compact ? 34 : 42,
                             height: 1.45,
                           ),
                         ),
@@ -684,8 +654,8 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: p.text,
-                            fontSize: 16,
-                            height: 1.45,
+                            fontSize: 15,
+                            height: 1.4,
                           ),
                         ),
                       ],
@@ -707,29 +677,13 @@ class _TasbeehPageState extends State<TasbeehPage> with WidgetsBindingObserver {
                         ),
                         const SizedBox(height: 6),
                       ],
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          ExcludeSemantics(
-                            child: Icon(
-                              Icons.touch_app_outlined,
-                              size: 20,
-                              color: p.gold,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              'Tap anywhere to count',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: p.text.withValues(alpha: .82),
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ],
+                      Text(
+                        'Tap anywhere to count',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: p.text.withValues(alpha: .78),
+                          fontSize: 14,
+                        ),
                       ),
                       if (_store.saveError != null)
                         TextButton(
@@ -863,18 +817,17 @@ class _DhikrEditorState extends State<_DhikrEditor> {
             if (!short) ...[
               Text(
                 widget.initial == null ? 'Add custom dhikr' : 'Rename dhikr',
-                style: AppPalette.heading(23),
+                style: const TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -.5,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 widget.initial == null
                     ? 'Save a phrase in any language and start counting.'
                     : 'Your saved count will stay the same.',
-                style: TextStyle(
-                  fontSize: 15,
-                  height: 1.45,
-                  color: AppPalette.of(context).surfaceMuted,
-                ),
               ),
             ],
             SizedBox(height: short ? 8 : 22),
@@ -890,11 +843,7 @@ class _DhikrEditorState extends State<_DhikrEditor> {
               minLines: 1,
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _save(),
-              style: const TextStyle(
-                fontSize: 17,
-                height: 1.5,
-                fontFamilyFallback: ['NotoNaskh'],
-              ),
+              style: const TextStyle(fontFamilyFallback: ['NotoNaskh']),
               decoration: InputDecoration(
                 labelText: 'Dhikr name',
                 counterText: '',
@@ -906,34 +855,21 @@ class _DhikrEditorState extends State<_DhikrEditor> {
             ),
             SizedBox(height: short ? 6 : 18),
             Wrap(
-              alignment: WrapAlignment.spaceBetween,
+              alignment: WrapAlignment.end,
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 12,
               children: [
                 Text(
                   '${value.text.characters.length}/80',
-                  semanticsLabel:
-                      '${value.text.characters.length} of 80 characters',
-                  style: TextStyle(
-                    color: AppPalette.of(context).surfaceMuted,
-                    fontSize: 14,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                  style: const TextStyle(fontSize: 12),
                 ),
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  children: [
-                    TextButton(
-                      onPressed: widget.cancel,
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton(
-                      onPressed: allowed ? _save : null,
-                      child: const Text('Save'),
-                    ),
-                  ],
+                TextButton(
+                  onPressed: widget.cancel,
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: allowed ? _save : null,
+                  child: const Text('Save'),
                 ),
               ],
             ),

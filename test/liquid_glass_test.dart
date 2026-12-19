@@ -98,12 +98,14 @@ void main() {
         await interrupted.moveTo(Offset.lerp(start, end, .5)!);
         await interrupted.moveTo(end);
         await tester.pump();
-        final lens = find.byKey(const ValueKey('reader-tab-highlight'));
+        final lens = find.descendant(
+          of: find.byType(ReaderTabs),
+          matching: find.byType(AnimatedPositionedDirectional),
+        );
         expect(tester.getCenter(lens).dx, closeTo(end.dx, .1));
         await interrupted.cancel();
-        await tester.pump();
-        expect(tester.getCenter(lens).dx, closeTo(start.dx, .1));
         await tester.pumpAndSettle();
+        expect(tester.getCenter(lens).dx, closeTo(start.dx, .1));
         expect(visits, [Icons.settings]);
         await tester.tap(find.byTooltip('Audio'));
         await tester.pumpAndSettle();

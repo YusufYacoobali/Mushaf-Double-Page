@@ -103,7 +103,7 @@ class BridgeScan extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: p.accent,
-                      fontSize: 13,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -164,17 +164,17 @@ class BridgeScan extends StatelessWidget {
                               Text(
                                 'Page $number  ·  $name',
                                 style: TextStyle(
-                                  fontSize: compact ? 16 : 17,
-                                  fontWeight: FontWeight.w600,
-                                  color: p.accent,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.surfaceText,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 '$phrase $ref',
                                 style: TextStyle(
-                                  color: p.gold,
-                                  fontSize: 14,
+                                  color: p.accent,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -183,7 +183,7 @@ class BridgeScan extends StatelessWidget {
                         ),
                         Tooltip(
                           message: 'Zoom page $number',
-                          child: const GlassIcon(Icons.zoom_in_rounded),
+                          child: Icon(Icons.zoom_in_rounded, color: p.accent),
                         ),
                       ],
                     ),
@@ -340,7 +340,6 @@ class _ZoomPageState extends State<_ZoomPage> {
       appBar: glassAppBar(
         context,
         'Page ${widget.number}',
-        subtitle: 'Double tap to zoom',
         actions: [
           ValueListenableBuilder(
             valueListenable: _controller,

@@ -86,16 +86,13 @@ class _ReflectionEditorState extends State<_ReflectionEditor> {
           builder: (context) => AlertDialog(
             scrollable: true,
             title: Text(delete ? 'Delete reflection?' : 'Discard changes?'),
-            contentTextStyle: Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(height: 1.5),
             content: Text(
               delete
                   ? 'Your reflection on $_labelText will be removed from this device. This can’t be undone.'
                   : 'Your changes to $_labelText haven’t been saved.',
             ),
             actions: [
-              FilledButton.tonal(
+              TextButton(
                 onPressed: () => Navigator.pop(context, false),
                 child: Text(delete ? 'Cancel' : 'Keep writing'),
               ),
@@ -234,23 +231,12 @@ class _ReflectionEditorState extends State<_ReflectionEditor> {
                           height: 1.6,
                           color: p.surfaceText,
                         ),
-                        decoration: InputDecoration(
+                        decoration: const InputDecoration(
                           floatingLabelBehavior: FloatingLabelBehavior.always,
-                          floatingLabelStyle: TextStyle(
-                            color: p.accent,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 18,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(22),
-                            borderSide: BorderSide(
-                              color: p.accent.withValues(alpha: .5),
-                            ),
-                          ),
                           labelText: 'My reflection',
                           hintText: 'What stood out to you?',
                           alignLabelWithHint: true,
-                          contentPadding: const EdgeInsets.all(20),
+                          contentPadding: EdgeInsets.all(20),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -263,13 +249,7 @@ class _ReflectionEditorState extends State<_ReflectionEditor> {
                             ? 'Saved on this device · ${MaterialLocalizations.of(context).formatShortDate(_entry!.updated)}'
                             : 'Tap Save to keep your reflection on this device.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: _dirty ? p.accent : p.muted,
-                          fontWeight: _dirty
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                        ),
+                        style: TextStyle(fontSize: 13, color: p.text),
                       ),
                     ];
                     Widget pane(List<Widget> children) => SingleChildScrollView(
@@ -389,10 +369,7 @@ class _AyahPreviewState extends State<_AyahPreview> {
             _manual ?? (!widget.compact && !(widget.editorPortrait && long));
         return Material(
           color: p.surfaceRaised,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-            side: BorderSide(color: p.border),
-          ),
+          borderRadius: BorderRadius.circular(22),
           clipBehavior: Clip.antiAlias,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -400,49 +377,45 @@ class _AyahPreviewState extends State<_AyahPreview> {
               Semantics(
                 button: true,
                 expanded: expanded,
-                child: Ink(
-                  color: p.accentSoft,
-                  child: InkWell(
-                    onTap: () => setState(() => _manual = !expanded),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.menu_book_rounded,
-                            color: p.accent,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              widget.label,
-                              style: TextStyle(
-                                color: p.accent,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15.5,
-                              ),
+                child: InkWell(
+                  onTap: () => setState(() => _manual = !expanded),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.menu_book_rounded,
+                          color: p.accent,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            widget.label,
+                            style: TextStyle(
+                              color: p.accent,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                          if (!expanded)
-                            Text(
-                              'Show',
-                              style: TextStyle(
-                                color: p.accent,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        ),
+                        if (!expanded)
+                          Text(
+                            'Show',
+                            style: TextStyle(
+                              color: p.accent,
+                              fontWeight: FontWeight.w600,
                             ),
-                          Icon(
-                            expanded
-                                ? Icons.expand_less_rounded
-                                : Icons.expand_more_rounded,
-                            color: p.accent,
                           ),
-                        ],
-                      ),
+                        Icon(
+                          expanded
+                              ? Icons.expand_less_rounded
+                              : Icons.expand_more_rounded,
+                          color: p.accent,
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -468,7 +441,8 @@ class _AyahPreviewState extends State<_AyahPreview> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const SizedBox(height: 12),
+                          const Divider(),
+                          const SizedBox(height: 9),
                           Text(
                             item.arabic,
                             textDirection: TextDirection.rtl,
@@ -483,9 +457,9 @@ class _AyahPreviewState extends State<_AyahPreview> {
                           Text(
                             item.source,
                             style: TextStyle(
-                              color: p.gold,
+                              color: p.accent,
                               fontWeight: FontWeight.w600,
-                              fontSize: 13.5,
+                              fontSize: 13,
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -496,7 +470,6 @@ class _AyahPreviewState extends State<_AyahPreview> {
                                 : TextDirection.ltr,
                             style: TextStyle(
                               fontSize: urdu ? 19 : 16,
-                              letterSpacing: 0,
                               fontFamily: urdu ? 'NotoNaskh' : null,
                               color: p.surfaceText,
                               height: urdu ? 1.75 : 1.55,

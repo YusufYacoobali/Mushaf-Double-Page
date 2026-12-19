@@ -51,10 +51,12 @@ class AyahGrid extends StatelessWidget {
         selected: active,
         button: true,
         child: Material(
-          color: active ? p.accent : p.surfaceRaised,
+          color: active ? const Color(0xff18483e) : p.surfaceRaised,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
-            side: BorderSide(color: active ? p.accent : p.border),
+            side: BorderSide(
+              color: active ? const Color(0xff18483e) : p.border,
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -65,8 +67,8 @@ class AyahGrid extends StatelessWidget {
                 semanticsLabel: 'Ayah $number',
                 style: TextStyle(
                   fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: active ? p.onAccent : p.surfaceText,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  color: active ? Colors.white : p.surfaceText,
                 ),
               ),
             ),

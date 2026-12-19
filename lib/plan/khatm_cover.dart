@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../utils/app_motion.dart';
-import '../utils/app_palette.dart';
 import 'khatm_plan.dart';
 
 /// Renders on the nearest Material so a launcher's ink ripple stays visible.
@@ -18,7 +17,7 @@ class KhatmCover extends StatelessWidget {
       gradient: LinearGradient(
         begin: Alignment.bottomLeft,
         end: Alignment.topRight,
-        colors: [Color(0xff0c332f), AppPalette.evergreen, Color(0xff1b5b4c)],
+        colors: [Color(0xff132f2d), Color(0xff23584d)],
       ),
     ),
     child: CustomPaint(painter: _CoverPattern(compact), child: child),
@@ -39,7 +38,7 @@ class _CoverPattern extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = .9
       ..shader = const RadialGradient(
-        colors: [AppPalette.champagne, Color(0x80e9cc93), Color(0x00e9cc93)],
+        colors: [Color(0xfff7da94), Color(0x99f7da94), Color(0x00f7da94)],
         stops: [0, .42, 1],
       ).createShader(const Rect.fromLTRB(-147, -147, 147, 147));
     final petal = Path()
@@ -88,10 +87,9 @@ class KhatmHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const gold = AppPalette.champagne;
+    const gold = Color(0xFFE8CA93);
     final progress = plan;
-    final short = MediaQuery.sizeOf(context).height < 460;
-    final compact = progress != null && short;
+    final compact = progress != null && MediaQuery.sizeOf(context).height < 460;
     final count = progress?.readAyahs.toString() ?? '';
     final total = count.length == 4
         ? '${count[0]},${count.substring(1)}'
@@ -103,8 +101,10 @@ class KhatmHeading extends StatelessWidget {
         compact: true,
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: short ? 18 : 22,
-            vertical: compact ? 11 : (short ? 16 : 21),
+            horizontal: MediaQuery.sizeOf(context).height < 460 ? 16 : 22,
+            vertical: compact
+                ? 11
+                : (MediaQuery.sizeOf(context).height < 460 ? 16 : 22),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -113,29 +113,25 @@ class KhatmHeading extends StatelessWidget {
                 label.toUpperCase(),
                 style: const TextStyle(
                   color: gold,
-                  fontSize: 12,
+                  fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 1.35,
+                  letterSpacing: 1.6,
                 ),
               ),
               SizedBox(height: compact ? 4 : 10),
               Text(
                 title,
-                style: AppPalette.heading(
-                  short ? 26 : 28,
-                  color: const Color(0xFFFFFBF2),
+                style: const TextStyle(
+                  color: Color(0xFFFFFBF2),
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -.7,
                 ),
               ),
               const SizedBox(height: 6),
               Text(
                 detail,
-                style: const TextStyle(
-                  color: Color(0xFFFBF3E4),
-                  fontSize: 14.5,
-                  height: 1.45,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 0,
-                ),
+                style: const TextStyle(color: Color(0xFFFBF3E4), height: 1.5),
               ),
               if (group case final circle? when circle.checked.isNotEmpty) ...[
                 const SizedBox(height: 14),
@@ -165,7 +161,7 @@ class KhatmHeading extends StatelessWidget {
                   '$total of 6,236 ayahs read',
                   style: const TextStyle(
                     color: gold,
-                    fontSize: 13.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -202,7 +198,7 @@ class _JuzTrack extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final step = size.width / 30;
     final track = Paint()..color = Colors.white24;
-    final fill = Paint()..color = AppPalette.champagne;
+    final fill = Paint()..color = const Color(0xFFE8CA93);
     for (var i = 0; i < 30; i++) {
       final rect = Rect.fromLTWH(step * i + 1, 0, step - 2, size.height);
       final shape = RRect.fromRectAndRadius(rect, const Radius.circular(3));

@@ -354,18 +354,17 @@ class _Tool extends StatelessWidget {
                       title,
                       style: TextStyle(
                         color: p.text,
-                        fontSize: 16.5,
+                        fontSize: 17,
                         fontWeight: FontWeight.w600,
-                        fontVariations: const [FontVariation('wght', 615)],
-                        letterSpacing: -.1,
+                        letterSpacing: -.4,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       detail,
                       style: TextStyle(
-                        color: p.muted,
-                        fontSize: 13.5,
+                        color: p.isDark ? p.muted : const Color(0xff615a50),
+                        fontSize: 13,
                         height: 1.42,
                       ),
                     ),
@@ -400,7 +399,7 @@ class _PlanCover extends StatelessWidget {
             child: Stack(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(21, 22, 62, 22),
+                  padding: const EdgeInsets.fromLTRB(22, 22, 66, 22),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -409,12 +408,15 @@ class _PlanCover extends StatelessWidget {
                         color: gold,
                         size: 26,
                       ),
-                      const SizedBox(height: 18),
-                      Text(
+                      const SizedBox(height: 20),
+                      const Text(
                         'Khatm plan',
-                        style: AppPalette.heading(
-                          27,
-                          color: const Color(0xfffff9ed),
+                        style: TextStyle(
+                          fontSize: 26,
+                          height: 1.2,
+                          letterSpacing: -.9,
+                          color: Color(0xfffff9ed),
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(height: 7),
@@ -426,7 +428,6 @@ class _PlanCover extends StatelessWidget {
                             color: Color(0xffe8eee9),
                             height: 1.45,
                             fontSize: 14,
-                            fontVariations: [FontVariation('wght', 465)],
                           ),
                         ),
                       ),

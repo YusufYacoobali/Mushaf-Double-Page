@@ -2,25 +2,6 @@ import 'app_motion.dart';
 import 'package:flutter/material.dart';
 
 class AppPalette extends ThemeExtension<AppPalette> {
-  static const evergreen = Color(0xFF12483F);
-  static const champagne = Color(0xFFE9CC93);
-
-  /// Display face for titles. Verse text always uses its own script font.
-  static TextStyle heading(double size, {Color? color}) => TextStyle(
-    fontFamily: 'Lora',
-    fontFamilyFallback: const ['Inter', 'NotoNaskh'],
-    fontSize: size,
-    fontWeight: FontWeight.w600,
-    fontVariations: const [FontVariation('wght', 590)],
-    height: 1.2,
-    letterSpacing: 0,
-    color: color,
-  );
-
-  Color get gold => isDark ? champagne : const Color(0xFF85632D);
-  Color get readerActionInk => isDark ? text : const Color(0xFFFFFBF1);
-  Color get readerActionDetail => readerActionInk.withValues(alpha: .93);
-
   final String id;
   final String name;
   final Color scaffold;
@@ -64,19 +45,19 @@ class AppPalette extends ThemeExtension<AppPalette> {
   static const emerald = AppPalette(
     id: 'emerald',
     name: 'Ivory',
-    scaffold: Color(0xFFF6F4EC),
-    surface: Color(0xFFFAF8F1),
-    surfaceRaised: Color(0xFFFFFEFA),
-    accent: evergreen,
-    accentSoft: Color(0xFFE0EEE7),
-    text: Color(0xFF152F2B),
-    muted: Color(0xFF52615C),
-    surfaceText: Color(0xFF1B302C),
-    surfaceMuted: Color(0xFF53635D),
-    border: Color(0xFFD6DCD2),
-    shadow: Color(0x2414342A),
-    readerBar: Color(0xFFFAF8F1),
-    readerIcon: evergreen,
+    scaffold: Color(0xFFF4F0E8),
+    surface: Color(0xFFF4F0E8),
+    surfaceRaised: Color(0xFFFCFAF5),
+    accent: Color(0xFF80643B),
+    accentSoft: Color(0xFFEBE2D2),
+    text: Color(0xFF302B26),
+    muted: Color(0xFF5F574F),
+    surfaceText: Color(0xFF302B26),
+    surfaceMuted: Color(0xFF655C50),
+    border: Color(0xFFDED5C4),
+    shadow: Color(0x292C2416),
+    readerBar: Color(0xFFF4F0E8),
+    readerIcon: Color(0xFF80643B),
   );
 
   static const darkEmerald = AppPalette(
@@ -100,19 +81,19 @@ class AppPalette extends ThemeExtension<AppPalette> {
   static const blackDark = AppPalette(
     id: 'black_dark',
     name: 'Dark',
-    scaffold: Color(0xFF0C1918),
-    surface: Color(0xFF132523),
-    surfaceRaised: Color(0xFF1B302D),
-    accent: champagne,
-    accentSoft: Color(0xFF35382D),
-    text: Color(0xFFFAF7ED),
-    muted: Color(0xFFB7C9C2),
-    surfaceText: Color(0xFFF3F3ED),
-    surfaceMuted: Color(0xFFB7C9C2),
-    border: Color(0xFF344B47),
+    scaffold: Color(0xFF171615),
+    surface: Color(0xFF23211F),
+    surfaceRaised: Color(0xFF302D29),
+    accent: Color(0xFFC2A574),
+    accentSoft: Color(0xFF3B3225),
+    text: Color(0xFFEEEEEE),
+    muted: Color(0xFFBDB4A7),
+    surfaceText: Color(0xFFDDDDDD),
+    surfaceMuted: Color(0xFFB8AFA2),
+    border: Color(0xFF333333),
     shadow: Color(0x88000000),
-    readerBar: Color(0xFF132523),
-    readerIcon: Color(0xFFEDF3EF),
+    readerBar: Color(0xFF23211F),
+    readerIcon: Color(0xFFBDB4A7),
   );
 
   static AppPalette forDarkMode(bool darkMode) {
@@ -141,19 +122,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
   }
 
   ThemeData toThemeData() {
-    final type =
-        ThemeData(
-          brightness: isDark ? Brightness.dark : Brightness.light,
-        ).textTheme.apply(
-          bodyColor: surfaceText,
-          displayColor: surfaceText,
-          fontFamily: 'Inter',
-        );
-    TextStyle label(TextStyle base) => base.copyWith(
-      fontWeight: FontWeight.w600,
-      fontVariations: const [FontVariation('wght', 580)],
-      letterSpacing: 0,
-    );
     final scheme =
         ColorScheme.fromSeed(
           seedColor: accent,
@@ -198,8 +166,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
             fontFamily: 'Inter',
             fontSize: 15,
             fontWeight: FontWeight.w600,
-            fontVariations: [FontVariation('wght', 600)],
-            letterSpacing: 0,
           ),
           shape: const StadiumBorder(),
         ),
@@ -247,7 +213,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
         ),
       ),
       dialogTheme: DialogThemeData(
-        titleTextStyle: heading(22, color: surfaceText),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
         backgroundColor: surface,
         constraints: const BoxConstraints(maxWidth: 560),
@@ -265,19 +230,24 @@ class AppPalette extends ThemeExtension<AppPalette> {
         backgroundColor: Colors.transparent,
         centerTitle: true,
         scrolledUnderElevation: 0,
-        titleTextStyle: heading(22, color: text),
+        titleTextStyle: TextStyle(
+          color: text,
+          fontFamily: 'Inter',
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.5,
+        ),
         foregroundColor: text,
         elevation: 0,
       ),
-      textTheme: type.copyWith(
-        titleMedium: label(type.titleMedium!),
-        titleSmall: label(type.titleSmall!),
-        labelLarge: label(type.labelLarge!),
-        labelMedium: label(type.labelMedium!),
-        bodyLarge: type.bodyLarge!.copyWith(letterSpacing: 0),
-        bodyMedium: type.bodyMedium!.copyWith(letterSpacing: 0),
-        bodySmall: type.bodySmall!.copyWith(letterSpacing: .05),
-      ),
+      textTheme:
+          ThemeData(
+            brightness: isDark ? Brightness.dark : Brightness.light,
+          ).textTheme.apply(
+            bodyColor: surfaceText,
+            displayColor: surfaceText,
+            fontFamily: 'Inter',
+          ),
       extensions: [this],
       useMaterial3: true,
     );

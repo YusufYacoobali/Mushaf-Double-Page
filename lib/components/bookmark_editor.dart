@@ -114,12 +114,6 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
         ? (_position ? 'Delete position?' : 'Delete bookmark?')
         : 'Move position?';
     final destination = widget.current;
-    final size = MediaQuery.sizeOf(context);
-    final compare =
-        !_deleting &&
-        size.width >= 610 &&
-        size.width > size.height &&
-        MediaQuery.textScalerOf(context).scale(14) <= 17;
     void cancel() {
       if (_deleting) {
         _cancelDelete();
@@ -130,13 +124,7 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
 
     Widget location(Bookmark mark, String title, IconData icon) => Row(
       children: [
-        Icon(
-          icon,
-          size: 22,
-          color: icon == Icons.bookmark_rounded
-              ? widget.colour?.tint(p.isDark) ?? p.gold
-              : p.accent,
-        ),
+        Icon(icon, size: 22, color: p.accent),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -170,13 +158,13 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
       },
       child: Dialog(
         backgroundColor: Colors.transparent,
-        constraints: BoxConstraints(maxWidth: compare ? 600 : 410),
+        constraints: const BoxConstraints(maxWidth: 410),
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: GlassPanel(
           floating: true,
           radius: 28,
           child: ColoredBox(
-            color: p.surface.withValues(alpha: .96),
+            color: p.surface.withValues(alpha: .82),
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: Column(
@@ -187,7 +175,11 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
                     header: true,
                     child: Text(
                       title,
-                      style: AppPalette.heading(24, color: p.surfaceText),
+                      style: TextStyle(
+                        color: p.text,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   if (widget.name != null)
@@ -208,57 +200,28 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: p.surfaceRaised,
-                      border: Border.all(color: p.border),
                       borderRadius: BorderRadius.circular(18),
                     ),
-                    child: compare && destination != null
-                        ? Row(
-                            children: [
-                              Expanded(
-                                child: location(
-                                  widget.location,
-                                  'From',
-                                  Icons.bookmark_rounded,
-                                ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: Icon(
-                                  Icons.arrow_forward_rounded,
-                                  color: p.gold,
-                                ),
-                              ),
-                              Expanded(
-                                child: location(
-                                  destination,
-                                  'To this place',
-                                  Icons.near_me_outlined,
-                                ),
-                              ),
-                            ],
-                          )
-                        : Column(
-                            children: [
-                              location(
-                                widget.location,
-                                _deleting ? 'Saved at' : 'From',
-                                Icons.bookmark_rounded,
-                              ),
-                              if (!_deleting && destination != null) ...[
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 10),
-                                  child: Divider(),
-                                ),
-                                location(
-                                  destination,
-                                  'To this place',
-                                  Icons.near_me_outlined,
-                                ),
-                              ],
-                            ],
+                    child: Column(
+                      children: [
+                        location(
+                          widget.location,
+                          _deleting ? 'Saved at' : 'From',
+                          Icons.bookmark_outline_rounded,
+                        ),
+                        if (!_deleting && destination != null) ...[
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 10),
+                            child: Divider(),
                           ),
+                          location(
+                            destination,
+                            'To this place',
+                            Icons.near_me_outlined,
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                   if (_failed) _failure(),
                   const SizedBox(height: 16),
@@ -268,28 +231,22 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
                         child: TextButton(
                           style: TextButton.styleFrom(
                             foregroundColor: p.surfaceText,
-                            backgroundColor: p.surfaceRaised,
-                            side: BorderSide(color: p.border),
-                            minimumSize: const Size(0, 50),
                             padding: EdgeInsets.zero,
                           ),
                           onPressed: cancel,
                           child: const Text('Cancel'),
                         ),
                       ),
-                      const SizedBox(width: 10),
                       Expanded(
-                        flex: _deleting ? 1 : 2,
+                        flex: 2,
                         child: FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: _deleting ? error : p.accent,
+                            backgroundColor: _deleting
+                                ? error
+                                : const Color(0xff17483e),
                             foregroundColor: _deleting
                                 ? Theme.of(context).colorScheme.onError
-                                : p.onAccent,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 12,
-                            ),
+                                : Colors.white,
                           ),
                           onPressed: () => _finish(delete: _deleting),
                           child: Text(
@@ -324,8 +281,7 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
           children: [
             Icon(
               Icons.bookmark_rounded,
-              color:
-                  _colour?.tint(p.isDark) ?? (mark.isAyah ? p.accent : p.gold),
+              color: _colour?.tint(p.isDark) ?? p.accent,
               size: 19,
             ),
             const SizedBox(width: 6),
@@ -333,10 +289,8 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
               child: Text(
                 _move ? 'From · ${_location(mark)}' : _location(mark),
                 style: TextStyle(
-                  fontSize: 14,
-                  letterSpacing: 0,
-                  fontWeight: FontWeight.w500,
-                  color: p.surfaceMuted,
+                  fontSize: 13,
+                  color: Color.lerp(p.muted, p.text, .3),
                 ),
               ),
             ),
@@ -350,14 +304,6 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
           textInputAction: TextInputAction.done,
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(color: p.border),
-            ),
-            floatingLabelStyle: TextStyle(
-              color: p.surfaceText,
-              fontWeight: FontWeight.w600,
-            ),
             suffixIcon: _name.text.isEmpty
                 ? null
                 : IconButton(
@@ -442,8 +388,8 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
                         '${shade.name[0].toUpperCase()}${shade.name.substring(1)}',
                     onPressed: () => setState(() => _colour = shade),
                     icon: Container(
-                      width: _colour == shade ? 36 : 30,
-                      height: _colour == shade ? 36 : 30,
+                      width: 30,
+                      height: 30,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: shade.tint(p.isDark),
@@ -462,38 +408,26 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
           ],
         ),
         if (movable)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Material(
-              color: _move ? p.accentSoft : p.surfaceRaised,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(
-                  color: _move ? p.accent.withValues(alpha: .30) : p.border,
-                ),
-              ),
-              child: SwitchListTile.adaptive(
-                contentPadding: const EdgeInsets.only(left: 12, right: 4),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                title: Text(
-                  _move ? 'Move to' : 'Move to current place',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  _location(target),
-                  style: TextStyle(
-                    fontSize: 13,
-                    letterSpacing: 0,
-                    color: p.surfaceMuted,
-                    fontWeight: _move ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
-                value: _move,
-                onChanged: (value) => setState(() => _move = value),
+          SwitchListTile.adaptive(
+            contentPadding: const EdgeInsets.only(left: 8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            tileColor: _move ? p.accentSoft : Colors.transparent,
+            title: Text(
+              _move ? 'Move to' : 'Move to current place',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              _location(target),
+              style: TextStyle(
+                fontSize: 12,
+                color: p.surfaceText,
+                fontWeight: _move ? FontWeight.w600 : FontWeight.w400,
               ),
             ),
+            value: _move,
+            onChanged: (value) => setState(() => _move = value),
           ),
       ],
     );
@@ -529,10 +463,6 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
         : 'Edit bookmark';
     final size = MediaQuery.sizeOf(context);
     final wide = _position && size.width > size.height && size.width >= 570;
-    final showDeleteLabel =
-        size.width >= 362 && MediaQuery.textScalerOf(context).scale(14) <= 16;
-    final deleteLabel = _position ? 'Delete position' : 'Delete bookmark';
-    final error = Theme.of(context).colorScheme.error;
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -541,7 +471,7 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
         floating: true,
         radius: 28,
         child: ColoredBox(
-          color: p.surface.withValues(alpha: .96),
+          color: p.scaffold.withValues(alpha: .77),
           child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(20, wide ? 7 : 15, 20, wide ? 12 : 20),
             child: Column(
@@ -553,7 +483,11 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
                     Expanded(
                       child: Text(
                         title,
-                        style: AppPalette.heading(24, color: p.surfaceText),
+                        style: TextStyle(
+                          color: p.text,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                     IconButton(
@@ -563,7 +497,6 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
                 LayoutBuilder(
                   builder: (context, box) {
                     final stack = !wide || box.maxWidth < 470;
@@ -586,38 +519,21 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
                 Row(
                   children: [
                     if (!widget.creating) ...[
-                      if (showDeleteLabel)
-                        Tooltip(
-                          message: deleteLabel,
-                          child: TextButton.icon(
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                              foregroundColor: error,
-                            ),
-                            onPressed: _delete,
-                            icon: const Icon(
-                              Icons.delete_outline_rounded,
-                              size: 20,
-                            ),
-                            label: const Text('Delete'),
-                          ),
-                        )
-                      else
-                        IconButton(
-                          tooltip: deleteLabel,
-                          color: error,
-                          onPressed: _delete,
-                          icon: const Icon(Icons.delete_outline_rounded),
-                        ),
+                      IconButton(
+                        tooltip: _position
+                            ? 'Delete position'
+                            : 'Delete bookmark',
+                        color: Theme.of(context).colorScheme.error,
+                        onPressed: _delete,
+                        icon: const Icon(Icons.delete_outline_rounded),
+                      ),
                       const SizedBox(width: 10),
                     ],
                     Expanded(
                       child: FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: p.accent,
-                          foregroundColor: p.onAccent,
+                          backgroundColor: const Color(0xff17483e),
+                          foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 10,

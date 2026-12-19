@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../utils/app_motion.dart';
-import '../utils/app_palette.dart';
 import '../utils/juz_quarters.dart';
 import 'khatm_labels.dart';
 import 'khatm_plan.dart';
@@ -20,7 +19,7 @@ Future<bool> confirmKhatmCheckpoint(
       ? 'This completes your personal Khatm.'
       : next.day != plan.day
       ? 'This completes day ${plan.day}. Day ${next.day} starts at ${verseRef(next.remaining!.first)}.'
-      : 'Resume at ${verseRef(next.remaining!.first)}\n${ayahCount(next.remainingToday)} left today.';
+      : 'Resume at ${verseRef(next.remaining!.first)} · ${ayahCount(next.remainingToday)} left today.';
   return await showDialog<bool>(
         context: context,
         animationStyle: AppMotion.style(context),
@@ -45,33 +44,7 @@ Future<bool> confirmKhatmCheckpoint(
                     : 'Mark ${ayahCount(added)} from ${verseRef(today.first)} through ${verseRef(verse)} as read.',
               ),
               const SizedBox(height: 12),
-              Container(
-                decoration: BoxDecoration(
-                  color: AppPalette.of(dialog).accentSoft,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.bookmark_outline_rounded,
-                      color: AppPalette.of(dialog).accent,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        result,
-                        style: TextStyle(
-                          color: AppPalette.of(dialog).accent,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              Text(result),
             ],
           ),
           actions: [

@@ -9,7 +9,6 @@ import '../../logic/storage_manager.dart';
 import '../../models/mushaf_edition.dart';
 import '../../models/quran_audio.dart' show quranAyahCounts;
 import '../../pages/page_view.dart';
-import '../../practice/recall_cover.dart';
 import '../../progress/journey_tracking.dart';
 import '../../utils/app_motion.dart';
 import '../../utils/app_palette.dart';
@@ -350,10 +349,7 @@ class _MushafCompanionState extends State<MushafCompanion> {
     final (surah, ayah) = _at.verse;
     final script = _preferences.arabicScript;
     return Material(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: p.border),
-      ),
+      borderRadius: BorderRadius.circular(24),
       color: p.surfaceRaised,
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
@@ -383,7 +379,10 @@ class _MushafCompanionState extends State<MushafCompanion> {
                         child: const Text('Arabic text unavailable. Try again'),
                       );
                     }
-                    final short = text.runes.length < 135;
+                    final short =
+                        MediaQuery.orientationOf(context) ==
+                            Orientation.landscape &&
+                        text.runes.length < 135;
                     return Padding(
                       padding: EdgeInsets.symmetric(
                         horizontal: short && box.maxWidth >= 390 ? 16 : 0,
@@ -440,10 +439,7 @@ class _MushafCompanionState extends State<MushafCompanion> {
                             style: TextStyle(
                               color: p.accent,
                               fontSize: 14,
-                              fontVariations: const [
-                                FontVariation('wght', 630),
-                              ],
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
@@ -496,14 +492,15 @@ class _MushafCompanionState extends State<MushafCompanion> {
             ],
           ),
         if (_recall && !_revealed) ...[
-          if (MediaQuery.sizeOf(context).height >= 360 &&
-              MediaQuery.textScalerOf(context).scale(16) < 21)
-            RecallSeal(color: p.gold, size: 58),
           const SizedBox(height: 8),
           Text(
             'Recall the meaning of $_ref.',
             textAlign: TextAlign.center,
-            style: AppPalette.heading(18, color: p.surfaceText),
+            style: TextStyle(
+              color: p.surfaceText,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 14),
           FilledButton(
@@ -522,8 +519,7 @@ class _MushafCompanionState extends State<MushafCompanion> {
                 style: TextStyle(
                   color: p.accent,
                   fontSize: 14,
-                  fontVariations: const [FontVariation('wght', 630)],
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 8),
@@ -566,7 +562,10 @@ class _MushafCompanionState extends State<MushafCompanion> {
             style: TextStyle(
               fontSize: size + (rtl ? 3 : 0),
               height: rtl ? 1.75 : 1.55,
-              letterSpacing: 0,
+              letterSpacing:
+                  MediaQuery.orientationOf(context) == Orientation.landscape
+                  ? 0
+                  : null,
               color: p.surfaceText,
               fontFamily: rtl ? 'NotoNaskh' : 'Inter',
             ),
@@ -627,7 +626,11 @@ class _MushafCompanionState extends State<MushafCompanion> {
                                 small ? _ref : '$_ref · $name',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppPalette.heading(16, color: p.text),
+                                style: TextStyle(
+                                  color: p.text,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
                               ),
                               if (!small)
                                 Text(
@@ -636,10 +639,6 @@ class _MushafCompanionState extends State<MushafCompanion> {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: p.muted,
-                                    fontFamily: 'Inter',
-                                    fontVariations: const [
-                                      FontVariation('wght', 495),
-                                    ],
                                     fontSize: 12,
                                   ),
                                 ),

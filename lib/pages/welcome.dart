@@ -72,25 +72,19 @@ class _WelcomePageState extends State<WelcomePage>
                 child: Center(
                   child: SizedBox.square(
                     dimension: math.min(
-                      wide ? bounds.maxWidth * .46 : bounds.maxWidth * .96,
+                      wide ? bounds.maxWidth * .43 : bounds.maxWidth * .94,
                       math.min(
                         480,
                         bounds.maxHeight *
                             (wide
                                 ? .92
                                 : short
-                                ? .31
-                                : .415),
+                                ? .34
+                                : .4),
                       ),
                     ),
                     child: WelcomeMushaf(animation: _arrival),
                   ),
-                ),
-              );
-              final rule = Flexible(
-                child: Divider(
-                  thickness: 1,
-                  color: palette.gold.withValues(alpha: .45),
                 ),
               );
               final copy = ConstrainedBox(
@@ -101,73 +95,73 @@ class _WelcomePageState extends State<WelcomePage>
                     _arrive(
                       .10,
                       .49,
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          rule,
-                          Flexible(
-                            flex: 5,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                              child: Text(
-                                'السلام عليكم',
-                                textDirection: TextDirection.rtl,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: 'NotoNaskh',
-                                  fontSize: short ? 26 : 31,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.38,
-                                  color: palette.gold,
-                                ),
-                              ),
-                            ),
-                          ),
-                          rule,
-                        ],
+                      Text(
+                        'السلام عليكم',
+                        textDirection: TextDirection.rtl,
+                        style: TextStyle(
+                          fontFamily: 'NotoNaskh',
+                          fontSize: short ? 24 : 30,
+                          height: 1.4,
+                          color: palette.accent,
+                        ),
                       ),
                     ),
                     _arrive(
                       .16,
                       .56,
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          'Welcome',
-                          textAlign: TextAlign.center,
-                          style: AppPalette.heading(
-                            short ? 38 : 46,
-                            color: palette.text,
-                          ),
+                      Text(
+                        'Welcome',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: palette.text,
+                          fontSize: short ? 32 : 39,
+                          height: 1.15,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -1.5,
                         ),
                       ),
                     ),
-                    SizedBox(height: short ? 10 : 16),
+                    SizedBox(height: short ? 10 : 17),
                     _arrive(
                       .22,
                       .63,
                       Text(
                         wide
-                            ? 'Choose from $count editions.\nRead two pages side by side.'
-                            : 'Choose from $count editions.\nTurn your phone sideways to read two pages at once.',
+                            ? 'Choose from $count editions, or start reading the Quran text now.'
+                            : 'Choose from $count editions. Turn your phone sideways to read two pages together.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: palette.muted,
-                          height: 1.48,
-                          fontSize: short ? 15 : 16,
-                          letterSpacing: 0,
+                          color: palette.text.withValues(alpha: .84),
+                          height: 1.52,
+                          fontSize: short ? 15 : 16.5,
                         ),
                       ),
                     ),
-                    SizedBox(height: short ? 18 : 28),
+                    SizedBox(height: short ? 12 : 30),
+                    _arrive(
+                      .27,
+                      .72,
+                      Text(
+                        'No ads. No paywalls. Ever.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: palette.text,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: short ? 8 : 19),
                     FilledButton(
                       key: const ValueKey('welcome-continue'),
                       onPressed: _continue,
                       style: FilledButton.styleFrom(
-                        backgroundColor: palette.accent,
-                        foregroundColor: palette.onAccent,
+                        backgroundColor: palette.isDark
+                            ? palette.accent
+                            : const Color(0xFF155748),
+                        foregroundColor: palette.isDark
+                            ? palette.onAccent
+                            : Colors.white,
                         minimumSize: Size(double.infinity, short ? 50 : 56),
                         padding: EdgeInsets.symmetric(
                           horizontal: 20,
@@ -201,8 +195,9 @@ class _WelcomePageState extends State<WelcomePage>
                     TextButton.icon(
                       key: const ValueKey('read-without-download'),
                       style: TextButton.styleFrom(
-                        foregroundColor: palette.accent,
-                        minimumSize: const Size(48, 48),
+                        foregroundColor: palette.isDark
+                            ? palette.accent
+                            : const Color(0xFF155748),
                       ),
                       onPressed: () =>
                           TranslationModal.readWithoutDownload(context),
@@ -210,24 +205,6 @@ class _WelcomePageState extends State<WelcomePage>
                       label: const Text(
                         'Read without downloading',
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: short ? 10 : 20),
-                    _arrive(
-                      .27,
-                      .72,
-                      Text(
-                        'No ads. No paywalls. Ever.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: palette.muted,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
                       ),
                     ),
                   ],
@@ -239,7 +216,16 @@ class _WelcomePageState extends State<WelcomePage>
                   ? 20.0
                   : 30.0;
               final content = Padding(
-                padding: EdgeInsets.fromLTRB(inset, 0, inset, wide ? 0 : 18),
+                padding: EdgeInsets.fromLTRB(
+                  inset,
+                  0,
+                  inset,
+                  wide
+                      ? 0
+                      : short
+                      ? 12
+                      : 26,
+                ),
                 child: copy,
               );
               if (wide) {

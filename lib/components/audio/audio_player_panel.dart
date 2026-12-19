@@ -4,9 +4,7 @@ String _repeatLabel(AudioPlaybackPlan plan) {
   if (plan.repeatCount == 1) return 'Once';
   final count = plan.repeatCount == null ? '∞' : '${plan.repeatCount}×';
   if (plan.repeatMode == AudioRepeatMode.ayah) return '$count per ayah';
-  return plan.repeatCount == null
-      ? 'Continuous loop'
-      : '${plan.repeatCount} passes';
+  return '$count together';
 }
 
 const _cream = Color(0xfffffbf2);
@@ -17,14 +15,7 @@ ButtonStyle _playStyle() => FilledButton.styleFrom(
   backgroundColor: _cream,
   disabledForegroundColor: Colors.white,
   disabledBackgroundColor: Colors.white24,
-  minimumSize: const Size(48, 50),
-  iconSize: 24,
-  textStyle: const TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 16,
-    fontWeight: FontWeight.w600,
-    fontVariations: [FontVariation('wght', 600)],
-  ),
+  minimumSize: const Size(48, 48),
   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
 );
 
@@ -116,38 +107,31 @@ class _Transport extends StatelessWidget {
     final extra = navigation && !preparing && !failed && c.currentItem != null;
     final replay = IconButton(
       tooltip: c.isIntroduction ? 'Restart Bismillah' : 'Restart ayah',
-      color: _cream,
-      style: IconButton.styleFrom(
-        backgroundColor: Colors.white.withValues(alpha: .09),
-      ),
+      color: _gold,
       onPressed: () => c.seek(Duration.zero),
       icon: const Icon(Icons.replay_rounded),
     );
     final next = IconButton(
       tooltip: _atLastAyah(c) ? 'Next pass' : 'Next ayah',
-      color: _cream,
-      style: IconButton.styleFrom(
-        backgroundColor: Colors.white.withValues(alpha: .09),
-      ),
+      color: _gold,
       onPressed: c.seekNext,
       icon: const Icon(Icons.skip_next_rounded),
     );
     return LayoutBuilder(
       builder: (context, box) {
         final wide =
-            box.maxWidth >= MediaQuery.textScalerOf(context).scale(298);
+            box.maxWidth >= MediaQuery.textScalerOf(context).scale(278);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                if (extra && wide) ...[replay, const SizedBox(width: 6)],
+                if (extra && wide) replay,
                 Expanded(child: primary),
-                if (extra && wide && _hasNext(c)) ...[
-                  const SizedBox(width: 6),
-                  next,
-                ],
-                const SizedBox(width: 8),
+                if (extra && wide && _hasNext(c))
+                  next
+                else
+                  const SizedBox(width: 8),
                 stop,
               ],
             ),
@@ -184,13 +168,13 @@ class _PlayerPanel extends StatelessWidget {
     if (plays == null && selection.repeatMode == AudioRepeatMode.ayah) {
       return 'Each ayah loops until you tap Next';
     }
-    if (plays == null) return '$count ayahs · Continuous loop';
+    if (plays == null) return '$count ayahs · Loop the whole passage';
     if (plays == 1) return '$count ayahs · Play once';
     if (count <= 4 && selection.sourceMode == AudioSourceMode.range) {
       final each = selection.repeatMode == AudioRepeatMode.ayah;
       final order = [
         for (int n = selection.fromAyah; n <= selection.toAyah; n++)
-          each ? '$n\u00a0×$plays' : '$n',
+          each ? '$n ×$plays' : '$n',
       ].join(' → ');
       return each ? order : '$order · $plays passes';
     }
@@ -247,31 +231,21 @@ class _PlayerPanel extends StatelessWidget {
       // use the failed recording. Make the pending replacement explicit.
       final replace = failed && edited;
       final status = replace
-          ? selection.reciter.name
+          ? '${selection.reciter.name} · ${_summary(selection)}'
+          : failed
+          ? c.error ?? 'Unable to play this recording'
           : live && item != null
           ? item.label
           : _summary(live ? active! : selection);
-      final error = c.error;
-      final problem =
-          item != null && error != null && error.startsWith('${item.label}: ')
-          ? error.substring(item.label.length + 2)
-          : error ?? 'Unable to play this recording';
-      final info = replace
-          ? 'Replaces the unavailable audio by ${active!.reciter.name}.'
-          : failed
-          ? problem
-          : live && item != null
-          ? '${c.statusLabel} · ${active!.reciter.name}${_repeatProgress(c)}'
-          : null;
       return Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
           gradient: const LinearGradient(
-            colors: [Color(0xff0c352f), _jade],
+            colors: [Color(0xff132f2d), Color(0xff23584d)],
             end: Alignment.bottomRight,
           ),
         ),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -280,23 +254,18 @@ class _PlayerPanel extends StatelessWidget {
                 Icon(
                   failed && !replace
                       ? Icons.error_outline_rounded
-                      : live
-                      ? Icons.graphic_eq_rounded
                       : Icons.headphones_rounded,
                   color: _gold,
-                  size: 23,
+                  size: 20,
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     status,
                     style: const TextStyle(
-                      color: _cream,
-                      fontSize: 17,
-                      height: 1.32,
-                      fontWeight: FontWeight.w600,
-                      fontVariations: [FontVariation('wght', 600)],
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -308,22 +277,20 @@ class _PlayerPanel extends StatelessWidget {
               ],
             ),
             if (position != null && !failed && separateIndex) position,
-            if (info != null)
+            if (live && !failed && item != null)
               Padding(
-                padding: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  info,
-                  style: TextStyle(
-                    color: failed ? _pale : _gold,
-                    height: 1.38,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
+                  '${c.statusLabel} · ${active!.reciter.name}${_repeatProgress(c)}',
+                  style: const TextStyle(
+                    color: _gold,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             if (failed && !replace)
               Wrap(
-                alignment: WrapAlignment.spaceAround,
                 children: [
                   TextButton(
                     style: TextButton.styleFrom(foregroundColor: _gold),
@@ -349,7 +316,15 @@ class _PlayerPanel extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(notice, style: const TextStyle(color: _pale)),
               ),
-            if (!failed || replace) const SizedBox(height: 14),
+            if (replace)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Replaces the unavailable audio by ${active!.reciter.name}.',
+                  style: const TextStyle(color: _pale, fontSize: 13),
+                ),
+              ),
+            if (!failed || replace) const SizedBox(height: 10),
             if (live)
               _Transport(
                 c,
@@ -364,9 +339,7 @@ class _PlayerPanel extends StatelessWidget {
               ),
             if (edited && active != null)
               Wrap(
-                alignment: replace
-                    ? WrapAlignment.center
-                    : WrapAlignment.spaceBetween,
+                alignment: WrapAlignment.spaceBetween,
                 children: [
                   TextButton(
                     style: TextButton.styleFrom(foregroundColor: _pale),
@@ -382,10 +355,9 @@ class _PlayerPanel extends StatelessWidget {
                     ),
                 ],
               ),
-            if (download.active || (!failed && !edited)) ...[
-              if (!download.active) const SizedBox(height: 12),
+            if (download.active || !failed) ...[
+              if (!edited && !download.active) const SizedBox(height: 9),
               Row(
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(
                     offline.endsWith('available offline')
@@ -395,20 +367,13 @@ class _PlayerPanel extends StatelessWidget {
                     size: 16,
                   ),
                   const SizedBox(width: 6),
-                  Flexible(
-                    fit: download.active ? FlexFit.tight : FlexFit.loose,
+                  Expanded(
                     child: Column(
-                      crossAxisAlignment: download.active
-                          ? CrossAxisAlignment.stretch
-                          : CrossAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
                           offline,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            height: 1.35,
-                            color: _pale,
-                          ),
+                          style: const TextStyle(fontSize: 12, color: _pale),
                         ),
                         if (download.active && download.progress != null) ...[
                           const SizedBox(height: 4),

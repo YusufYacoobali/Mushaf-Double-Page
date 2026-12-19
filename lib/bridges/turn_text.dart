@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../practice/recall_cover.dart';
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 import '../utils/arabic_text_manager.dart';
@@ -32,7 +31,11 @@ Future<void> showTurnText(BuildContext context, PageTurn turn) async {
                   Expanded(
                     child: Text(
                       'Pages ${turn.printed}–${turn.printed + 1}',
-                      style: AppPalette.heading(22, color: palette.surfaceText),
+                      style: TextStyle(
+                        fontSize: 20,
+                        color: palette.surfaceText,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   IconButton(
@@ -57,7 +60,7 @@ Future<void> showTurnText(BuildContext context, PageTurn turn) async {
                         script: data.script,
                         fontSize: data.fontSize,
                         color: palette.surfaceText,
-                        sizeBoost: 8,
+                        sizeBoost: 3,
                       );
                       final sections = [
                         for (final verse in data.ayahs)
@@ -102,7 +105,12 @@ Future<void> showTurnText(BuildContext context, PageTurn turn) async {
 typedef _Ayah = ({String label, String text});
 
 Widget _section(_Ayah verse, AppPalette palette, TextStyle style) =>
-    RecallPaper(
+    DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.surfaceRaised,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.border),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -112,21 +120,14 @@ Widget _section(_Ayah verse, AppPalette palette, TextStyle style) =>
               verse.label,
               style: TextStyle(
                 color: palette.accent,
-                fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),
             ),
-            Divider(height: 16, color: palette.border),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 108),
-              child: Center(
-                child: SelectableText(
-                  verse.text,
-                  textDirection: TextDirection.rtl,
-                  textAlign: TextAlign.center,
-                  style: style,
-                ),
-              ),
+            const SizedBox(height: 8),
+            SelectableText(
+              verse.text,
+              textDirection: TextDirection.rtl,
+              style: style,
             ),
           ],
         ),

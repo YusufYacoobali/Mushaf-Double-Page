@@ -107,9 +107,6 @@ flutter:
     - assets/fonts/
 
   fonts:
-    - family: Lora
-      fonts:
-        - asset: assets/fonts/Lora-VariableFont_wght.ttf
     - family: UthmanicHafs
       fonts:
         - asset: assets/fonts/UthmanicHafs_V22.ttf

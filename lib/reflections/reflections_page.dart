@@ -74,43 +74,11 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
     builder: (context) => AlertDialog(
       scrollable: true,
       title: const Text('Your private notes'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (icon, text) in const [
-            (
-              Icons.menu_book_rounded,
-              'One reflection per ayah, shared across all your editions.',
-            ),
-            (
-              Icons.content_copy_rounded,
-              'Copied ayahs never include your notes.',
-            ),
-            (
-              Icons.lock_outline_rounded,
-              'Notes stay on this device. Device backups may include them.',
-            ),
-          ])
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(icon, size: 20, color: AppPalette.of(context).accent),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      text,
-                      style: const TextStyle(fontSize: 15, height: 1.45),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
+      content: const Text(
+        'Each ayah has one reflection across all editions. The app stores your notes on this device and never adds them to copied ayahs. Device backups may include them.',
       ),
       actions: [
-        FilledButton.tonal(
+        TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Close'),
         ),
@@ -188,21 +156,10 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
                     padding: const EdgeInsets.all(20),
                     child: Row(
                       children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: AppPalette.champagne.withValues(alpha: .12),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: AppPalette.champagne.withValues(alpha: .5),
-                            ),
-                          ),
-                          child: const Icon(
-                            Icons.draw_outlined,
-                            color: AppPalette.champagne,
-                            size: 23,
-                          ),
+                        const Icon(
+                          Icons.draw_outlined,
+                          color: Color(0xfff1d79d),
+                          size: 25,
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -211,9 +168,10 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
                             children: [
                               Text(
                                 current ? 'Edit reflection' : 'New reflection',
-                                style: AppPalette.heading(
-                                  22,
+                                style: const TextStyle(
                                   color: Colors.white,
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -224,9 +182,9 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
                                   widget.ayah,
                                 ),
                                 style: const TextStyle(
-                                  color: AppPalette.champagne,
+                                  color: Color(0xffffe9bd),
                                   fontSize: 14,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],
@@ -243,36 +201,9 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
           if (entries.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 18, 8, 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Tap New reflection or use the pen in Study. Each note stays with its ayah across editions.',
-                    style: TextStyle(color: p.text, fontSize: 15, height: 1.55),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.lock_outline_rounded,
-                        color: p.muted,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Saved on this device. Device backups may include your notes.',
-                          style: TextStyle(
-                            color: p.muted,
-                            fontSize: 13.5,
-                            height: 1.45,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+              child: Text(
+                'Write here or tap the pen beside any ayah in Study. Reflections are saved in the app across editions. Device backups may include them.',
+                style: TextStyle(color: p.text, fontSize: 14, height: 1.55),
               ),
             )
           else ...[
@@ -301,7 +232,7 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
             ),
 
             Padding(
-              padding: const EdgeInsets.only(left: 6, top: 8),
+              padding: const EdgeInsets.only(left: 6, top: 6),
               child: Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -310,7 +241,11 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
                     count == 0
                         ? 'No matching reflections'
                         : '$count ${count == 1 ? 'reflection' : 'reflections'}',
-                    style: AppPalette.heading(18, color: p.text),
+                    style: TextStyle(
+                      color: p.text,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   if (count > 1)
                     TextButton.icon(
@@ -408,15 +343,12 @@ class _ReflectionCard extends StatelessWidget {
     final snippet = entry.excerpt(query);
     return Material(
       color: p.surfaceRaised,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: p.border),
-      ),
+      borderRadius: BorderRadius.circular(22),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onEdit,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 6, 14, 8),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -428,15 +360,18 @@ class _ReflectionCard extends StatelessWidget {
                       style: TextStyle(
                         color: p.accent,
                         fontWeight: FontWeight.w700,
-                        fontSize: 15.5,
-                        letterSpacing: 0,
+                        fontSize: 15,
                       ),
                     ),
                   ),
                   IconButton(
                     tooltip: 'Edit reflection on ${entry.reference}',
                     onPressed: onEdit,
-                    icon: Icon(Icons.edit_outlined, size: 19, color: p.gold),
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      size: 20,
+                      color: p.surfaceMuted,
+                    ),
                   ),
                 ],
               ),
@@ -449,9 +384,7 @@ class _ReflectionCard extends StatelessWidget {
                         text: snippet.match,
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          backgroundColor: AppPalette.champagne.withValues(
-                            alpha: p.isDark ? .25 : .55,
-                          ),
+                          backgroundColor: p.accentSoft,
                         ),
                       ),
                       TextSpan(text: snippet.after),
@@ -463,14 +396,13 @@ class _ReflectionCard extends StatelessWidget {
                   color: p.surfaceText,
                   fontSize: 16,
                   height: 1.55,
-                  letterSpacing: 0,
                 ),
                 overflow: TextOverflow.ellipsis,
                 maxLines: query.trim().isEmpty ? 4 : 7,
               ),
               const SizedBox(height: 10),
               const Divider(),
-              const SizedBox(height: 2),
+              const SizedBox(height: 6),
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -480,7 +412,7 @@ class _ReflectionCard extends StatelessWidget {
                     MaterialLocalizations.of(
                       context,
                     ).formatShortDate(entry.updated),
-                    style: TextStyle(fontSize: 13, color: p.surfaceMuted),
+                    style: TextStyle(fontSize: 12.5, color: p.surfaceMuted),
                   ),
                   TextButton.icon(
                     onPressed: onOpen,

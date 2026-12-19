@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../components/adaptive_surface.dart';
@@ -114,7 +112,11 @@ class _DuaReadingState extends State<DuaReading> {
                   Text(
                     'Translation or transliteration',
                     textAlign: TextAlign.center,
-                    style: AppPalette.heading(21, color: p.surfaceText),
+                    style: TextStyle(
+                      color: p.text,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -137,15 +139,7 @@ class _DuaReadingState extends State<DuaReading> {
                             borderRadius: BorderRadius.circular(17),
                             clipBehavior: Clip.antiAlias,
                             child: ListTile(
-                              title: Text(
-                                label,
-                                style: TextStyle(
-                                  fontWeight: label == current
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  letterSpacing: 0,
-                                ),
-                              ),
+                              title: Text(label),
                               selected: label == current,
                               trailing: label == current
                                   ? const Icon(Icons.check_circle_rounded)
@@ -232,44 +226,15 @@ class _DuaReadingState extends State<DuaReading> {
                   children: children,
                 ),
               );
-              // Let short duas breathe in the available page. Long passages
-              // retain their full height and scroll as one continuous text.
-              Widget page({bool withHeader = false}) => CustomScrollView(
-                primary: false,
-                slivers: [
-                  const SliverToBoxAdapter(child: SizedBox(height: 6)),
-                  if (withHeader)
-                    SliverToBoxAdapter(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: summary,
-                      ),
-                    ),
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Padding(
-                      padding: EdgeInsets.only(bottom: wide ? 14 : 6),
-                      child: content,
-                    ),
-                  ),
-                ],
-              );
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: wide
                     ? Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            flex: 42,
-                            child: scroll([
-                              ...summary,
-                              const SizedBox(height: 10),
-                              read,
-                            ]),
-                          ),
+                          Expanded(flex: 42, child: scroll([...summary, read])),
                           const SizedBox(width: 16),
-                          Expanded(flex: 58, child: page()),
+                          Expanded(flex: 58, child: scroll([content])),
                         ],
                       )
                     : MediaQuery.sizeOf(context).height >= 520 &&
@@ -277,7 +242,7 @@ class _DuaReadingState extends State<DuaReading> {
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(child: page(withHeader: true)),
+                          Expanded(child: scroll([...summary, content])),
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             child: read,
@@ -320,11 +285,8 @@ class _DuaReadingState extends State<DuaReading> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
-                const Icon(Icons.translate_rounded, size: 18),
-                const SizedBox(width: 8),
                 Flexible(child: Text(source)),
-                const SizedBox(width: 4),
-                const Icon(Icons.expand_more_rounded, size: 18),
+                const Icon(Icons.expand_more_rounded),
               ],
             ),
           ),
@@ -385,15 +347,11 @@ class _DuaReadingState extends State<DuaReading> {
   }
 
   Widget _reading(AppPalette palette, _Passage passage) => Material(
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(24),
-      side: BorderSide(color: palette.border),
-    ),
+    borderRadius: BorderRadius.circular(24),
     color: palette.surfaceRaised,
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      padding: const EdgeInsets.fromLTRB(18, 6, 18, 20),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (passage.prefs.arabicScript == 'indopak' && widget.dua.surah == 1)
@@ -409,7 +367,7 @@ class _DuaReadingState extends State<DuaReading> {
               ),
             ),
           for (var n = widget.dua.first; n <= widget.dua.last; n++) ...[
-            if (n != widget.dua.first) const SizedBox(height: 14),
+            if (n != widget.dua.first) const Divider(height: 16),
             _verse(palette, passage, n),
           ],
         ],
@@ -417,65 +375,28 @@ class _DuaReadingState extends State<DuaReading> {
     ),
   );
 
-  Widget _ornament(AppPalette palette) {
-    final line = SizedBox(
-      width: 42,
-      child: Divider(color: palette.gold.withValues(alpha: .4)),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          line,
-          const SizedBox(width: 8),
-          Transform.rotate(
-            angle: math.pi / 4,
-            child: ColoredBox(
-              color: palette.gold,
-              child: const SizedBox.square(dimension: 6),
-            ),
-          ),
-          const SizedBox(width: 8),
-          line,
-        ],
-      ),
-    );
-  }
-
   Widget _verse(AppPalette palette, _Passage passage, int ayah) {
     final dua = widget.dua;
     final reference = '${dua.surah}:$ayah';
     final urdu = passage.source.contains('Urdu');
-    final single = dua.first == dua.last;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
+      padding: EdgeInsets.only(top: ayah == dua.first ? 12 : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!single)
-            Row(
-              children: [
-                Text(
-                  reference,
-                  style: TextStyle(
-                    color: palette.gold,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Divider(color: palette.gold.withValues(alpha: .3)),
-                ),
-              ],
+          if (dua.first != dua.last)
+            Text(
+              reference,
+              style: TextStyle(
+                color: palette.accent,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          if (single && !_showTranslation) _ornament(palette),
           Text(
             passage.arabic[ayah]!,
             textDirection: TextDirection.rtl,
-            textAlign: _showTranslation ? TextAlign.right : TextAlign.center,
+            textAlign: TextAlign.right,
             style: QuranArabicStyle.ayah(
               script: passage.prefs.arabicScript,
               fontSize: passage.prefs.fontSize,
@@ -483,9 +404,8 @@ class _DuaReadingState extends State<DuaReading> {
               sizeBoost: _showTranslation ? 4 : 9,
             ),
           ),
-          if (single) _ornament(palette),
           if (_showTranslation) ...[
-            if (!single) const SizedBox(height: 6),
+            SizedBox(height: dua.first == dua.last ? 12 : 6),
             TranslationExposure(
               verse: reference,
               seen: _seen,
@@ -494,7 +414,6 @@ class _DuaReadingState extends State<DuaReading> {
                 textDirection: urdu ? TextDirection.rtl : TextDirection.ltr,
                 style: TextStyle(
                   height: urdu ? 1.9 : 1.55,
-                  letterSpacing: 0,
                   fontFamily: urdu ? 'NotoNaskh' : null,
                   fontSize: switch (passage.prefs.fontSize) {
                     'Small' => urdu ? 18 : 14,

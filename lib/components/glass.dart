@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
@@ -18,65 +16,82 @@ class GlassBackground extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        RepaintBoundary(child: CustomPaint(painter: _Paper(p.isDark))),
+        RepaintBoundary(child: CustomPaint(painter: _Silk(p.isDark))),
         child,
       ],
     );
   }
 }
 
-/// A pair of cropped, eightfold ornaments leaves the reading column quiet.
-class _Paper extends CustomPainter {
-  const _Paper(this.dark);
+/// Soft folds in the original paper and ink tones. The folds stay still while
+/// translucent surfaces move over them, including in the tablet gutters.
+class _Silk extends CustomPainter {
+  const _Silk(this.dark);
   final bool dark;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    final w = size.width;
+    final h = size.height;
     canvas.drawRect(
       rect,
       Paint()
         ..shader = LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
           colors: dark
-              ? const [Color(0xFF16332F), Color(0xFF0C1C1B), Color(0xFF091514)]
-              : const [Color(0xFFE4EFE7), Color(0xFFFAF8F1), Color(0xFFF1EAD9)],
+              ? const [Color(0xFF403B35), Color(0xFF232220), Color(0xFF111112)]
+              : const [Color(0xFFF8F5F0), Color(0xFFE5E0DA), Color(0xFFECEAE8)],
         ).createShader(rect),
     );
-    final radius = size.shortestSide.clamp(280.0, 630.0) * .51;
-    final ink = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = (dark ? AppPalette.champagne : AppPalette.evergreen).withValues(
-        alpha: dark ? .08 : .067,
+    for (var i = 0; i < 3; i++) {
+      final y = h * (.32 + i * .25);
+      final path = Path()
+        ..moveTo(-5, y + h * .11)
+        ..cubicTo(w * .52, y - h * .24, w * .64, y + h * .1, w + 5, y - h * .31)
+        ..lineTo(w + 5, h + 5)
+        ..lineTo(-5, h + 5)
+        ..close();
+      canvas.drawShadow(
+        path,
+        dark ? Colors.black : const Color(0xFF786A55),
+        28,
+        false,
       );
-    final petal = Path()
-      ..moveTo(0, -radius)
-      ..lineTo(.22 * radius, -.47 * radius)
-      ..lineTo(0, -.25 * radius)
-      ..lineTo(-.22 * radius, -.47 * radius)
-      ..close();
-    for (final origin in [rect.topRight, rect.bottomLeft]) {
-      canvas.save();
-      canvas.translate(origin.dx, origin.dy);
-      canvas.drawCircle(Offset.zero, radius * .73, ink);
-      canvas.drawCircle(Offset.zero, radius * .76, ink);
-      for (var i = 0; i < 16; i++) {
-        canvas.drawPath(petal, ink);
-        canvas.rotate(math.pi / 8);
-      }
-      canvas.restore();
+      final colors = dark
+          ? [
+              const Color(0xFF101012),
+              Color(0xFF36332F - i * 0x040403),
+              const Color(0xFF161617),
+            ]
+          : [
+              const Color(0xFFF5F4F2),
+              Color(0xFFD3CCC1 + i * 0x040507),
+              const Color(0xFFFCFAF6),
+            ];
+      canvas.drawPath(
+        path,
+        Paint()
+          ..shader = LinearGradient(
+            begin: i.isEven ? Alignment.topRight : Alignment.topLeft,
+            end: i.isEven ? Alignment.bottomLeft : Alignment.bottomRight,
+            colors: colors,
+          ).createShader(Rect.fromLTRB(0, y - h * .3, w, y + h * .25)),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = Colors.white.withValues(alpha: dark ? .09 : .62)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
     }
   }
 
   @override
-  bool shouldRepaint(_Paper old) => old.dark != dark;
+  bool shouldRepaint(_Silk old) => old.dark != dark;
 }
-
-/// The dock and sheets can cross white scans and black margins at once.
-/// The paper and action tones maintain contrast over both backdrops.
-enum GlassTone { standard, paper, actions }
 
 BoxDecoration glassDecoration(
   AppPalette p, {
@@ -84,25 +99,12 @@ BoxDecoration glassDecoration(
   bool selected = false,
   bool floating = false,
   double? readerOpacity,
-  GlassTone tone = GlassTone.standard,
 }) {
+  final base = selected ? p.accentSoft : p.surfaceRaised;
   final dark = p.isDark;
-  final raised = p.surfaceRaised;
-  final (start, middle, end) = switch (tone) {
-    GlassTone.actions => const (
-      Color(0xFF19574D),
-      AppPalette.evergreen,
-      Color(0xFF0C372F),
-    ),
-    _ when selected => (raised, p.accentSoft, p.accentSoft),
-    _ => (raised, raised, p.surface),
-  };
-  // Leave the opacity slider in control of the remaining transparency.
-  final (topDepth, midDepth, endDepth) = switch (tone) {
-    GlassTone.standard when dark => (.67, .23, .56),
-    GlassTone.standard => (.54, .0, .30),
-    _ => (.86, .60, .76),
-  };
+  final milk = dark ? const Color(0xFF242424) : Colors.white;
+  // The slider controls the lightest tint. Preserve the edge shading
+  // and give dark controls a denser background for light icons.
   double tint(double original, double depth) => readerOpacity == null
       ? original
       : readerOpacity + (1 - readerOpacity) * depth;
@@ -114,31 +116,33 @@ BoxDecoration glassDecoration(
       end: Alignment.bottomRight,
       stops: const [0, .48, 1],
       colors: [
-        start.withValues(alpha: tint(dark ? .82 : .74, topDepth)),
-        middle.withValues(
+        milk.withValues(alpha: tint(dark ? .82 : .74, dark ? .67 : .54)),
+        (selected ? base : milk).withValues(
           alpha: tint(
             floating ? (dark ? .57 : .44) : (dark ? .8 : .63),
-            midDepth,
+            dark ? .23 : 0,
           ),
         ),
-        end.withValues(alpha: tint(dark ? .76 : .61, endDepth)),
+        (selected ? base : p.surface).withValues(
+          alpha: tint(dark ? .76 : .61, dark ? .56 : .30),
+        ),
       ],
     ),
     border: selected ? Border.all(color: p.accent, width: 1.8) : null,
     boxShadow: [
       BoxShadow(
-        color: Colors.black.withValues(alpha: dark ? .25 : .075),
+        color: Colors.black.withValues(alpha: dark ? .35 : .15),
         blurRadius: 2,
         spreadRadius: -.1,
         offset: const Offset(0, .8),
       ),
       BoxShadow(
-        color: (dark ? Colors.black : AppPalette.evergreen).withValues(
+        color: Colors.black.withValues(
           alpha: dark
               ? .3
               : floating
-              ? .12
-              : .08,
+              ? .14
+              : .085,
         ),
         offset: Offset(0, floating ? 6 : 4),
         blurRadius: floating ? 21 : 15,
@@ -155,14 +159,12 @@ class GlassPanel extends StatelessWidget {
     this.radius = 26,
     this.floating = false,
     this.readerOverlay = false,
-    this.tone = GlassTone.standard,
     this.selected = false,
     this.palette,
   });
   final Widget child;
   final double radius;
   final bool floating, selected, readerOverlay;
-  final GlassTone tone;
   final AppPalette? palette;
 
   @override
@@ -184,7 +186,6 @@ class GlassPanel extends StatelessWidget {
       selected: selected,
       floating: floating,
       readerOpacity: opacity,
-      tone: tone,
     );
     Widget content = DecoratedBox(
       decoration: BoxDecoration(
@@ -194,11 +195,7 @@ class GlassPanel extends StatelessWidget {
       ),
       child: Material(type: MaterialType.transparency, child: child),
     );
-    content = GlassRim(
-      radius: radius,
-      dark: p.isDark || tone == GlassTone.actions,
-      child: content,
-    );
+    content = GlassRim(radius: radius, dark: p.isDark, child: content);
     if (floating) content = GlassOptics(radius: radius, child: content);
     return CustomPaint(
       painter: _OuterShadow(radius, decoration.boxShadow!),
@@ -306,15 +303,7 @@ class GlassSegments extends StatelessWidget {
                                   labels[i],
                                   style: TextStyle(
                                     fontSize: 14,
-                                    color: i == index
-                                        ? p.onAccent
-                                        : p.surfaceMuted,
-                                    fontVariations: [
-                                      FontVariation(
-                                        'wght',
-                                        i == index ? 640 : 520,
-                                      ),
-                                    ],
+                                    color: i == index ? p.text : p.surfaceMuted,
                                     fontWeight: i == index
                                         ? FontWeight.w700
                                         : FontWeight.w500,
@@ -342,10 +331,10 @@ BoxDecoration selectionLens(AppPalette p) => BoxDecoration(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: p.isDark
-        ? const [Color(0xFFF2DCAE), AppPalette.champagne]
-        : const [Color(0xFF216255), AppPalette.evergreen],
+        ? const [Color(0xFF676664), Color(0xFF494846)]
+        : const [Color(0xFFFDFDFD), Color(0xFFEEECE9)],
   ),
-  border: Border.all(color: Colors.white24),
+  border: Border.all(color: p.isDark ? Colors.white30 : Colors.white),
   boxShadow: const [
     BoxShadow(color: Color(0x25000000), blurRadius: 6, offset: Offset(0, 2)),
     BoxShadow(color: Color(0x0F000000), blurRadius: 1),
@@ -370,7 +359,7 @@ class GlassIcon extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [tint.withValues(alpha: .055), tint.withValues(alpha: .13)],
+          colors: [tint.withValues(alpha: .09), tint.withValues(alpha: .2)],
         ),
       ),
       child: Icon(
@@ -425,8 +414,6 @@ AppBar glassAppBar(
                         subtitle,
                         style: TextStyle(
                           color: p.muted,
-                          fontFamily: 'Inter',
-                          fontVariations: const [FontVariation('wght', 520)],
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
                           letterSpacing: 0,
@@ -461,7 +448,6 @@ class GlassSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GlassPanel(
     readerOverlay: true,
-    tone: GlassTone.paper,
     radius: 30,
     floating: true,
     child: SizedBox(

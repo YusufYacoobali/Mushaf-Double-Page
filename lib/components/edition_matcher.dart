@@ -58,7 +58,9 @@ class _EditionMatcherState extends State<EditionMatcher> {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    final ink = palette.accent;
+    final ink = palette.isDark
+        ? const Color(0xFF93D5C0)
+        : const Color(0xFF155748);
     final differences = {for (final e in _editions) e: _differences(e)};
     final closest = differences.values
         .map((v) => v.length)
@@ -92,12 +94,7 @@ class _EditionMatcherState extends State<EditionMatcher> {
       children: [
         Text(
           'Count lines on a full page. Choose Any if unsure.',
-          style: TextStyle(
-            fontSize: 14,
-            height: 1.42,
-            letterSpacing: 0,
-            color: palette.muted,
-          ),
+          style: TextStyle(fontSize: 14, height: 1.42, color: palette.text),
         ),
         const SizedBox(height: 14),
         _question(
@@ -126,7 +123,14 @@ class _EditionMatcherState extends State<EditionMatcher> {
         Semantics(
           liveRegion: true,
           header: true,
-          child: Text(summary, style: AppPalette.heading(20, color: ink)),
+          child: Text(
+            summary,
+            style: TextStyle(
+              color: ink,
+              fontWeight: FontWeight.w700,
+              fontSize: 17,
+            ),
+          ),
         ),
         const SizedBox(height: 4),
         Text(
@@ -134,10 +138,8 @@ class _EditionMatcherState extends State<EditionMatcher> {
               ? 'Each sample shows what would change.'
               : 'Tap a sample to check the script and layout.',
           style: TextStyle(
-            color: palette.muted,
-            fontSize: 14,
-            height: 1.4,
-            letterSpacing: 0,
+            color: palette.text.withValues(alpha: .8),
+            fontSize: 13,
           ),
         ),
         const SizedBox(height: 12),
@@ -176,9 +178,7 @@ class _EditionMatcherState extends State<EditionMatcher> {
                               edition.name,
                               style: TextStyle(
                                 fontSize: 16,
-                                height: 1.3,
-                                letterSpacing: 0,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w700,
                                 color: palette.surfaceText,
                               ),
                             ),
@@ -199,7 +199,7 @@ class _EditionMatcherState extends State<EditionMatcher> {
                               Text(
                                 "Different ${differences[edition]!.join(', ')}",
                                 style: TextStyle(
-                                  color: palette.gold,
+                                  color: ink,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 13,
                                 ),
