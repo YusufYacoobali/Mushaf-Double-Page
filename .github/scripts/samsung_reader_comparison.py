@@ -10,6 +10,10 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from verify_android_foldable_capture import verify
 
 
+EDITIONS = {
+    'indopak_tajweed': ('Indo-Pak Tajweed', 6),
+    'madani_shamarly_15': ('Madani Shamarly', 8),
+}
 PROFILES = [
     ('galaxy-z-fold8', 'Galaxy Z Fold8 · Passport shape'),
     ('galaxy-z-fold8-ultra', 'Galaxy Z Fold8 Ultra · Regular shape'),
@@ -24,7 +28,7 @@ GROUPS = [
 ]
 
 
-def verified_captures(source):
+def verified_captures(source, edition):
     captures = {}
     for profile, _ in PROFILES:
         folder = source / profile
@@ -42,21 +46,23 @@ def verified_captures(source):
                 state = json.loads(Path(str(path) + '-state.json').read_text())
                 assert state['profileMetadata'] == declaration, 'capture profile does not match declared AVD'
                 verify(str(path) + '.png', str(path) + '.layout.json', zoom, posture,
-                       state=state, phase=phase, before=before, expected_page=6, profile=profile)
+                       state=state, phase=phase, before=before, expected_page=EDITIONS[edition][1],
+                       expected_edition=edition, profile=profile)
                 captures[(profile, posture, suffix)] = Path(str(path) + '.png')
     assert len(captures) == 20, 'both Samsung profiles need all ten verified original frames'
     return captures
 
 
-def render(source, output):
-    captures = verified_captures(source)
+def render(source, output, edition):
+    captures = verified_captures(source, edition)
+    title, page = EDITIONS[edition]
     # Original images are only resized proportionally. Light-grey tile padding
     # is outside the screenshot; genuine black bars remain visible as captured.
     width, height = 6400, 6010
     sheet = Image.new('RGB', (width, height), '#e9edf2')
     draw = ImageDraw.Draw(sheet)
     fonts = {size: ImageFont.truetype('DejaVuSans.ttf', size) for size in (34, 40, 48, 58, 70)}
-    draw.text((70, 48), 'Mushaf v6 · Samsung foldable layouts · Pages 6–7', font=fonts[70], fill='#17202b')
+    draw.text((70, 48), f'{title} · Samsung foldable layouts · File pages {page}–{page + 1}', font=fonts[70], fill='#17202b')
     draw.text((70, 142), '20 original Android emulator captures · Samsung screen dimensions · Stock Android, not One UI',
               font=fonts[34], fill='#526171')
 
@@ -100,9 +106,10 @@ def render(source, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True)
+    parser.add_argument('--edition', choices=EDITIONS, default='indopak_tajweed')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    render(args.source, args.output)
+    render(args.source, args.output, args.edition)
 
 
 if __name__ == '__main__':

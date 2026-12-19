@@ -33,6 +33,8 @@ DOUBLE_PREFIX = "VGhpcyBpcyB0aGUgcHJlZml4IGZvciBEb3VibGUu"
 PROFILES = ("galaxy-z-fold8", "galaxy-z-fold8-ultra")
 POSTURES = ("folded", "unfolded-portrait", "unfolded-landscape", "half-open-book")
 TURN_POSTURES = ("folded", "unfolded-landscape")
+# Number of files in the downloaded pack and the last readable file page.
+PACKS = {"indopak_tajweed": (851, 851), "madani_shamarly_15": (560, 524)}
 
 
 def turn_swipe(frame, forward):
@@ -132,11 +134,12 @@ def unobstructed_ui(xml):
     return True
 
 
-def preference_xml(existing, page):
+def preference_xml(existing, page, edition="indopak_tajweed"):
     root = ET.fromstring(existing) if existing.strip() else ET.Element("map")
     assert root.tag == "map", "Unexpected SharedPreferences format"
     replacements = {
-        "flutter.CurrentPage1_indopak_tajweed": ("long", str(page)),
+        "flutter.mushaf": ("string", edition),
+        f"flutter.CurrentPage1_{edition}": ("long", str(page)),
         "flutter.quran_single_page_scale": ("string", DOUBLE_PREFIX + "0.7"),
         "flutter.quran_landscape_page_scale": ("string", DOUBLE_PREFIX + "0.6"),
         "flutter.reader_controls_arrow_only": ("boolean", "false"),
@@ -155,8 +158,10 @@ def preference_xml(existing, page):
 
 
 class Capture:
-    def __init__(self, serial, profile, metadata, output, page):
+    def __init__(self, serial, profile, metadata, output, page, edition="indopak_tajweed"):
         self.serial, self.profile, self.metadata = serial, profile, metadata
+        self.edition = edition
+        self.file_count, self.last_page = PACKS[edition]
         self.output, self.page = Path(output), page
         self.output.mkdir(parents=True, exist_ok=True)
         self.rotation = None
@@ -195,6 +200,7 @@ class Capture:
         while time.monotonic() < deadline:
             try:
                 frame = self.frame()
+                assert frame["edition"] == self.edition, "wrong requested Mushaf"
                 observed_mode = {
                     "single": "folded", "spread": "unfolded-landscape",
                     "dualScreenBook": "half-open-book",
@@ -222,7 +228,7 @@ class Capture:
         if not existing.lstrip().startswith("<?xml") and not existing.lstrip().startswith("<map"):
             existing = ""
         local = self.output / "seed-preferences.xml"
-        local.write_bytes(preference_xml(existing, self.page))
+        local.write_bytes(preference_xml(existing, self.page, self.edition))
         remote = "/data/local/tmp/reader-qa-preferences.xml"
         self.adb("push", str(local), remote)
         self.shell("chmod", "644", remote)
@@ -243,13 +249,13 @@ class Capture:
         deadline = time.monotonic() + 300
         error = "Quran assets not available"
         while time.monotonic() < deadline:
-            files = self.run_as("find", "app_flutter/indopak_tajweed", "-type", "f", "-name", "*.webp", check=False)
+            files = self.run_as("find", f"app_flutter/{self.edition}", "-type", "f", "-name", "*.webp", check=False)
             count = sum(line.endswith(".webp") for line in files.splitlines())
-            if count >= 851:
+            if count == self.file_count:
                 self.wait_frame(after=started, timeout=45)
                 print(f"{self.profile}: loaded {count} genuine Quran pages", flush=True)
                 return
-            error = f"{count}/851 Quran images"
+            error = f"{count}/{self.file_count} Quran images in {self.edition}"
             time.sleep(3)
         raise RuntimeError("Reader startup failed: " + error)
 
@@ -465,7 +471,7 @@ class Capture:
         mode = "single" if posture == "folded" else "spread"
         step = 1 if mode == "single" else 2
         # Reverse first when the seed is already at the end of the edition.
-        neighbour = self.page + step if self.page + step <= 851 else self.page - step
+        neighbour = self.page + step if self.page + step <= self.last_page else self.page - step
         frame = self.dock(False)
         frames = [frame]
         width, height = state["pixelSize"]
@@ -565,8 +571,8 @@ class Capture:
             (path / "screen.error.txt").write_text(str(exc) + "\n")
 
     def run(self, record_turns=False):
-        if record_turns and (not 2 <= self.page <= 850 or self.page % 2):
-            raise ValueError("Use an even file page from 2–850 for a recording that returns to the exact seed by swipe")
+        if record_turns and (not 2 <= self.page < self.last_page or self.page % 2):
+            raise ValueError("Use an even right-hand page for a recording that returns to the exact seed by swipe")
         self.prepare()
         recordings = []
         for posture in POSTURES:
@@ -603,7 +609,7 @@ class Capture:
                 print(f"FAIL {self.profile} {posture}: {exc}", file=sys.stderr, flush=True)
         report = {
             "profile": self.profile, "emulation": "samsung-dimensions-stock-android",
-            "page": self.page, "expectedCaptures": 10, "completed": self.completed,
+            "edition": self.edition, "page": self.page, "expectedCaptures": 10, "completed": self.completed,
             "failures": self.failures, "verified": not self.failures and len(self.completed) == 10,
         }
         if record_turns:
@@ -620,12 +626,14 @@ def main():
     parser.add_argument("--profile-metadata", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--page", type=int, default=6)
+    parser.add_argument("--edition", choices=PACKS, default=os.environ.get("READER_QA_EDITION", "indopak_tajweed"))
     parser.add_argument("--record-turns", action="store_true",
                         default=os.environ.get("READER_QA_RECORD_TURNS") == "1",
                         help="Record both turn directions using an even seed page (READER_QA_RECORD_TURNS=1)")
     args = parser.parse_args()
-    assert 1 <= args.page < 851
-    capture = Capture(args.serial, args.profile, json.loads(args.profile_metadata.read_text()), args.output, args.page)
+    assert 1 <= args.page < PACKS[args.edition][1]
+    capture = Capture(args.serial, args.profile, json.loads(args.profile_metadata.read_text()), args.output,
+                      args.page, args.edition)
     try:
         capture.run(record_turns=args.record_turns)
     except Exception as exc:

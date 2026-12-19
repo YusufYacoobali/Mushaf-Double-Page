@@ -6,6 +6,7 @@ Duo's bottom-swipe extension; an Android capture must not inherit that exception
 """
 
 from datetime import datetime
+from functools import lru_cache
 import json
 import math
 from pathlib import Path
@@ -25,6 +26,18 @@ PROFILES = {"galaxy-z-fold8", "galaxy-z-fold8-ultra"}
 EMULATION = "samsung-dimensions-stock-android"
 PACKAGE = "com.quran.quran_double_page"
 TOLERANCE = 0.5
+
+
+@lru_cache
+def shamarly_ratios():
+    path = Path(__file__).resolve().parents[2] / "assets/arabic-text/madani_shamarly_15_ayah_rects.json"
+    return json.loads(path.read_text(encoding="utf-8"))["_ratios"]
+
+
+def scan_ratio(edition, page):
+    if edition == "madani_shamarly_15":
+        return shamarly_ratios()[page]
+    return {"madani": 2096 / 3008, "indopak_tajweed": 721 / 1058}[edition]
 
 
 def close(actual, expected, message):
@@ -54,7 +67,7 @@ def assert_capture_state(data, expected_zoom=None, posture=None, after=None, exp
     assert data["focusedPage"] == expected_page and set(data["pages"]) == wanted, (
         "wrong requested Quran pages"
     )
-    assert data.get("edition") in {"indopak_tajweed", "madani"}, "unknown Mushaf aspect ratio"
+    assert data.get("edition") in {"indopak_tajweed", "madani", "madani_shamarly_15"}, "unknown Mushaf aspect ratio"
     assert data.get("safeRegions"), "missing Android safe display regions"
     assert not data["native"]["isIPad"], "iPad frame supplied to Android verifier"
     assert not data["native"]["divisions"], "iOS division geometry cannot prove Android folding"
@@ -195,7 +208,6 @@ def check_geometry(data, posture, phase="initial", state=None):
     panels = android_panels(data)
     w, h = (data["viewport"][k] for k in ("width", "height"))
     mode, z = data["mode"], data["zoom"]
-    aspect = 2096 / 3008 if data["edition"] == "madani" else 721 / 1058
     pages = sorted(data["pages"].items(), key=lambda item: item[1]["left"])
     expected_sizing = {"single": "portraitHeight", "spread": "spreadWidth", "dualScreenBook": "regionFit"}
     assert data["sizing"] == expected_sizing[mode], "wrong Android page sizing"
@@ -222,13 +234,15 @@ def check_geometry(data, posture, phase="initial", state=None):
                   reading["left"] + reading["width"] / 2, "collapsed tab is off centre")
     else:
         assert len(pages) == 2 and int(pages[0][0]) == int(pages[1][0]) + 1, "wrong RTL page order"
+        left_ratio, right_ratio = [scan_ratio(data["edition"], page) for page, _ in pages]
         if mode == "spread":
             assert len(panels) == 1, "flat Android spread must be continuous"
             reading = panels[0]
             half = (reading["width"] - 1) / 2
             regions = [dict(reading, width=half),
                        dict(reading, left=reading["left"] + half + 1, width=half)]
-            width, height = half * z, half * z / aspect
+            height = 2 * half * z / (left_ratio + right_ratio)
+            left_width, right_width = height * left_ratio, height * right_ratio
             scroll = data["scroll"]
             assert scroll and scroll["settled"] and same_rect(scroll["viewport"], reading), (
                 "missing settled Android scroll viewport"
@@ -238,10 +252,10 @@ def check_geometry(data, posture, phase="initial", state=None):
             close(scroll["max"], overflow, "incorrect maximum scroll extent")
             offset = overflow if phase == "bottom" else 0
             close(scroll["offset"], offset, "wrong scroll endpoint")
-            x = reading["left"] + half - width
+            x = reading["left"] + half * (1 - z)
             top = reading["top"] + max(0, (reading["height"] - height) / 2) - offset
-            expected = [rect(x, top, width, height),
-                        rect(x + width + 1, top, width, height)]
+            expected = [rect(x, top, left_width, height),
+                        rect(x + left_width + 1, top, right_width, height)]
         else:
             assert len(panels) == 2, "book requires two physical Android panels"
             left, right = panels
@@ -251,6 +265,7 @@ def check_geometry(data, posture, phase="initial", state=None):
             assert int(pages[1][0]) == data["focusedPage"], "focused book page is not on the right"
             regions = panels
             reading = dict(left, width=bounds(right)[2] - left["left"])
+            aspect = max(left_ratio, right_ratio)
             width = min(min(p["width"], p["height"] * aspect) for p in panels) * z
             height = width / aspect
             expected = [rect(p["left"] + (p["width"] - width) / 2,
@@ -308,6 +323,14 @@ def check_pixels(image, data, reading, phase):
     dpr = data["pixelRatio"]
     for page, frame in data["pages"].items():
         l, t, r, b = bounds(frame)
+        if data["mode"] == "dualScreenBook":
+            # Only the hinge constrains the book's frames to equal widths.
+            # Check each scan's real outer edge, including the narrower leaf.
+            width = (b - t) * scan_ratio(data["edition"], page)
+            if int(page) == data["focusedPage"]:
+                r = l + width
+            else:
+                l = r - width
         cl, ct, cr, cb = bounds(reading)
         crop_box = tuple(round(v * dpr) for v in
                          (max(l, cl, 0), max(t, ct, 0),
@@ -342,7 +365,7 @@ def check_pixels(image, data, reading, phase):
 
 
 def verify(png, metadata, expected_zoom, posture, *, state, phase="initial", before=None,
-           expected_page=6, after=None, profile=None):
+           expected_page=6, after=None, profile=None, expected_edition=None):
     data = json.loads(Path(metadata).read_text())
     if isinstance(state, (str, Path)):
         state = json.loads(Path(state).read_text())
@@ -352,6 +375,8 @@ def verify(png, metadata, expected_zoom, posture, *, state, phase="initial", bef
     if profile is not None:
         assert state["profile"] == profile, "wrong AVD profile"
     assert_capture_state(data, expected_zoom, posture, after, expected_page)
+    if expected_edition is not None:
+        assert data["edition"] == expected_edition, "wrong requested Mushaf"
     reading = check_geometry(data, posture, phase, state)
     if before is not None:
         check_pair(before, data, phase)

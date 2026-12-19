@@ -108,6 +108,23 @@ def snapshot(posture="folded", z=1, profile="galaxy-z-fold8", phase="initial", e
 
 
 class AndroidCaptureTests(unittest.TestCase):
+    def test_shamarly_spread_uses_full_width_even_with_a_margin_mark(self):
+        data, state = snapshot("unfolded-landscape")
+        data.update(edition="madani_shamarly_15", focusedPage=8)
+        data["pages"] = {"9": data["pages"]["7"], "8": data["pages"]["6"]}
+        with self.assertRaises(AssertionError):
+            capture.check_geometry(data, "unfolded-landscape", state=state)
+        w = data["viewport"]["width"]
+        height = (w - 1) / (.6023541 + .6923077)
+        left = height * .6023541
+        data["pages"] = {"9": capture.rect(0, 0, left, height),
+                         "8": capture.rect(left + 1, 0, w - left - 1, height)}
+        data["scroll"]["max"] = height - data["readingBounds"]["height"]
+        capture.check_geometry(data, "unfolded-landscape", state=state)
+        data["pages"]["9"]["left"] += 54
+        with self.assertRaisesRegex(AssertionError, "page 9 bounds"):
+            capture.check_geometry(data, "unfolded-landscape", state=state)
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

@@ -22,6 +22,12 @@ def frame(page, single):
 
 
 class TurnRecordingTest(unittest.TestCase):
+    def test_shamarly_seed_selects_its_own_saved_page(self):
+        xml = capture.preference_xml("", 8, "madani_shamarly_15")
+        root = capture.ET.fromstring(xml)
+        self.assertEqual(root.find("./string[@name='flutter.mushaf']").text, "madani_shamarly_15")
+        self.assertEqual(root.find("./long[@name='flutter.CurrentPage1_madani_shamarly_15']").get("value"), "8")
+
     def test_swipe_uses_visible_outgoing_leaf_in_both_directions(self):
         spread = frame(6, False)
         self.assertEqual(capture.turn_swipe(spread, True), [42, 70, 118, 70])

@@ -28,7 +28,7 @@ permissions:
   actions: read
 jobs:
   fast-checks:
-    if: github.ref == 'refs/heads/v6'
+    if: github.ref == 'refs/heads/v6' || github.ref == 'refs/heads/v2'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
