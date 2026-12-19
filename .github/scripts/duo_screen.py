@@ -55,29 +55,61 @@ def capture(path, state):
 
 
 def native_tools():
-    # The caller created this exact UDID. Avoid duoctl's redundant booted
-    # device listing and put a deadline on each separate host service call.
-    tools = runpy.run_path(str(Path(shutil.which('duoctl')).resolve()), run_name='reader_panel')
+    return runpy.run_path(str(Path(shutil.which('duoctl')).resolve()), run_name='reader_panel')
 
-    def run(args, check=True, capture=True):
-        print('Duo host:', *args[:6], file=sys.stderr, flush=True)
-        return subprocess.run(args, check=check, text=True, capture_output=capture, timeout=45)
 
-    tools['helper'].__globals__['run'] = run
-    return tools
+def measured_panel(udid, angle, source, displays):
+    # Native ReaderRegionProbe is UIKit's view of the current window. Require
+    # agreement with the independent CoreMotion measurement before capture.
+    native = json.loads(source.read_text())['native']
+    cover = native['closed']
+    if cover != (angle <= 15):
+        return None
+    width, height = (native['viewport'][key] for key in ('width', 'height'))
+    if sorted([width, height]) != ([466, 678] if cover else [669, 951]):
+        return None
+    if not cover and any(d['active'] for d in native['divisions']) != (60 <= angle <= 120):
+        return None
+    panel = next((d for d in displays if bool(d.get('primary')) == cover), None)
+    # The iOS 27.1 Duo routes measured in run 50483476488. These are only
+    # capture selectors. A different panel must fail the independent PNG test.
+    return dict(udid=udid, hingeAngle=angle, activeScreen='cover' if cover else 'inner',
+                displayId=panel['displayId'] if panel else (1 if cover else 3),
+                displayUUID=panel['uniqueId'] if panel else None,
+                selectorSource='devicectl' if panel else 'iOS 27.1 Duo route',
+                orientation='portrait' if width < height else 'landscape',
+                sizePoints=[width, height], measurement='CoreMotion + UIKit')
 
 
 def panel_state(tools, udid, expected=None):
-    for attempt in range(4):
+    if "DUO_GEOMETRY" not in os.environ:
+        return tools['state'](udid)
+    source = Path(os.environ['DUO_GEOMETRY'])
+    inventory = Path('screenshots/panels.json')
+    if not inventory.exists():
+        # Query the LCD identifiers once, without launching another Device
+        # Hub request on each hinge/rotation/gesture.
         try:
-            state = tools['state'](udid)
-            if (state['udid'] == udid and state.get('hingeAngle') is not None
-                    and (expected is None or state['activeScreen'] == expected)):
-                return state
-        except (tools['DuoError'], subprocess.SubprocessError) as exc:
-            print('Waiting for a live Duo panel:', exc, file=sys.stderr, flush=True)
-        time.sleep(2)
-    raise RuntimeError('No active Duo panel with a measured hinge angle')
+            result = subprocess.run(['xcrun', 'devicectl', 'device', 'info', 'displays',
+                                     '-d', udid, '--json-output', '-'], text=True,
+                                    capture_output=True, check=True, timeout=35)
+            panels = [p for p in json.loads(result.stdout)['result']['displays']
+                      if p.get('name', '').startswith('LCD')]
+        except subprocess.SubprocessError as exc:
+            print('Display inventory unavailable:', exc, file=sys.stderr, flush=True)
+            panels = []
+        inventory.write_text(json.dumps(panels, indent=2))
+    panels = json.loads(inventory.read_text())
+    angle = tools['hinge_angle'](udid)
+    if angle is None:
+        raise RuntimeError('Missing CoreMotion hinge angle')
+    def settled():
+        if not source.exists():
+            return None
+        state = measured_panel(udid, angle, source, panels)
+        if state and (expected is None or expected == state['activeScreen']):
+            return state
+    return wait_for(settled, f'UIKit panel at {angle} degrees', 40)
 
 
 def display(udid, action, *args):
@@ -90,17 +122,18 @@ def display(udid, action, *args):
             if state['orientation'] == args[0]:
                 return state
             tools['helper'](udid, 'orientation', orientation)
-            time.sleep(1)
+            time.sleep(3)
             state = panel_state(tools, udid)
         assert state['orientation'] == args[0], state
         return state
     # Sweep once. Retry only the read-back if both LCDs go dark during
     # the handover or devicectl stalls. Never repeat the physical action.
     target = tools['POSTURES'][action]
-    current = panel_state(tools, udid)['hingeAngle']
+    current = tools['hinge_angle'](udid)
+    assert current is not None
     if abs(current - target) > 1:
         tools['helper'](udid, 'hinge-sweep', current, target, float(args[1]))
-        time.sleep(1)
+        time.sleep(3)
     return panel_state(tools, udid, 'cover' if action == 'close' else 'inner')
 
 

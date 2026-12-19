@@ -13,6 +13,8 @@ PROFILE="${READER_CAPTURE_PROFILE:-smoke}"
 if [[ "$CASE" == layout && "$PROFILE" == smoke ]]; then
   command -v xcodegen >/dev/null || brew install xcodegen
   bash .github/scripts/build_ipad_rotation_harness.sh
+  # Compile the simulator control helper before CoreSimulator starts.
+  PYTHONPATH=.github/scripts python3 -c "import duo_screen; duo_screen.native_tools()['helper_path']()"
   export READER_QA_SINGLE_ZOOM=100 READER_QA_SPREAD_ZOOM=100
 fi
 op() { local stage="$1" seconds="$2"; shift 2; python3 .github/scripts/ci_run.py --operation "$stage" --timeout "$seconds" --output screenshots/operations -- "$@"; }
@@ -31,6 +33,7 @@ cleanup() {
     cp "$DATA/Documents/reader-geometry.json" screenshots/last-geometry.json
   fi
   if [[ -n "${XC_PID:-}" ]]; then kill "$XC_PID" 2>/dev/null || true; fi
+  if [[ -f screenshots/operations/panel.log ]]; then tail -30 screenshots/operations/panel.log; fi
   if [[ "$status" -ne 0 ]]; then bash .github/scripts/simulator_host_health.sh diagnose screenshots/host-health || true; fi
   op shutdown 45 xcrun simctl shutdown "$UDID" || true
   op delete 45 xcrun simctl delete "$UDID" || true
@@ -63,7 +66,7 @@ for attempt in 1 2; do
     booted=1
   fi
   if [[ "$booted" == 1 ]]; then
-    if op install 150 xcrun simctl install "$UDID" "$APP" &&
+    if op install 245 xcrun simctl install "$UDID" "$APP" &&
        python3 .github/scripts/ci_run.py --operation container --timeout 120 --output screenshots/operations --value-file screenshots/container.txt -- xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data; then
       DATA=$(tail -n 1 screenshots/container.txt)
       # The notification prompt can arrive after the first clear frame and
@@ -97,6 +100,11 @@ if [[ "$STARTUP_READY" != 1 ]]; then
   exit 1
 fi
 op download 540 python3 .github/scripts/reader_asset_cache.py wait --data "$DATA"
+STATE=screenshots/duo-reader-start-state.json
+if [[ "$CASE" == layout && "$PROFILE" == smoke ]]; then
+  export DUO_GEOMETRY="$DATA/Documents/reader-geometry.json"
+fi
+display_state display-ready state
 # Bind the XCTest driver to this newly created simulator only.
 if [[ "$CASE" == layout && "$PROFILE" == smoke ]]; then
   xcodebuild test-without-building -project tools/ios_ui_qa/ReaderUIHarness.xcodeproj \
@@ -107,8 +115,6 @@ if [[ "$CASE" == layout && "$PROFILE" == smoke ]]; then
   DUO_XC_DIR=$(python3 .github/scripts/duo_screen.py ready)
   export DUO_XC_DIR DUO_STATE=screenshots/duo-reader-start-state.json
 fi
-STATE=screenshots/duo-reader-start-state.json
-display_state display-ready state
 export DUO_PERMISSION_DISPLAY
 DUO_PERMISSION_DISPLAY="$(jq -er '.displayId' "$STATE")"
 op permission 320 python3 .github/scripts/dismiss_duo_notification.py "$UDID" screenshots/permission
@@ -161,7 +167,7 @@ PY
   fi
   if [[ "$mode" == book ]]; then
    SWIPE_AFTER="$(date +%s)"
-   op gesture 100 python3 .github/scripts/record_book_swipe.py
+   op gesture 165 python3 .github/scripts/record_book_swipe.py
    op screenshot 155 python3 .github/scripts/capture_reader_endpoint.py "$DATA/Documents/reader-geometry.json" \
      screenshots/duo-half-open-book-after-swipe.png "$LABEL" 100 "$SWIPE_AFTER" --page 6 --state "$STATE" --udid "$UDID"
    op gesture 15 python3 - "$DATA/Documents/reader-geometry.json" "$DATA/Library/Preferences/$BUNDLE_ID.plist" <<'PY'

@@ -1,7 +1,6 @@
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,16 +14,23 @@ import duo_screen
 
 class ScreenTests(unittest.TestCase):
     def test_transient_dark_panel_does_not_replay_hinge(self):
-        state = dict(udid='sim', hingeAngle=180, activeScreen='inner')
-        tools = dict(state=Mock(side_effect=[
-            dict(udid='sim', hingeAngle=0, activeScreen='cover'),
-            RuntimeError('no display is active'),
-            subprocess.TimeoutExpired('devicectl', 45),
-            state,
-        ]), helper=Mock(), POSTURES={'open': 180}, DuoError=RuntimeError)
-        with patch.object(duo_screen, 'native_tools', return_value=tools), patch.object(duo_screen.time, 'sleep'):
-            self.assertEqual(duo_screen.display('sim', 'open', '--duration', '1.5'), state)
-            tools['helper'].assert_called_once_with('sim', 'hinge-sweep', 0, 180, 1.5)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            source = folder / 'geometry.json'
+            native = dict(closed=True, divisions=[], viewport=dict(width=466, height=678))
+            source.write_text(json.dumps(dict(native=native)))
+            self.assertIsNone(duo_screen.measured_panel('sim', 180, source, []))
+            native.update(closed=False, viewport=dict(width=669, height=951))
+            source.write_text(json.dumps(dict(native=native)))
+            self.assertIsNone(duo_screen.measured_panel('sim', 90, source, []))
+            state = duo_screen.measured_panel('sim', 180, source, [dict(primary=False, displayId=9, uniqueId='lcd')])
+            self.assertEqual(state['displayId'], 9)
+            self.assertEqual(state['activeScreen'], 'inner')
+            tools = dict(hinge_angle=Mock(return_value=0), helper=Mock(), POSTURES={'open': 180})
+            with patch.object(duo_screen, 'native_tools', return_value=tools), patch.object(duo_screen.time, 'sleep'), \
+                    patch.object(duo_screen, 'panel_state', return_value=state):
+                self.assertEqual(duo_screen.display('sim', 'open', '--duration', '1.5'), state)
+                tools['helper'].assert_called_once_with('sim', 'hinge-sweep', 0, 180, 1.5)
 
     def test_xctest_rejects_stale_or_wrong_panel(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, DUOCTL_UDID='sim', DUO_XC_DIR=tmp), \
