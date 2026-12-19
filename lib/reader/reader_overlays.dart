@@ -67,6 +67,7 @@ extension _ReaderOverlays on _MyPDFViewerState {
               builder: (_) => StudyTools(
                 mushaf: _mushaf,
                 scanPage: page,
+                through: _through,
                 surah: _selSurah,
                 ayah: _selAyah,
               ),
@@ -89,7 +90,7 @@ extension _ReaderOverlays on _MyPDFViewerState {
     if (sources.isEmpty) sources.add('Saheeh International');
 
     await Future.wait(sources.map(TranslationManager.loadSource));
-    if (!mounted) return;
+    if (!mounted || !_readerVisible) return;
 
     final translations = <(String, String)>[
       for (final source in sources)
@@ -102,7 +103,7 @@ extension _ReaderOverlays on _MyPDFViewerState {
     final name = surah_mapper.surahNameFromNumber(surah, _mushaf);
 
     final translationsSeen = <String>{};
-    showModalBottomSheet(
+    final open = await showModalBottomSheet<bool>(
       sheetAnimationStyle: AppMotion.style(context),
       context: context,
       barrierColor: Colors.transparent,
@@ -141,6 +142,15 @@ extension _ReaderOverlays on _MyPDFViewerState {
                           ),
                         ),
                         IconButton(
+                          tooltip: 'Mushaf & meaning',
+                          onPressed: () => Navigator.pop(ctx, true),
+                          icon: Icon(
+                            Icons.chrome_reader_mode_outlined,
+                            color: palette.accent,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Close translation',
                           visualDensity: VisualDensity.compact,
                           onPressed: () => Navigator.pop(ctx),
                           icon: Icon(
@@ -171,8 +181,8 @@ extension _ReaderOverlays on _MyPDFViewerState {
                           translations[index].$1,
                           style: TextStyle(
                             color: palette.accent,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(height: 5),
@@ -187,9 +197,23 @@ extension _ReaderOverlays on _MyPDFViewerState {
                                 : TextDirection.ltr,
                             style: TextStyle(
                               color: palette.text,
-                              fontSize: 15,
-                              height: 1.45,
-                              fontWeight: FontWeight.w500,
+                              fontFamily:
+                                  translations[index].$1.contains('Urdu')
+                                  ? 'NotoNaskh'
+                                  : 'Inter',
+                              fontSize:
+                                  (switch (preferences.fontSize) {
+                                    'Small' => 14.0,
+                                    'Large' => 19.0,
+                                    _ => 16.0,
+                                  }) +
+                                  (translations[index].$1.contains('Urdu')
+                                      ? 3
+                                      : 0),
+                              height: translations[index].$1.contains('Urdu')
+                                  ? 1.75
+                                  : 1.55,
+                              fontWeight: FontWeight.w400,
                             ),
                           ),
                         ),
@@ -202,6 +226,15 @@ extension _ReaderOverlays on _MyPDFViewerState {
         ),
       ),
     );
+    if (open != true || !mounted) return;
+    final target = await MushafCompanion.show(
+      context,
+      mushaf: _mushaf,
+      verse: (surah, ayah),
+      page: _selPage ?? _logicalPage,
+    );
+    if (!mounted || target == null) return;
+    _readTarget(StudyTarget.fromCompanion(target, _through));
   }
 
   Future<void> _showTranslationModal() async {
@@ -299,6 +332,7 @@ extension _ReaderOverlays on _MyPDFViewerState {
           currentSurah: PageAyahIndex.hasPage(_mushaf, _logicalPage)
               ? _surahHistory.current?.surah
               : null,
+          onJumpToAyah: (surah, ayah) => _readTarget(StudyTarget(surah, ayah)),
           onJumpToSurah: (surah, page) =>
               _jumpToReadingPage(page, surah: surah),
           onJumpToPage: (page) {

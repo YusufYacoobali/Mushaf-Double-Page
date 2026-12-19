@@ -77,6 +77,11 @@ void main() {
           'stop',
         ]);
         expect(find.byIcon(Icons.close_rounded), findsNothing);
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpAndSettle();
+        expect(find.text('2:7'), findsOneWidget);
+        expect(find.byTooltip('Save ayah').hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

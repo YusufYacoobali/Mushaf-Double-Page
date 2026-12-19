@@ -40,83 +40,99 @@ class BookmarkWidget extends StatelessWidget {
       (false, true) => bookmark.surah ?? 'Page bookmark',
       (false, false) => 'Page bookmark',
     };
-    return Material(
-      color: p.surfaceRaised.withValues(alpha: .9),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: p.border.withValues(alpha: .58), width: .7),
+    final pageLabel = Text(
+      'p. ${bookmark.printedPage}',
+      semanticsLabel: 'Page ${bookmark.printedPage}',
+      style: TextStyle(
+        fontSize: 12,
+        color: p.accent,
+        fontWeight: FontWeight.w600,
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        onLongPress: onEdit,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 7, 2, 7),
-          child: Row(
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: tint.withValues(alpha: p.isDark ? .18 : .105),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: SizedBox.square(
-                  dimension: 40,
-                  child: Icon(
-                    position != null
-                        ? Icons.bookmark_rounded
-                        : bookmark.isAyah
-                        ? Icons.format_quote_rounded
-                        : Icons.menu_book_rounded,
-                    size: 23,
-                    color: tint,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: p.surfaceText,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final compact =
+            box.maxWidth < 290 ||
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(14) * 20;
+        return Material(
+          color: p.surfaceRaised.withValues(alpha: .9),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: p.border.withValues(alpha: .58), width: .7),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onOpen,
+            onLongPress: onEdit,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 7, 2, 7),
+              child: Row(
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: tint.withValues(alpha: p.isDark ? .18 : .105),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: SizedBox.square(
+                      dimension: compact ? 32 : 40,
+                      child: Icon(
+                        position != null
+                            ? Icons.bookmark_rounded
+                            : bookmark.isAyah
+                            ? Icons.format_quote_rounded
+                            : Icons.menu_book_rounded,
+                        size: 23,
+                        color: tint,
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      detail,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: p.surfaceMuted),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Text(
-                  'p. ${bookmark.printedPage}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: p.surfaceMuted,
-                    fontWeight: FontWeight.w500,
                   ),
-                ),
+                  SizedBox(width: compact ? 8 : 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: p.surfaceText,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          detail,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: Color.lerp(
+                              p.surfaceMuted,
+                              p.surfaceText,
+                              .25,
+                            ),
+                          ),
+                        ),
+                        if (compact) pageLabel,
+                      ],
+                    ),
+                  ),
+                  if (!compact)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: pageLabel,
+                    ),
+                  IconButton(
+                    tooltip: 'Edit $title',
+                    icon: Icon(Icons.more_horiz_rounded, color: p.surfaceMuted),
+                    onPressed: onEdit,
+                  ),
+                ],
               ),
-              IconButton(
-                tooltip: 'Edit $title',
-                icon: Icon(Icons.more_horiz_rounded, color: p.surfaceMuted),
-                onPressed: onEdit,
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

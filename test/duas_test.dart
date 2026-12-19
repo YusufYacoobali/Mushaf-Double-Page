@@ -135,7 +135,7 @@ void main() {
           return {
             'columns': ['ayah', 'text'],
             'rows': [
-              for (var i = 5; i <= 7; i++) [i, 'Arabic fixture $i'],
+              for (var i = 5; i <= 8; i++) [i, 'Arabic fixture $i'],
             ],
           };
         }
@@ -149,6 +149,7 @@ void main() {
         await TranslationManager.loadSource(urdu);
         await TranslationManager.loadSource(english);
         await ArabicTextManager.getSurah(1, source: 'indopak');
+        await ArabicTextManager.getSurah(3, source: 'indopak');
       });
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = const Size(320, 568);
@@ -213,6 +214,24 @@ void main() {
         t.widget<EditableText>(find.text(text)).textDirection,
         TextDirection.ltr,
       );
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      for (final action in ['Next dua', 'Previous dua']) {
+        final button = find.byTooltip(action);
+        await t.ensureVisible(button);
+        await t.pumpAndSettle();
+        await t.tap(button);
+        await t.pump();
+        await t.runAsync(() => Future<void>.delayed(Duration.zero));
+        await t.pumpAndSettle();
+        expect(
+          find.text(
+            action == 'Next dua' ? 'Steadfast hearts' : 'The straight path',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(english), findsOneWidget);
+      }
       await tap('Read in context');
       expect(result, (1, 5));
       expect(t.takeException(), isNull);

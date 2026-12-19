@@ -206,6 +206,39 @@ void main() {
     },
   );
 
+  testWidgets(
+    'resizing keeps a reflection draft, caret and independent verse order',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      await ReflectionStore.save(2, 255, 'A later ayah');
+      await ReflectionStore.save(1, 2, 'An earlier ayah');
+      await launch(tester);
+      await tap(tester, find.text('Journal'));
+      await tap(tester, find.text('Recent'));
+      expect(
+        tester.getTopLeft(find.text('An earlier ayah')).dy,
+        lessThan(tester.getTopLeft(find.text('A later ayah')).dy),
+      );
+      await tap(tester, find.text('Edit reflection'));
+      await tester.enterText(find.byType(TextField), 'In progress');
+      tester.widget<TextField>(find.byType(TextField)).controller!.selection =
+          const TextSelection.collapsed(offset: 3);
+      tester.view.physicalSize = const Size(844, 390);
+      await tester.pumpAndSettle();
+      final controller = tester
+          .widget<TextField>(find.byType(TextField))
+          .controller!;
+      expect(controller.text, 'In progress');
+      expect(controller.selection.baseOffset, 3);
+      expect(tester.getTopLeft(find.byType(TextField)).dx, greaterThan(400));
+      await tap(tester, find.text('Save'));
+      expect((await ReflectionStore.get(2, 255))!.body, 'In progress');
+      expect((await ReflectionStore.get(1, 2))!.body, 'An earlier ayah');
+    },
+  );
+
   testWidgets('dirty drafts and deletion each need explicit confirmation', (
     tester,
   ) async {
@@ -256,8 +289,14 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 640);
     addTearDown(tester.view.reset);
+    await ReflectionStore.save(1, 7, 'Another note');
+    await ReflectionStore.save(3, 1, 'A third note');
     await launch(tester, large: true);
     await tap(tester, find.text('Journal'));
+    await tap(tester, find.text('Recent'));
+    expect(find.text('Quran order'), findsOneWidget);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 650));
+    await tester.pumpAndSettle();
     await tap(tester, find.text('New reflection'));
     tester.view.viewInsets = const FakeViewPadding(bottom: 320);
     await tester.enterText(find.byType(TextField), '٢٥٥. ملاحظة');

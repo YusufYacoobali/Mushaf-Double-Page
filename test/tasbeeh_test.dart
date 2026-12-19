@@ -29,6 +29,181 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
   test(
+    'unreadable or newer snapshots stay untouched, even on flush and retry',
+    () async {
+      const snapshot = {
+        'version': 1,
+        'selected': 'subhanallah',
+        'counts': {'subhanallah': '12'},
+      };
+      for (final invalid in <Object>[
+        42,
+        '{',
+        jsonEncode({...snapshot, 'version': 2}),
+        jsonEncode({...snapshot, 'selected': 'unknown'}),
+        jsonEncode({
+          ...snapshot,
+          'counts': {'subhanallah': '-1'},
+        }),
+        jsonEncode({
+          ...snapshot,
+          'custom': [
+            {'id': 'subhanallah', 'label': 'Duplicate'},
+          ],
+        }),
+        jsonEncode({
+          ...snapshot,
+          'sound': true,
+          'custom': [
+            {'id': 'x', 'label': 'Partial phrase'},
+          ],
+          'counts': {'subhanallah': '12', 'x': 'malformed'},
+        }),
+      ]) {
+        SharedPreferences.setMockInitialValues({
+          TasbeehStore.storageKey: invalid,
+        });
+        final store = TasbeehStore(saveInterval: Duration.zero);
+        await store.restore();
+        expect(store.ready, isFalse, reason: '$invalid');
+        expect(store.saveError, isNotNull);
+        store.increment();
+        store.undo();
+        store.reset();
+        store.select('alhamdulillah');
+        store.addCustom('Must not save');
+        store.renameCustom('x', 'No rename');
+        store.removeCustom('x');
+        await store.flush();
+        await store.restore();
+        expect(store.ready, isFalse);
+        expect(store.count, BigInt.zero);
+        expect(store.dhikrs, orderedEquals(builtInDhikr));
+        store.dispose();
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+        expect(prefs.get(TasbeehStore.storageKey), invalid);
+      }
+    },
+  );
+
+  testWidgets('retry reads fresh counts before enabling taps', (tester) async {
+    final broken = jsonEncode({
+      'version': 1,
+      'selected': 'x',
+      'custom': [
+        {'id': 'x', 'label': 'Incomplete'},
+      ],
+      'counts': {'subhanallah': '40', 'x': 'bad'},
+    });
+    SharedPreferences.setMockInitialValues({TasbeehStore.storageKey: broken});
+    final store = TasbeehStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppPalette.emerald.toThemeData(),
+        home: TasbeehPage(store: store),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(TasbeehCounter), findsNothing);
+    expect(find.text('Try again'), findsOneWidget);
+    await tester.tap(find.text('Tasbeeh'));
+    await tester.tap(find.byTooltip('Manage dhikr'));
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(store.ready, isFalse);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(TasbeehStore.storageKey), broken);
+    await prefs.setString(
+      TasbeehStore.storageKey,
+      jsonEncode({
+        'version': 1,
+        'selected': 'x',
+        'custom': [
+          {'id': 'x', 'label': 'Recovered'},
+        ],
+        'counts': {'x': '19'},
+      }),
+    );
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(store.ready, isTrue);
+    expect(store.saveError, isNull);
+    expect(find.text('Recovered'), findsOneWidget);
+    expect(store.countFor('subhanallah'), BigInt.zero);
+    expect(store.count, BigInt.from(19));
+    await tester.tap(find.bySemanticsLabel('Count dhikr'));
+    await tester.pumpWidget(const SizedBox());
+    await store.flush();
+    store.dispose();
+    final reopened = TasbeehStore();
+    await reopened.restore();
+    expect(reopened.selected.label, 'Recovered');
+    expect(reopened.count, BigInt.from(20));
+    reopened.dispose();
+  });
+  testWidgets(
+    'a custom name can change without moving or resetting its count',
+    (tester) async {
+      final store = TasbeehStore();
+      await store.restore();
+      store.addCustom('A phrase');
+      final customId = store.selected.id;
+      store.increment();
+      store.increment();
+      store.select('subhanallah');
+      store.increment();
+      store.renameCustom('subhanallah', 'Other');
+      store.renameCustom(customId, '   ');
+      expect(store.selected.label, 'SubhanAllah');
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(844, 390);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppPalette.emerald.toThemeData(),
+          home: TasbeehPage(store: store),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(store.selected.arabic), findsOneWidget);
+      expect(find.text(store.selected.meaning), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(TasbeehCounter)).bottom,
+        lessThanOrEqualTo(390),
+      );
+      await tester.tap(find.byTooltip('Manage dhikr'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Rename A phrase'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '  New name  ');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('New name'), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('SubhanAllah'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('New name'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(RegExp('Count 2')), findsOneWidget);
+      await tester.tap(find.text('New name'));
+      await tester.pumpAndSettle();
+      expect(store.selected.id, customId);
+      expect(store.count, BigInt.two);
+      await tester.pumpWidget(const SizedBox());
+      await store.flush();
+      store.dispose();
+      final reopened = TasbeehStore();
+      await reopened.restore();
+      expect(reopened.selected.label, 'New name');
+      expect(reopened.countFor(customId), BigInt.two);
+      expect(reopened.countFor('subhanallah'), BigInt.one);
+      reopened.dispose();
+    },
+  );
+  test(
     'restoration gate, rapid taps, undo, reset, separate counts and exact reopening',
     () async {
       final store = TasbeehStore();

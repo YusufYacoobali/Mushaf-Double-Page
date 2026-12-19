@@ -78,10 +78,12 @@ class KhatmHeading extends StatelessWidget {
     required this.title,
     required this.detail,
     this.read,
+    this.group,
   });
 
   final String label, title, detail;
   final int? read;
+  final GroupPlan? group;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +95,9 @@ class KhatmHeading extends StatelessWidget {
       child: KhatmCover(
         compact: true,
         child: Padding(
-          padding: const EdgeInsets.all(22),
+          padding: EdgeInsets.all(
+            MediaQuery.sizeOf(context).height < 460 ? 16 : 22,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -121,6 +125,28 @@ class KhatmHeading extends StatelessWidget {
                 detail,
                 style: const TextStyle(color: Color(0xFFFBF3E4), height: 1.5),
               ),
+              if (group case final circle? when circle.checked.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                // One mark per assignment preserves gaps in the circle.
+                Row(
+                  textDirection: TextDirection.ltr,
+                  children: [
+                    for (var n = 1; n <= circle.portions; n++)
+                      Expanded(
+                        child: Container(
+                          height: 6,
+                          margin: const EdgeInsets.symmetric(horizontal: 1),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(3),
+                            color: circle.checked.contains(n)
+                                ? gold
+                                : Colors.white24,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               if (progress != null) ...[
                 const SizedBox(height: 18),
                 Semantics(
@@ -172,4 +198,58 @@ class _JuzTrack extends CustomPainter {
 
   @override
   bool shouldRepaint(_JuzTrack oldDelegate) => progress != oldDelegate.progress;
+}
+
+/// Keep the current portion visible while moving through the reading list.
+/// A narrow or magnified screen uses one continuous scroll instead.
+class KhatmPanes extends StatelessWidget {
+  const KhatmPanes({
+    super.key,
+    required this.summary,
+    required this.details,
+    required this.controller,
+  });
+  final List<Widget> summary, details;
+  final ScrollController controller;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final split =
+          box.maxWidth >= 640 &&
+          MediaQuery.textScalerOf(context).scale(14) <= 22;
+      Widget pane(List<Widget> children, {ScrollController? scroll}) =>
+          SingleChildScrollView(
+            primary: false,
+            controller: scroll,
+            padding: const EdgeInsets.fromLTRB(0, 6, 0, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          );
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: split && details.isNotEmpty
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 44, child: pane(summary)),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 56, child: pane(details, scroll: controller)),
+                ],
+              )
+            : Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: pane([
+                    ...summary,
+                    const SizedBox(height: 16),
+                    ...details,
+                  ], scroll: controller),
+                ),
+              ),
+      );
+    },
+  );
 }

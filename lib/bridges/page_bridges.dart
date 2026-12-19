@@ -8,6 +8,8 @@ import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
 import '../logic/storage_manager.dart';
 import '../models/mushaf_edition.dart';
+import '../practice/recall_cover.dart';
+import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 import '../utils/ayah_rect_index.dart';
 import '../utils/page_ayah_index.dart';
@@ -41,6 +43,15 @@ class _PageBridgesState extends State<PageBridges> {
   bool _saving = false;
   bool _ready = false;
   bool _failed = false;
+  Orientation? _orientation;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final orientation = MediaQuery.orientationOf(context);
+    if (_orientation != orientation && _revealed) _showAnswer();
+    _orientation = orientation;
+  }
 
   @override
   void initState() {
@@ -74,6 +85,7 @@ class _PageBridgesState extends State<PageBridges> {
   }
 
   Future<void> _toggleSaved() async {
+    if (_saving) return;
     final page = _turn.page;
     final updated = [..._saved];
     if (!updated.remove(page)) updated.add(page);
@@ -107,6 +119,21 @@ class _PageBridgesState extends State<PageBridges> {
     });
   }
 
+  Future<void> _choosePage() async {
+    final edition = _turn.edition;
+    final printed = await showDialog<int>(
+      context: context,
+      animationStyle: AppMotion.style(context),
+      builder: (_) => _PageChoice(
+        first: edition.firstPrintedNumber,
+        last: edition.printedNumber(edition.lastAyahPage - 1),
+      ),
+    );
+    if (printed == null || !mounted) return;
+    _reviewing = false;
+    _goTo(edition.firstAyahPage + printed - edition.firstPrintedNumber);
+  }
+
   Future<void> _openSaved() async {
     final selected = await Navigator.push<int>(
       context,
@@ -125,6 +152,10 @@ class _PageBridgesState extends State<PageBridges> {
       _scroll.jumpTo(0);
       return;
     }
+    _showAnswer();
+  }
+
+  void _showAnswer() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final answer = _answer.currentContext;
       if (answer == null || !_revealed || !_scroll.hasClients) return;
@@ -135,16 +166,17 @@ class _PageBridgesState extends State<PageBridges> {
           _turn.next,
           mushaf: _turn.edition.id,
         ).firstOrNull?.rects.firstOrNull;
-        final fraction = _turn.fraction(reveal: true);
+        final window = _turn.viewport(reveal: true);
+        final fraction = window.bottom - window.top;
         Scrollable.ensureVisible(
           answer,
-          alignment: ((first?.top ?? 0) / fraction).clamp(0.0, 1.0),
+          alignment: (((first?.top ?? 0) - window.top) / fraction).clamp(
+            0.0,
+            1.0,
+          ),
         );
       } else {
-        Scrollable.ensureVisible(
-          answer,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        );
+        Scrollable.ensureVisible(answer, alignment: 1);
       }
     });
   }
@@ -214,27 +246,28 @@ class _PageBridgesState extends State<PageBridges> {
               directory: _directory,
               inverted: _inverted,
             )
-          : GlassPanel(
+          : RecallCover(
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   vertical: 26,
                   horizontal: 16,
                 ),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.auto_stories_outlined,
                       size: 32,
-                      color: p.accent,
+                      color: RecallCover.gold,
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 14),
                     Text(
                       'Recite the start of page ${_turn.printed + 1} from memory.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 18,
-                        color: p.text,
+                        color: RecallCover.ivory,
                       ),
                     ),
                   ],
@@ -244,7 +277,9 @@ class _PageBridgesState extends State<PageBridges> {
     );
     return LayoutBuilder(
       builder: (context, bounds) {
-        final wide = bounds.maxWidth >= 680;
+        final wide =
+            bounds.maxWidth >= 590 &&
+            MediaQuery.textScalerOf(context).scale(16) <= 24;
         return SingleChildScrollView(
           controller: _scroll,
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
@@ -310,6 +345,12 @@ class _PageBridgesState extends State<PageBridges> {
                     ),
                     label: Text(saved ? 'Saved for review' : 'Save for review'),
                   ),
+                  if (!_revealed)
+                    TextButton.icon(
+                      onPressed: _saving ? null : _choosePage,
+                      icon: const Icon(Icons.numbers_rounded),
+                      label: const Text('Choose page'),
+                    ),
                   if (_revealed)
                     TextButton.icon(
                       onPressed: () => Navigator.pop(context, (
@@ -334,8 +375,14 @@ class _PageBridgesState extends State<PageBridges> {
     final index = _reviewing ? _saved.indexOf(_turn.page) : _turn.page;
     final first = _reviewing ? 0 : edition.firstAyahPage;
     final last = _reviewing ? _saved.length - 1 : edition.lastAyahPage - 1;
-    void move(int delta) =>
-        _goTo(_reviewing ? _saved[index + delta] : index + delta);
+    // Resolve the destination from the rendered list, even if a save
+    // completes between this frame and the tap.
+    final pages = _reviewing ? _saved : null;
+    void move(int delta) {
+      if (pages != null && !identical(pages, _saved)) return;
+      _goTo(pages == null ? index + delta : pages[index + delta]);
+    }
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
       child: Row(
@@ -374,9 +421,8 @@ class _SavedTurns extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
     return AdaptiveSurface(
-      maxWidth: 550,
+      maxWidth: 620,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: glassAppBar(context, 'Saved turns'),
@@ -387,12 +433,51 @@ class _SavedTurns extends StatelessWidget {
             if (index == 0) {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 16),
-                child: Text(
-                  pages.isEmpty
-                      ? 'Use “Save for review” on a difficult page turn in ${edition.title}.'
-                      : edition.title,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: p.text),
+                child: RecallCover(
+                  onTap: pages.isEmpty
+                      ? null
+                      : () => Navigator.pop(context, pages.first),
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          edition.title,
+                          style: const TextStyle(
+                            color: RecallCover.gold,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        if (pages.isEmpty)
+                          const Text(
+                            'Use “Save for review” on a difficult page turn to practise it here.',
+                          )
+                        else
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  pages.length == 1
+                                      ? 'Review 1 turn'
+                                      : 'Review ${pages.length} turns',
+                                  style: const TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              const Icon(
+                                Icons.play_circle_outline_rounded,
+                                color: RecallCover.gold,
+                                size: 30,
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               );
             }
@@ -402,9 +487,14 @@ class _SavedTurns extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 10),
               child: GlassPanel(
                 child: ListTile(
+                  leading: GlassIcon(
+                    turn.continues
+                        ? Icons.link_rounded
+                        : Icons.auto_stories_outlined,
+                  ),
                   title: Text('Pages ${turn.printed}–${turn.printed + 1}'),
                   subtitle: Text(
-                    '$name · ${turn.ending.surah}:${turn.ending.ayah}',
+                    '$name · ${turn.ending.surah}:${turn.ending.ayah}${turn.continues ? ' · Split ayah' : ''}',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => Navigator.pop(context, turn.page),
@@ -416,4 +506,66 @@ class _SavedTurns extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PageChoice extends StatefulWidget {
+  const _PageChoice({required this.first, required this.last});
+  final int first, last;
+
+  @override
+  State<_PageChoice> createState() => _PageChoiceState();
+}
+
+class _PageChoiceState extends State<_PageChoice> {
+  String _input = '';
+  bool _invalid = false;
+
+  void _submit() {
+    final normalized = _input.trim().replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (
+      match,
+    ) {
+      final code = match[0]!.codeUnitAt(0);
+      return (code - (code >= 0x6f0 ? 0x6f0 : 0x660)).toString();
+    });
+    final number = int.tryParse(normalized, radix: 10);
+    if (number == null || number < widget.first || number > widget.last) {
+      setState(() => _invalid = true);
+      return;
+    }
+    Navigator.pop(context, number);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Choose page'),
+    scrollable: true,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'Start with the end of this printed page and recall what follows.',
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          onChanged: (text) => _input = text,
+          onSubmitted: (_) => _submit(),
+          decoration: InputDecoration(
+            labelText: 'Page ${widget.first}–${widget.last}',
+            errorText: _invalid ? 'Enter a page in this range.' : null,
+            errorMaxLines: 3,
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: _submit, child: const Text('Practise')),
+    ],
+  );
 }

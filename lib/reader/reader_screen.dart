@@ -14,7 +14,9 @@ import '../components/bookmark_modal.dart';
 import '../components/nav_bar_icon.dart';
 import '../components/reader_audio_controls.dart';
 import '../components/reader_dock.dart';
+import '../components/reader_location.dart';
 import '../components/reader_opening.dart';
+import '../components/translation/mushaf_companion.dart';
 import '../components/translation_modal.dart';
 import '../logic/quran_audio_controller.dart';
 import '../logic/storage_manager.dart';
@@ -242,7 +244,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) _audioVerticalFollower.invalidate();
-    if (state == AppLifecycleState.resumed && _ready) _recordProgress();
+    if (state == AppLifecycleState.resumed && _readerVisible) _recordProgress();
     if (state != AppLifecycleState.resumed && _ready) _persistHighlight();
   }
 
@@ -481,6 +483,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
         builder: (_) => Settings(
           readerMushaf: _mushaf,
           readerPage: _selPage ?? _logicalPage,
+          through: _through,
           selection: _selPage == null ? null : (_selSurah, _selAyah),
         ),
       ),
@@ -677,6 +680,19 @@ class _MyPDFViewerState extends State<MyPDFViewer>
               settled: () => _paging!.settled,
               child: Stack(
                 children: [
+                  if (_isScrollbarVisible &&
+                      !_portionNotice &&
+                      _dailyWelcome == null)
+                    ReaderLocation(
+                      layout: layout,
+                      scale: _pageScalePortrait,
+                      edition: _edition,
+                      page: _logicalPage,
+                      onWhite: _readerWhite,
+                      selected: _selPage == _logicalPage
+                          ? (_selSurah, _selAyah)
+                          : null,
+                    ),
                   NotificationListener<PageRepairRequested>(
                     onNotification: (_) {
                       unawaited(_repairPage());

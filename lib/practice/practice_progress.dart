@@ -7,6 +7,20 @@ import '../utils/preference_write.dart';
 
 typedef PracticePassage = ({int surah, int first, int last, int current});
 
+/// Use the selected length even after resuming partway through a round.
+/// A shorter final passage is preferable to crossing a surah boundary.
+PracticePassage? followingPassage(PracticePassage passage) {
+  final end = quranAyahCounts[passage.surah - 1];
+  if (passage.last >= end) return null;
+  final from = passage.last + 1;
+  return (
+    surah: passage.surah,
+    first: from,
+    current: from,
+    last: (from + passage.last - passage.first).clamp(from, end),
+  );
+}
+
 /// Keep one place in a passage, independent of the Mushaf's reading position.
 /// Reviewing individual ayahs never moves that place.
 class PracticeProgress {

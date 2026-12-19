@@ -25,6 +25,28 @@ class PageTurn {
   ).first;
   bool get continues => ending == opening;
 
+  /// The first two pages can be framed by deep ornamental borders. Keep
+  /// their entire mapped text together, with extra space above for the title.
+  /// Ordinary scans stay anchored to the page edge.
+  ({double top, double bottom}) viewport({required bool reveal}) {
+    final file = reveal ? next : page;
+    if (file <= edition.firstAyahPage + 1) {
+      final rects = AyahRectIndex.forPage(
+        file,
+        mushaf: edition.id,
+      ).expand((r) => r.rects);
+      if (rects.isNotEmpty) {
+        final start = rects.map((r) => r.top).reduce(math.min);
+        final end = rects.map((r) => r.bottom).reduce(math.max);
+        if (start > .25 && end < .85) {
+          return (top: start - .12, bottom: end + .07);
+        }
+      }
+    }
+    final part = fraction(reveal: reveal);
+    return reveal ? (top: 0.0, bottom: part) : (top: 1 - part, bottom: 1.0);
+  }
+
   /// Fit the viewport to about three printed lines. Merge all overlapping
   /// ayah regions into bands and only use a gap between bands, avoiding wide
   /// gaps that may contain a surah heading. If unsure, show the entire scan.

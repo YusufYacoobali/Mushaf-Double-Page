@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import '../bridges/page_bridges.dart';
 import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
+import '../components/translation/mushaf_companion.dart';
 import '../duas/duas_page.dart';
 import '../parallels/verse_parallels.dart';
 import '../plan/khatm_cover.dart';
 import '../plan/khatm_page.dart';
 import '../plan/khatm_plan.dart';
 import '../practice/practice_page.dart';
+import '../practice/practice_progress.dart';
 import '../reflections/reflections_page.dart';
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
@@ -18,6 +20,16 @@ import '../utils/surah_mapper.dart';
 
 class StudyTarget {
   const StudyTarget(this.surah, this.ayah, {this.page, this.through});
+
+  /// Follow the selected leaf and keep a reading end until it is passed.
+  factory StudyTarget.fromCompanion(
+    (int, int, int) target,
+    VerseReference? end,
+  ) {
+    final (s, a, page) = target;
+    final within = end != null && (s < end.$1 || (s == end.$1 && a <= end.$2));
+    return StudyTarget(s, a, page: page, through: within ? end : null);
+  }
 
   final int surah, ayah;
   final int? page;
@@ -31,12 +43,14 @@ class StudyTools extends StatefulWidget {
     super.key,
     required this.mushaf,
     this.scanPage,
+    this.through,
     required this.surah,
     required this.ayah,
   });
 
   final String mushaf;
   final int? scanPage;
+  final VerseReference? through;
   final int surah;
   final int ayah;
 
@@ -46,6 +60,20 @@ class StudyTools extends StatefulWidget {
 
 class _StudyToolsState extends State<StudyTools> {
   late Future<String> _plan = KhatmPage.summary();
+
+  late Future<PracticeProgress> _progress = PracticeProgress.load();
+
+  Future<void> _companion() async {
+    final target = await MushafCompanion.show(
+      context,
+      mushaf: widget.mushaf,
+      verse: (widget.surah, widget.ayah),
+      page: widget.scanPage!,
+    );
+    if (mounted && target != null) {
+      Navigator.pop(context, StudyTarget.fromCompanion(target, widget.through));
+    }
+  }
 
   Future<void> _turn() async {
     final target = await Navigator.push<(int, int, int)>(
@@ -69,6 +97,9 @@ class _StudyToolsState extends State<StudyTools> {
       MaterialPageRoute(builder: (_) => page),
     );
     if (!mounted) return;
+    if (page is PracticePage) {
+      setState(() => _progress = PracticeProgress.load());
+    }
     if (target != null) {
       Navigator.pop(
         context,
@@ -98,89 +129,150 @@ class _StudyToolsState extends State<StudyTools> {
   @override
   Widget build(BuildContext context) {
     final name = surahNameFromNumber(widget.surah, widget.mushaf);
+    final ref = '${widget.surah}:${widget.ayah}';
+    final cover = _PlanCover(summary: _plan, onTap: _openPlan);
+    final tools = [
+      FutureBuilder<PracticeProgress>(
+        future: _progress,
+        builder: (_, snapshot) {
+          final current = snapshot.data?.passage;
+          final review =
+              snapshot.data?.review.values.fold<int>(
+                0,
+                (count, ayahs) => count + ayahs.length,
+              ) ??
+              0;
+          final detail = [
+            if (current != null)
+              'Resume at ${current.surah}:${current.current}'
+            else
+              'Start at $name $ref',
+            if (review != 0) '$review to review',
+          ].join('  ·  ');
+          return _Tool(
+            icon: Icons.auto_stories_outlined,
+            title: 'Memorisation',
+            detail: detail,
+            onTap: () => _open(
+              PracticePage(
+                surah: widget.surah,
+                ayah: widget.ayah,
+                mushaf: widget.mushaf,
+              ),
+            ),
+          );
+        },
+      ),
+      if (widget.scanPage != null)
+        _Tool(
+          icon: Icons.menu_book_outlined,
+          title: 'Page turns',
+          detail: 'Recite what comes after a turn.',
+          onTap: _turn,
+        ),
+      _Tool(
+        icon: Icons.compare_rounded,
+        title: 'Similar ayahs',
+        detail: 'Spot differences in repeated phrases.',
+        onTap: () => _open(
+          VerseParallels(
+            mushaf: widget.mushaf,
+            start: (widget.surah, widget.ayah),
+            page:
+                widget.scanPage ??
+                PageAyahIndex.pageOfAyah(
+                  widget.surah,
+                  widget.ayah,
+                  mushaf: widget.mushaf,
+                ),
+          ),
+        ),
+      ),
+      _Tool(
+        icon: Icons.draw_outlined,
+        title: 'Reflections',
+        detail: 'Keep a note with its ayah.',
+        onTap: () => _open(
+          ReflectionsPage(
+            surah: widget.surah,
+            ayah: widget.ayah,
+            mushaf: widget.mushaf,
+          ),
+        ),
+      ),
+      _Tool(
+        icon: Icons.volunteer_activism_outlined,
+        title: 'Quranic duas',
+        detail: 'Read supplications by topic.',
+        onTap: () => _open(DuasPage(mushaf: widget.mushaf)),
+      ),
+    ];
+    final companion = _Tool(
+      icon: Icons.chrome_reader_mode_outlined,
+      title: 'Mushaf & meaning',
+      detail: 'Tap a line to follow its translation.',
+      onTap: _companion,
+    );
+
+    Widget group(List<Widget> children) => GlassPanel(
+      floating: true,
+      child: Column(
+        children: [
+          for (final (i, child) in children.indexed) ...[
+            if (i > 0) const Divider(indent: 72),
+            child,
+          ],
+        ],
+      ),
+    );
     return AdaptiveSurface(
-      maxWidth: 620,
+      maxWidth: 980,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: glassAppBar(context, 'Study tools'),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
-          children: [
-            _PlanCover(summary: _plan, onTap: _openPlan),
-            const SizedBox(height: 18),
-            GlassPanel(
-              floating: true,
-              child: Column(
+        body: LayoutBuilder(
+          builder: (context, box) {
+            final wide = box.maxWidth >= 660;
+            if (!wide) {
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
                 children: [
-                  _Tool(
-                    icon: Icons.auto_stories_outlined,
-                    title: 'Memorisation',
-                    detail:
-                        'Start at $name ${widget.surah}:${widget.ayah} or review a passage.',
-                    onTap: () => _open(
-                      PracticePage(
-                        surah: widget.surah,
-                        ayah: widget.ayah,
-                        mushaf: widget.mushaf,
-                      ),
-                    ),
-                  ),
-                  const Divider(indent: 76),
-                  if (widget.scanPage != null) ...[
-                    _Tool(
-                      icon: Icons.menu_book_outlined,
-                      title: 'Page turns',
-                      detail:
-                          'Recall the next page from the last lines of your Mushaf.',
-                      onTap: _turn,
-                    ),
-                    const Divider(indent: 76),
-                  ],
-                  _Tool(
-                    icon: Icons.compare_rounded,
-                    title: 'Similar ayahs',
-                    detail:
-                        'Compare repeated phrases and practise what comes next.',
-                    onTap: () => _open(
-                      VerseParallels(
-                        mushaf: widget.mushaf,
-                        start: (widget.surah, widget.ayah),
-                        page:
-                            widget.scanPage ??
-                            PageAyahIndex.pageOfAyah(
-                              widget.surah,
-                              widget.ayah,
-                              mushaf: widget.mushaf,
-                            ),
-                      ),
-                    ),
-                  ),
-                  const Divider(indent: 76),
-                  _Tool(
-                    icon: Icons.draw_outlined,
-                    title: 'Reflections',
-                    detail:
-                        'Write and revisit your private notes on each ayah.',
-                    onTap: () => _open(
-                      ReflectionsPage(
-                        surah: widget.surah,
-                        ayah: widget.ayah,
-                        mushaf: widget.mushaf,
-                      ),
-                    ),
-                  ),
-                  const Divider(indent: 76),
-                  _Tool(
-                    icon: Icons.volunteer_activism_outlined,
-                    title: 'Quranic duas',
-                    detail:
-                        'Find a supplication by topic and save your favourites.',
-                    onTap: () => _open(DuasPage(mushaf: widget.mushaf)),
-                  ),
+                  cover,
+                  const SizedBox(height: 14),
+                  group([if (widget.scanPage != null) companion, ...tools]),
                 ],
-              ),
-            ),
-          ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 9,
+                  child: ListView(
+                    primary: false,
+                    padding: const EdgeInsets.fromLTRB(16, 6, 8, 24),
+                    children: [
+                      cover,
+                      const SizedBox(height: 14),
+                      group([
+                        widget.scanPage != null ? companion : tools.first,
+                      ]),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  flex: 11,
+                  child: ListView(
+                    primary: false,
+                    padding: const EdgeInsets.fromLTRB(8, 6, 16, 24),
+                    children: [
+                      group(widget.scanPage != null ? tools : tools.sublist(1)),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -206,11 +298,11 @@ class _Tool extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 12, 20),
+          padding: const EdgeInsets.fromLTRB(14, 15, 10, 15),
           child: Row(
             children: [
               GlassIcon(icon, size: 44),
-              const SizedBox(width: 15),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,8 +321,8 @@ class _Tool extends StatelessWidget {
                       detail,
                       style: TextStyle(
                         color: p.isDark ? p.muted : const Color(0xff615a50),
-                        fontSize: 14,
-                        height: 1.46,
+                        fontSize: 13,
+                        height: 1.42,
                       ),
                     ),
                   ],

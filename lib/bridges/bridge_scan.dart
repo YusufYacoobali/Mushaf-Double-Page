@@ -38,7 +38,18 @@ class BridgeScan extends StatelessWidget {
         : turn.continues
         ? 'Continues'
         : 'Starts at';
-    final portion = turn.fraction(reveal: reveal);
+    final window = turn.viewport(reveal: reveal);
+    final portion = window.bottom - window.top;
+    final alignment = portion == 1
+        ? 0.0
+        : (2 * window.top / (1 - portion) - 1).clamp(-1.0, 1.0);
+    final height = MediaQuery.sizeOf(context).height;
+    final compact = height <= 450;
+    // A tall ornamental opening can otherwise put the end of the cue
+    // below the reveal button in landscape. Preserve the whole text block,
+    // leaving room for both toolbars and the scan heading.
+    final fitOpening = compact && window.top > 0 && window.bottom < 1;
+    final openingHeight = (height - 225).clamp(135.0, 225.0);
     final ratio =
         AyahRectIndex.pageAspectRatio(edition.id, page) ?? edition.aspectRatio;
     final file = File('${directory.path}/${edition.id}/$page.webp');
@@ -60,7 +71,7 @@ class BridgeScan extends StatelessWidget {
         // opening it always provides access to the complete page.
         final viewport = ClipRect(
           child: Align(
-            alignment: reveal ? Alignment.topCenter : Alignment.bottomCenter,
+            alignment: Alignment(0, alignment),
             heightFactor: portion,
             child: _ink(image, inverted),
           ),
@@ -93,6 +104,7 @@ class BridgeScan extends StatelessWidget {
             ],
           ),
         );
+        if (compact) return viewport;
         return Column(
           children: [if (!reveal) gutter, viewport, if (reveal) gutter],
         );
@@ -168,7 +180,17 @@ class BridgeScan extends StatelessWidget {
                     ),
                   ),
                 ),
-                scan,
+                if (fitOpening)
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: openingHeight * ratio / portion,
+                      ),
+                      child: scan,
+                    ),
+                  )
+                else
+                  scan,
               ],
             ),
           ),

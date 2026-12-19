@@ -66,14 +66,22 @@ class _WelcomePageState extends State<WelcomePage>
           child: LayoutBuilder(
             builder: (context, bounds) {
               final wide =
-                  bounds.maxWidth >= 610 && bounds.maxWidth > bounds.maxHeight;
+                  bounds.maxWidth >= 540 && bounds.maxWidth > bounds.maxHeight;
               final short = bounds.maxHeight < 610;
               final art = ExcludeSemantics(
                 child: Center(
                   child: SizedBox.square(
                     dimension: math.min(
                       wide ? bounds.maxWidth * .43 : bounds.maxWidth * .94,
-                      math.min(480, bounds.maxHeight * (wide ? .92 : .4)),
+                      math.min(
+                        480,
+                        bounds.maxHeight *
+                            (wide
+                                ? .92
+                                : short
+                                ? .34
+                                : .4),
+                      ),
                     ),
                     child: WelcomeMushaf(animation: _arrival),
                   ),
@@ -118,7 +126,7 @@ class _WelcomePageState extends State<WelcomePage>
                       .22,
                       .63,
                       Text(
-                        'Choose from $count editions of the Mushaf. Turn your device sideways to read two pages side by side, just like the copy you read at home.',
+                        'Choose from $count editions to read offline. Turn your device sideways to see two pages side by side.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: palette.text.withValues(alpha: .84),
@@ -127,7 +135,7 @@ class _WelcomePageState extends State<WelcomePage>
                         ),
                       ),
                     ),
-                    SizedBox(height: short ? 19 : 32),
+                    SizedBox(height: short ? 12 : 30),
                     _arrive(
                       .27,
                       .72,
@@ -141,17 +149,21 @@ class _WelcomePageState extends State<WelcomePage>
                         ),
                       ),
                     ),
-                    SizedBox(height: short ? 12 : 19),
+                    SizedBox(height: short ? 8 : 19),
                     FilledButton(
                       key: const ValueKey('welcome-continue'),
                       onPressed: _continue,
                       style: FilledButton.styleFrom(
-                        backgroundColor: palette.text,
-                        foregroundColor: palette.scaffold,
-                        minimumSize: const Size(double.infinity, 56),
-                        padding: const EdgeInsets.symmetric(
+                        backgroundColor: palette.isDark
+                            ? palette.accent
+                            : const Color(0xFF155748),
+                        foregroundColor: palette.isDark
+                            ? palette.onAccent
+                            : Colors.white,
+                        minimumSize: Size(double.infinity, short ? 50 : 56),
+                        padding: EdgeInsets.symmetric(
                           horizontal: 20,
-                          vertical: 15,
+                          vertical: short ? 10 : 15,
                         ),
                         shape: const StadiumBorder(),
                       ),
@@ -180,6 +192,11 @@ class _WelcomePageState extends State<WelcomePage>
                     const SizedBox(height: 4),
                     TextButton.icon(
                       key: const ValueKey('read-without-download'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: palette.isDark
+                            ? palette.accent
+                            : const Color(0xFF155748),
+                      ),
                       onPressed: () =>
                           TranslationModal.readWithoutDownload(context),
                       icon: const Icon(Icons.auto_stories_outlined, size: 20),
@@ -191,9 +208,22 @@ class _WelcomePageState extends State<WelcomePage>
                   ],
                 ),
               );
-              final inset = bounds.maxWidth < 370 ? 20.0 : 30.0;
+              final inset = wide
+                  ? 16.0
+                  : bounds.maxWidth < 370
+                  ? 20.0
+                  : 30.0;
               final content = Padding(
-                padding: EdgeInsets.fromLTRB(inset, 0, inset, short ? 12 : 26),
+                padding: EdgeInsets.fromLTRB(
+                  inset,
+                  0,
+                  inset,
+                  wide
+                      ? 0
+                      : short
+                      ? 12
+                      : 26,
+                ),
                 child: copy,
               );
               if (wide) {
@@ -205,7 +235,7 @@ class _WelcomePageState extends State<WelcomePage>
                         Expanded(child: art),
                         Expanded(
                           child: SingleChildScrollView(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            padding: const EdgeInsets.symmetric(vertical: 8),
                             child: Center(child: content),
                           ),
                         ),

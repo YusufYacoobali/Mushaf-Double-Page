@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -124,4 +125,99 @@ class KhatmPlan extends KhatmDivision {
       ),
     );
   }
+}
+
+/// Confirmations are numbered assignments, not reader identities. The
+/// convention and count stay fixed while any of them are marked complete.
+class GroupPlan extends KhatmDivision {
+  const GroupPlan({required super.portions, required super.madani})
+    : checked = const {},
+      assert(portions >= 2 && portions <= 30);
+
+  GroupPlan._(int readers, bool madani, Set<int> marked)
+    : checked = Set.unmodifiable(marked),
+      super(portions: readers, madani: madani);
+
+  static const _key = 'group_khatm_v1';
+  final Set<int> checked;
+
+  GroupPlan toggle(int number) {
+    RangeError.checkValueInInterval(number, 1, portions);
+    final marks = {...checked};
+    if (!marks.add(number)) marks.remove(number);
+    return GroupPlan._(portions, madani, marks);
+  }
+
+  // A tab can be re-created while the previous tab is still saving.
+  // SharedPreferences exposes optimistic values before the host confirms
+  // them. Reads must wait for the write and its rollback, even after disposal.
+  static Future<void>? _pending;
+  static bool _needsReload = false;
+
+  static Future<T> _access<T>(
+    Future<T> Function(SharedPreferences) action,
+  ) async {
+    final previous = _pending;
+    final done = Completer<void>();
+    _pending = done.future;
+    try {
+      if (previous != null) await previous;
+      final prefs = await SharedPreferences.getInstance();
+      if (_needsReload) {
+        // A failed write can coincide with a failed cache refresh.
+        await prefs.reload();
+        _needsReload = false;
+      }
+      return await action(prefs);
+    } finally {
+      if (identical(_pending, done.future)) _pending = null;
+      done.complete();
+    }
+  }
+
+  /// A missing group can start with the default division. Editors must
+  /// distinguish it from unreadable progress before offering to replace it.
+  static Future<GroupPlan?> load({bool throwOnInvalid = false}) =>
+      _access((prefs) async {
+        final data = prefs.get(_key);
+        if (data == null) return null;
+        final circle = data is String ? _decode(data) : null;
+        if (circle == null && throwOnInvalid) {
+          throw const FormatException('Unreadable group reading');
+        }
+        return circle;
+      });
+
+  static GroupPlan? _decode(String data) {
+    try {
+      if (jsonDecode(data)
+          case {'readers': int n, 'madani': bool madani, 'checked': List marks}
+          when n >= 2 &&
+              n <= 30 &&
+              marks.length <= n &&
+              marks.every((v) => v is int && v >= 1 && v <= n)) {
+        return GroupPlan._(n, madani, marks.cast<int>().toSet());
+      }
+    } on FormatException {
+      return null;
+    }
+    return null;
+  }
+
+  Future<bool> save() => _access((prefs) async {
+    _needsReload = true;
+    final saved = await writePreference(
+      prefs,
+      () => prefs.setString(
+        _key,
+        jsonEncode({
+          'readers': portions,
+          'madani': madani,
+          'checked': checked.toList()..sort(),
+        }),
+      ),
+    );
+    _needsReload = !saved;
+    return saved;
+  });
 }

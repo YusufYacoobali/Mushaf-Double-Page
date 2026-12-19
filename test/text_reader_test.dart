@@ -192,6 +192,17 @@ void main() {
         isTrue,
       );
       await page(114, 1);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await open();
+      expect(find.text('114:1').hitTestable(), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'An-Nas'), findsOneWidget);
+      expect(
+        t
+            .widget<TranslationAyahRow>(find.byKey(const ValueKey((114, 1))))
+            .isFocused,
+        isTrue,
+      );
       expect(
         t
             .widget<IconButton>(
@@ -199,6 +210,20 @@ void main() {
             )
             .onPressed,
         isNull,
+      );
+      // The reference pin sets a new position within the same page.
+      await page(114, 2);
+      await tap(find.byTooltip('Resume from 114:2'));
+      expect(find.text('Reading position saved at 114:2'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await open();
+      expect(find.text('114:2').hitTestable(), findsOneWidget);
+      expect(
+        t
+            .widget<TranslationAyahRow>(find.byKey(const ValueKey((114, 2))))
+            .isFocused,
+        isTrue,
       );
       expect(await StorageManager.getMushaf(), other);
       expect(await StorageManager.getCurrentPage(), 127);

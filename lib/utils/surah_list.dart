@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mushaf_two_page/utils/surah_mapper.dart';
 
 import '../components/nav_tile.dart';
+import 'page_ayah_index.dart';
 import '../components/navigation_list_view.dart';
 
 class SurahList extends StatelessWidget {
@@ -23,6 +24,13 @@ class SurahList extends StatelessWidget {
   Widget build(BuildContext context) {
     final surahs = getSurahRanges(mushaf).where((s) => s.surah > 0).toList();
 
+    int? printed(SurahRange s) {
+      final page = PageAyahIndex.pageForSurah(s.surah, mushaf: mushaf);
+      return page == null
+          ? null
+          : PageAyahIndex.printedPage(page, mushaf: mushaf);
+    }
+
     return NavigationListView(
       storageKey: 'surahs-$mushaf',
       itemCount: surahs.length,
@@ -32,6 +40,7 @@ class SurahList extends StatelessWidget {
         width,
         surahs[index].name,
         englishTitle: surahs[index].english,
+        printedPage: printed(surahs[index]),
       ),
       itemBuilder: (_, i) {
         final surah = surahs[i];
@@ -40,6 +49,7 @@ class SurahList extends StatelessWidget {
           number: surah.surah,
           title: surah.name,
           englishTitle: surah.english,
+          printedPage: printed(surah),
           selected: surah.surah == currentSurah,
           onTap: () {
             Navigator.pop(context);

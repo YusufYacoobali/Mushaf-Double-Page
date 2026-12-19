@@ -129,8 +129,8 @@ void main() {
         );
         expect(find.text(lastText).hitTestable(), findsOneWidget);
       }
-      await tester.ensureVisible(find.byIcon(Icons.close_rounded));
-      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.ensureVisible(find.byTooltip('Close translation'));
+      await tester.tap(find.byTooltip('Close translation'));
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing);
       await tester.pumpWidget(const SizedBox());

@@ -77,6 +77,23 @@ class ComparedText {
     }
   }
 
+  /// A recall prompt stops before the first differing lexical word. Use the
+  /// source offsets on each side so the original marks are kept. A complete
+  /// verse is never used as a hint, even when one is a prefix of the other.
+  static (String, String)? commonOpening(ComparedText a, ComparedText b) {
+    var i = 0;
+    while (i < a.tokens.length &&
+        i < b.tokens.length &&
+        a.tokens[i] == b.tokens[i]) {
+      i++;
+    }
+    if (i == 0 || i == a.tokens.length || i == b.tokens.length) return null;
+    return (
+      a.text.substring(0, a.words[i].start).trimRight(),
+      b.text.substring(0, b.words[i].start).trimRight(),
+    );
+  }
+
   /// Longest common subsequence aligns words after insertions and skips.
   static (ComparedText, ComparedText) align(String first, String second) {
     final a = ComparedText(first), b = ComparedText(second);

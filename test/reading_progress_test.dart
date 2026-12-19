@@ -1,9 +1,42 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/progress/reading_progress_store.dart';
+import 'package:mushaf_two_page/progress/journey_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'simultaneous listening and reading increment only once across a leap day',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'reading_streak': 8,
+        'reading_last_active': '2024-2-28',
+      });
+      final day = DateTime(2024, 2, 29, 23, 59);
+      final results = await Future.wait([
+        for (var i = 0; i < 12; i++)
+          ReadingProgressStore.recordReadingActivity(now: day),
+      ]);
+      expect(results.nonNulls.single.streak, 9);
+      final next = DateTime(2024, 3, 1);
+      await Future.wait([
+        JourneyStore.recordPages(2),
+        ReadingProgressStore.recordReadingActivity(now: next),
+        JourneyStore.recordListen('1:7'),
+        ReadingProgressStore.recordReadingActivity(now: next),
+      ]);
+      final stats = await JourneyStore.load(now: next, refresh: true);
+      expect(stats.currentStreak, 10);
+      expect(stats.bestStreak, 10);
+      expect(stats.pagesOpened, 2);
+      expect(stats.ayahsListened, 1);
+      expect(stats.activityDates, {
+        DateTime.utc(2024, 2, 29),
+        DateTime.utc(2024, 3, 1),
+      });
+    },
+  );
 
   test('first reading activity starts a day streak', () async {
     SharedPreferences.setMockInitialValues({});

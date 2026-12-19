@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../utils/app_motion.dart';
 
@@ -25,7 +27,7 @@ class TasbeehCounter extends StatelessWidget {
           VoidCallback? tap,
         ) {
           final width = (62 * scale).clamp(48.0, double.infinity);
-          final height = (56 * scale).clamp(64.0, double.infinity);
+          final height = (83 * scale).clamp(48.0, 68.0);
           return Positioned(
             left: x * scale - (width - 62 * scale) / 2,
             top: 181 * scale - (height - 56 * scale) / 2,
@@ -47,7 +49,7 @@ class TasbeehCounter extends StatelessWidget {
                         padding: EdgeInsets.zero,
                         side: const BorderSide(color: Color(0xffac9873)),
                       ),
-                      icon: Icon(icon, size: 21 * scale),
+                      icon: Icon(icon, size: (21 * scale).clamp(18.0, 24.0)),
                     ),
                   ),
                   SizedBox(height: 3 * scale),
@@ -55,8 +57,9 @@ class TasbeehCounter extends StatelessWidget {
                     label,
                     textScaler: TextScaler.noScaling,
                     style: TextStyle(
-                      fontSize: 10 * scale,
-                      color: const Color(0xffd0c4af),
+                      fontSize: (12 * scale).clamp(10.5, 13.0),
+                      color: const Color(0xfffaf3e6),
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
@@ -130,7 +133,10 @@ class TasbeehCounter extends StatelessWidget {
                         onTap: onCount,
                         enableFeedback: false,
                         excludeFromSemantics: true,
-                        child: const SizedBox.expand(),
+                        child: const CustomPaint(
+                          painter: _Engraving(),
+                          child: SizedBox.expand(),
+                        ),
                       ),
                     ),
                   ),
@@ -142,6 +148,42 @@ class TasbeehCounter extends StatelessWidget {
       },
     ),
   );
+}
+
+/// Shallow two-tone relief on the physical counting button.
+class _Engraving extends CustomPainter {
+  const _Engraving();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(size.width / 178);
+    final petal = Path()
+      ..moveTo(0, 6)
+      ..lineTo(-12, 25)
+      ..lineTo(0, 49)
+      ..lineTo(12, 25)
+      ..close();
+    for (final color in [const Color(0xafffffff), const Color(0x88947b4e)]) {
+      canvas.save();
+      if (color == const Color(0xafffffff)) canvas.translate(0, 1.6);
+      final pen = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 1.5
+        ..color = color;
+      canvas.drawCircle(Offset.zero, 79, pen);
+      canvas.drawCircle(Offset.zero, 4, pen);
+      for (var i = 0; i < 8; i++) {
+        canvas.drawPath(petal, pen);
+        canvas.rotate(math.pi / 4);
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Engraving oldDelegate) => false;
 }
 
 class _CounterShell extends CustomPainter {
@@ -186,7 +228,7 @@ class _CounterShell extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xff454440), Color(0xff292a28), Color(0xff1d1e1d)],
+          colors: [Color(0xff366359), Color(0xff173c35), Color(0xff102a26)],
         ).createShader(const Rect.fromLTWH(0, 0, 340, 460)),
     );
     canvas.drawPath(

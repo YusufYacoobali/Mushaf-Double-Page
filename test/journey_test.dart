@@ -14,6 +14,128 @@ import 'package:mushaf_two_page/utils/app_palette.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  test('unreadable totals survive background activity unchanged', () async {
+    for (final value in [
+      'bad',
+      '[]',
+      '{"days":"broken"}',
+      '{"pages":"one"}',
+      3,
+    ]) {
+      SharedPreferences.setMockInitialValues({JourneyStore.storageKey: value});
+      await JourneyStore.recordPages(1);
+      await JourneyStore.recordTime(app: 12);
+      expect(await ReadingProgressStore.recordReadingActivity(), isNull);
+      await expectLater(JourneyStore.load(), throwsFormatException);
+      expect(
+        (await SharedPreferences.getInstance()).get(JourneyStore.storageKey),
+        value,
+      );
+    }
+  });
+
+  testWidgets('an unreadable Journey offers retry without resetting history', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({JourneyStore.storageKey: 'broken'});
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppPalette.emerald.toThemeData(),
+        home: const ProgressPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Try again'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(JourneyStore.storageKey), 'broken');
+    await prefs.setString(JourneyStore.storageKey, '{"pages":87}');
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('87'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+  });
+
+  test('calendar uses exact civil days and rejects rollover dates', () async {
+    SharedPreferences.setMockInitialValues({
+      JourneyStore.storageKey: jsonEncode({
+        'days': [
+          '2023-2-29',
+          '2024-02-29',
+          '2024-2-29',
+          '2024-3-1',
+          'bad',
+          null,
+        ],
+      }),
+    });
+    final stats = await JourneyStore.load();
+    expect(stats.activeDays, 2);
+    expect(stats.activityDates, {
+      DateTime.utc(2024, 2, 29),
+      DateTime.utc(2024, 3, 1),
+    });
+  });
+  testWidgets(
+    'month history survives rotation without deriving dates from streaks',
+    (tester) async {
+      final now = DateTime.now();
+      final previous = DateTime(now.year, now.month - 1);
+      SharedPreferences.setMockInitialValues({'reading_streak': 27});
+      await JourneyStore.recordDay(
+        now: DateTime(previous.year, previous.month, 2),
+      );
+      await JourneyStore.recordDay(
+        now: DateTime(previous.year, previous.month, 23),
+      );
+      await JourneyStore.recordDay(now: now);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppPalette.emerald.toThemeData(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.8)),
+            child: child!,
+          ),
+          home: const ProgressPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1 active day'), findsOneWidget);
+      IconButton button(String label) => tester.widget(
+        find.widgetWithIcon(
+          IconButton,
+          label == 'Next month'
+              ? Icons.chevron_right_rounded
+              : Icons.chevron_left_rounded,
+        ),
+      );
+      expect(button('Next month').onPressed, isNull);
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 active days'), findsOneWidget);
+      expect(button('Previous month').onPressed, isNull);
+      expect(
+        find.bySemanticsLabel(RegExp('Active dates, 2, 23')),
+        findsOneWidget,
+      );
+      tester.view.physicalSize = const Size(844, 390);
+      await tester.pumpAndSettle();
+      expect(find.text('2 active days'), findsOneWidget);
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 active day'), findsOneWidget);
+      await tester.tap(find.byTooltip('About these numbers'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('90%'), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
   test('concurrent activity persists every event and distinct reach', () async {
     await Future.wait([
       for (var i = 0; i < 25; i++) JourneyStore.recordPages(2),

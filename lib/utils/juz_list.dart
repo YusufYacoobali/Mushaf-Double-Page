@@ -5,6 +5,9 @@ import '../components/nav_tile.dart';
 import '../components/navigation_list_view.dart';
 import 'app_motion.dart';
 import 'juz_mapper.dart';
+import 'juz_quarters.dart';
+import 'surah_mapper.dart';
+import '../models/mushaf_edition.dart';
 import 'page_ayah_index.dart';
 
 class JuzList extends StatefulWidget {
@@ -14,10 +17,12 @@ class JuzList extends StatefulWidget {
     required this.mushaf,
     this.currentJuz,
     this.onJumpToSurah,
+    this.onJumpToAyah,
   });
 
   final void Function(int) onJump;
   final void Function(int surah, int page)? onJumpToSurah;
+  final void Function(int surah, int ayah)? onJumpToAyah;
   final String mushaf;
   final int? currentJuz;
 
@@ -27,6 +32,27 @@ class JuzList extends StatefulWidget {
 
 class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
   int? expanded;
+  final _openSection = GlobalKey();
+
+  // Keep the tapped Juz and its divisions together if the viewport permits it.
+  void _revealQuarters() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final section = _openSection.currentContext;
+      if (!mounted || expanded == null || section == null) return;
+      final scroll = Scrollable.of(section);
+      final viewport = scroll.context.findRenderObject()! as RenderBox;
+      final box = section.findRenderObject()! as RenderBox;
+      final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+      if (top >= 0 && top + box.size.height <= viewport.size.height) return;
+      if (scroll.position.isScrollingNotifier.value) return;
+      Scrollable.ensureVisible(
+        section,
+        duration: AppMotion.duration(context, false),
+        curve: AppMotion.curve,
+      );
+    });
+  }
+
   static const fractions = ['¼', '½', '¾'];
 
   late final _motion = AnimationController(
@@ -49,8 +75,11 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
       expanded = expanded == juz ? null : juz;
       if (AppMotion.reduced(context)) {
         _motion.value = 1;
+        if (expanded != null) _revealQuarters();
       } else {
-        _motion.forward(from: 0);
+        _motion.forward(from: 0).then((_) {
+          if (mounted && expanded != null) _revealQuarters();
+        });
       }
     });
   }
@@ -67,7 +96,24 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
+  List<VerseReference> _quarters(int juz) =>
+      (MushafEdition.of(widget.mushaf).isMadani
+      ? madaniJuzQuarters
+      : indopakJuzQuarters)[juz - 1];
+
+  String _reference(int juz, int quarter) {
+    final (surah, ayah) = _quarters(juz)[quarter - 1];
+    return '${surahNameFromNumber(surah, widget.mushaf)} · $surah:$ayah';
+  }
+
   Future<void> jump(int juz, int quarter) async {
+    final exact = widget.onJumpToAyah;
+    if (exact != null) {
+      final (surah, ayah) = _quarters(juz)[quarter - 1];
+      Navigator.pop(context);
+      exact(surah, ayah);
+      return;
+    }
     await PageAyahIndex.ensureLoaded(widget.mushaf);
     if (!mounted) return;
     final target = juzDestination(juz, quarter, widget.mushaf);
@@ -92,14 +138,22 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
             context,
             width,
             'Juz ${i + 1}',
+            englishTitle: _reference(i + 1, 1),
             trailingWidth: 48,
           ),
         );
-        final childrenHeight = fractions.fold(
-          0.0,
-          (sum, fraction) =>
-              sum + NavTile.extentFor(context, width - 12, '$fraction Juz'),
-        );
+        final childrenHeight = List.generate(30, (i) {
+          double height = 0;
+          for (var q = 0; q < fractions.length; q++) {
+            height += NavTile.extentFor(
+              context,
+              width - 12,
+              '${fractions[q]} Juz',
+              englishTitle: _reference(i + 1, q + 2),
+            );
+          }
+          return height;
+        });
         return AnimatedBuilder(
           animation: _motion,
           builder: (context, _) => NavigationListView(
@@ -107,7 +161,7 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
             itemCount: headers.length,
             initialIndex: (widget.currentJuz ?? 1) - 1,
             itemExtentBuilder: (context, width, index) =>
-                headers[index] + _openness(index) * childrenHeight,
+                headers[index] + _openness(index) * childrenHeight[index],
             itemBuilder: (context, index) => _section(index),
           ),
         );
@@ -120,11 +174,13 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
     final open = expanded == juz;
     final progress = _openness(index);
     return Column(
+      key: open ? _openSection : null,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         NavTile(
           number: juz,
           title: 'Juz $juz',
+          englishTitle: _reference(juz, 1),
           selected: juz == widget.currentJuz,
           onTap: () => jump(juz, 1),
           trailing: SizedBox(
@@ -135,7 +191,12 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
               tooltip: '${open ? "Hide" : "Show"} quarters of Juz $juz',
               icon: Transform.rotate(
                 angle: math.pi * progress,
-                child: const Icon(Icons.expand_more),
+                child: Icon(
+                  Icons.expand_more,
+                  color: juz == widget.currentJuz
+                      ? const Color(0xffefd398)
+                      : null,
+                ),
               ),
               onPressed: () => _toggle(juz),
             ),
@@ -179,6 +240,7 @@ class _JuzListState extends State<JuzList> with SingleTickerProviderStateMixin {
             number: i + 2,
             badgeText: fractions[i],
             title: '${fractions[i]} Juz',
+            englishTitle: _reference(juz, i + 2),
             onTap: () => jump(juz, i + 2),
           ),
         ),

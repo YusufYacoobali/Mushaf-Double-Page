@@ -107,100 +107,216 @@ class _DuasPageState extends State<DuasPage> {
     },
   );
 
-  Future<void> _open(QuranDua dua, String citation) async {
+  String _citation(QuranDua dua) =>
+      '${surahNameFromNumber(dua.surah, widget.mushaf)} · ${dua.reference}';
+
+  // Freeze a session's order so removing a favourite never swaps the dua under
+  // the reader. A new session always reflects the current collection.
+  Future<void> _open(QuranDua dua) async {
+    final topic = DuaTopic.values.firstWhere((t) => t.duas.contains(dua));
+    final session = _onlyFavourites
+        ? [
+            for (final t in DuaTopic.values)
+              for (final d in t.duas)
+                if (_favourites.value.contains(d.id)) d,
+          ]
+        : topic.duas;
+    var index = session.indexOf(dua);
+    if (index < 0) return;
     final read = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => DuaReading(
-          dua: dua,
-          citation: citation,
-          favourite: _heart(dua),
-          source: _source,
-          onSourceChanged: (source) => _source = source,
+        builder: (_) => StatefulBuilder(
+          builder: (context, update) {
+            final current = session[index];
+            return DuaReading(
+              key: ValueKey(current.id),
+              dua: current,
+              citation: _citation(current),
+              favourite: _heart(current),
+              source: _source,
+              onSourceChanged: (source) => _source = source,
+              collection: _onlyFavourites ? 'Favourites' : topic.label,
+              sequence: '${index + 1} of ${session.length}',
+              previous: index > 0 ? () => update(() => index--) : null,
+              next: index < session.length - 1
+                  ? () => update(() => index++)
+                  : null,
+            );
+          },
         ),
       ),
     );
     if (mounted && read == true) {
-      Navigator.pop(context, (dua.surah, dua.first));
+      final current = session[index];
+      Navigator.pop(context, (current.surah, current.first));
     }
   }
 
   @override
   Widget build(BuildContext context) => AdaptiveSurface(
-    maxWidth: 680,
+    maxWidth: 960,
     child: Builder(
-      builder: (context) => Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: glassAppBar(context, 'Quranic duas'),
-        body: Column(
-          children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Row(
+      builder: (context) {
+        final wide =
+            MediaQuery.sizeOf(context).width >= 640 &&
+            MediaQuery.textScalerOf(context).scale(14) <= 22;
+        return Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: glassAppBar(context, 'Quranic duas'),
+          body: wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 36,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 0, 18),
+                        primary: false,
+                        child: GlassPanel(
+                          child: ValueListenableBuilder(
+                            valueListenable: _favourites,
+                            builder: (context, favourites, _) => Column(
+                              children: [
+                                _category(
+                                  context,
+                                  'All',
+                                  Icons.apps_rounded,
+                                  DuaTopic.values.fold<int>(
+                                    0,
+                                    (total, t) => total + t.duas.length,
+                                  ),
+                                ),
+                                _category(
+                                  context,
+                                  'Favourites',
+                                  Icons.favorite_border_rounded,
+                                  favourites.length,
+                                  favourites: true,
+                                ),
+                                const Divider(indent: 14, endIndent: 14),
+                                for (final topic in DuaTopic.values)
+                                  _category(
+                                    context,
+                                    topic.label,
+                                    _icon(topic),
+                                    topic.duas.length,
+                                    topic: topic,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(flex: 64, child: _list()),
+                  ],
+                )
+              : Column(
+                  children: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        children: [
+                          _filter(context, 'All'),
+                          _filter(context, 'Favourites', favourites: true),
+                          for (final topic in DuaTopic.values)
+                            _filter(context, topic.label, topic: topic),
+                        ],
+                      ),
+                    ),
+                    Expanded(child: _list()),
+                  ],
+                ),
+        );
+      },
+    ),
+  );
+
+  IconData _icon(DuaTopic topic) => switch (topic) {
+    DuaTopic.guidance => Icons.explore_outlined,
+    DuaTopic.ease => Icons.spa_outlined,
+    DuaTopic.family => Icons.people_outline_rounded,
+    DuaTopic.forgiveness => Icons.wb_twilight_rounded,
+    DuaTopic.protection => Icons.shield_outlined,
+    DuaTopic.goodness => Icons.volunteer_activism_outlined,
+  };
+
+  Widget _category(
+    BuildContext context,
+    String label,
+    IconData icon,
+    int count, {
+    DuaTopic? topic,
+    bool favourites = false,
+  }) {
+    final p = AppPalette.of(context);
+    final active = _topic == topic && _onlyFavourites == favourites;
+    return ListTile(
+      selected: active,
+      selectedColor: p.onAccent,
+      selectedTileColor: p.accent,
+      leading: Icon(icon, size: 20),
+      minLeadingWidth: 18,
+      horizontalTitleGap: 10,
+      minTileHeight: 48,
+      title: Text(
+        label,
+        style: TextStyle(
+          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+        ),
+      ),
+      trailing: Text('$count'),
+      onTap: () => setState(() {
+        _topic = topic;
+        _onlyFavourites = favourites;
+      }),
+    );
+  }
+
+  Widget _list() => ValueListenableBuilder(
+    valueListenable: _favourites,
+    builder: (context, favourites, _) {
+      final groups = {
+        for (final topic in DuaTopic.values)
+          if (_topic == null || _topic == topic)
+            topic: [
+              for (final dua in topic.duas)
+                if (!_onlyFavourites || favourites.contains(dua.id)) dua,
+            ],
+      };
+      return ListView(
+        key: ValueKey((_topic, _onlyFavourites)),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+        children: [
+          if (_onlyFavourites && favourites.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 12),
+              child: Column(
                 children: [
-                  _filter(context, 'All'),
-                  _filter(context, 'Favourites', favourites: true),
-                  for (final topic in DuaTopic.values)
-                    _filter(context, topic.label, topic: topic),
+                  const GlassIcon(Icons.favorite_border_rounded, size: 58),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Tap the heart beside a dua to keep it here.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () => setState(() => _onlyFavourites = false),
+                    child: const Text('Browse all duas'),
+                  ),
                 ],
               ),
             ),
-            Expanded(
-              child: ValueListenableBuilder(
-                valueListenable: _favourites,
-                builder: (context, favourites, _) {
-                  final groups = {
-                    for (final topic in DuaTopic.values)
-                      if (_topic == null || _topic == topic)
-                        topic: [
-                          for (final dua in topic.duas)
-                            if (!_onlyFavourites || favourites.contains(dua.id))
-                              dua,
-                        ],
-                  };
-                  return ListView(
-                    key: ValueKey((_topic, _onlyFavourites)),
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
-                    children: [
-                      if (_onlyFavourites && favourites.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 40,
-                            horizontal: 12,
-                          ),
-                          child: Column(
-                            children: [
-                              const GlassIcon(
-                                Icons.favorite_border_rounded,
-                                size: 58,
-                              ),
-                              const SizedBox(height: 16),
-                              const Text(
-                                'Tap the heart beside a dua to keep it here.',
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 12),
-                              TextButton(
-                                onPressed: () =>
-                                    setState(() => _onlyFavourites = false),
-                                child: const Text('Browse all duas'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      for (final group in groups.entries)
-                        if (group.value.isNotEmpty)
-                          _group(context, group.key, group.value),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
+          for (final group in groups.entries)
+            if (group.value.isNotEmpty) _group(context, group.key, group.value),
+        ],
+      );
+    },
   );
 
   Widget _filter(
@@ -253,14 +369,22 @@ class _DuasPageState extends State<DuasPage> {
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
             child: Semantics(
               header: true,
-              child: Text(
-                topic.label,
-                style: TextStyle(
-                  color: palette.text,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -.4,
-                ),
+              child: Row(
+                children: [
+                  Icon(_icon(topic), color: palette.accent, size: 21),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      topic.label,
+                      style: TextStyle(
+                        color: palette.text,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -.4,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -281,15 +405,14 @@ class _DuasPageState extends State<DuasPage> {
   }
 
   Widget _row(AppPalette palette, QuranDua dua) {
-    final name = surahNameFromNumber(dua.surah, widget.mushaf);
-    final citation = '$name · ${dua.reference}';
+    final citation = _citation(dua);
     return Row(
       children: [
         const SizedBox(width: 4),
         _heart(dua),
         Expanded(
           child: InkWell(
-            onTap: () => _open(dua, citation),
+            onTap: () => _open(dua),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(4, 15, 12, 15),
               child: Row(

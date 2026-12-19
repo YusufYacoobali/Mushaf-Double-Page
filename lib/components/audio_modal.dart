@@ -1,21 +1,33 @@
-import 'glass.dart';
-import 'package:mushaf_two_page/utils/app_motion.dart';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:mushaf_two_page/logic/quran_audio_controller.dart';
-import 'package:mushaf_two_page/models/quran_audio.dart';
-import 'package:mushaf_two_page/utils/app_palette.dart';
-import 'package:mushaf_two_page/utils/audio_preferences.dart';
+
+import '../logic/quran_audio_controller.dart';
+import '../models/quran_audio.dart';
+import '../utils/app_motion.dart';
+import '../utils/app_palette.dart';
+import '../utils/audio_library.dart';
+import '../utils/audio_preferences.dart';
+import 'glass.dart';
+
+part 'audio/audio_pickers.dart';
+part 'audio/audio_player_panel.dart';
+part 'audio/audio_saved.dart';
+
+const _jade = Color(0xff18453e);
+const _gold = Color(0xffefd398);
+
+Future<T?> _audioSheet<T>(BuildContext context, Widget child) =>
+    showModalBottomSheet<T>(
+      context: context,
+      sheetAnimationStyle: AppMotion.style(context),
+      constraints: const BoxConstraints(maxWidth: 820),
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => child,
+    );
 
 class AudioModal extends StatefulWidget {
-  final int initialSurah;
-  final QuranAudioController? controller;
-
-  /// Ayah range to pre-select (the ayahs on the current page). When provided,
-  /// the modal opens in Range mode with these values. Ignored if audio is
-  /// already playing (the active plan is shown instead).
-  final int? initialFromAyah;
-  final int? initialToAyah;
-
   const AudioModal({
     super.key,
     required this.initialSurah,
@@ -24,19 +36,20 @@ class AudioModal extends StatefulWidget {
     this.controller,
   });
 
+  final int initialSurah;
+  final int? initialFromAyah;
+  final int? initialToAyah;
+  final QuranAudioController? controller;
+
   static void show(
     BuildContext context, {
     required int initialSurah,
     int? initialFromAyah,
     int? initialToAyah,
   }) {
-    showModalBottomSheet(
-      sheetAnimationStyle: AppMotion.style(context),
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => AudioModal(
+    _audioSheet<void>(
+      context,
+      AudioModal(
         initialSurah: initialSurah,
         initialFromAyah: initialFromAyah,
         initialToAyah: initialToAyah,
@@ -49,7 +62,7 @@ class AudioModal extends StatefulWidget {
 }
 
 class _AudioModalState extends State<AudioModal> {
-  static const List<int> _repeatOptions = [1, 3, 5, 10];
+  static const _counts = [1, 3, 5, 10, null];
 
   Reciter _reciter = quranReciters.first;
   late int _surah;
@@ -58,74 +71,77 @@ class _AudioModalState extends State<AudioModal> {
   int? _repeatCount = 10;
   AudioRepeatMode _repeatMode = AudioRepeatMode.range;
   AudioSourceMode _sourceMode = AudioSourceMode.range;
-  List<int>? _ayahOptions;
-  int? _ayahOptionsSurah;
-  bool _preferencesReady = false;
-  List<int> _surahQueue = [];
-
-  @override
-  void initState() {
-    super.initState();
-    // The location always follows the page the reader is currently viewing.
-    // Saved preferences restore the reciter/repeat choices, not an old surah.
-    _surah = widget.initialSurah.clamp(1, 114).toInt();
-    final maxAyah = quranAyahCounts[_surah - 1];
-    if (widget.initialFromAyah != null && widget.initialToAyah != null) {
-      _fromAyah = widget.initialFromAyah!.clamp(1, maxAyah).toInt();
-      _toAyah = widget.initialToAyah!.clamp(_fromAyah, maxAyah).toInt();
-      _sourceMode = AudioSourceMode.range;
-    } else {
-      _toAyah = _ayahCount.clamp(1, 7).toInt();
-    }
-    _restorePreferences();
-  }
+  List<int> _queue = [];
+  bool _ready = false;
 
   QuranAudioController get _controller =>
       widget.controller ?? QuranAudioController.instance;
 
-  int get _ayahCount => quranAyahCounts[_surah - 1];
+  @override
+  void initState() {
+    super.initState();
+    _restore();
+  }
 
-  Future<void> _restorePreferences() async {
-    final saved = await AudioPreferences.load();
+  void _currentPage() {
+    _surah = widget.initialSurah.clamp(1, 114);
+    final count = quranAyahCounts[_surah - 1];
+    _fromAyah = (widget.initialFromAyah ?? 1).clamp(1, count);
+    _toAyah = (widget.initialToAyah ?? 7).clamp(_fromAyah, count);
+    _sourceMode = AudioSourceMode.range;
+  }
+
+  Future<void> _restore() async {
+    AudioPreferencesData? saved;
+    try {
+      saved = await AudioPreferences.load();
+    } catch (_) {
+      // A damaged local preference must not block playback.
+    }
     if (!mounted) return;
+    _currentPage();
     if (saved != null) {
-      _reciter = quranReciters.firstWhere(
-        (reciter) => reciter.id == saved.reciterId,
-        orElse: () => quranReciters.first,
-      );
-      _repeatCount = saved.repeatCount == null
-          ? null
-          : _repeatOptions.contains(saved.repeatCount)
+      final id = saved.reciterId;
+      _reciter =
+          quranReciters.where((r) => r.id == id).firstOrNull ??
+          quranReciters.first;
+      _repeatCount = _counts.contains(saved.repeatCount)
           ? saved.repeatCount
           : 10;
       _repeatMode = saved.repeatMode;
-      _surahQueue = List.of(saved.surahQueue);
+      _queue = saved.surahQueue;
       if (saved.surah == _surah && widget.initialFromAyah == null) {
-        final maxAyah = quranAyahCounts[_surah - 1];
-        _fromAyah = saved.fromAyah.clamp(1, maxAyah).toInt();
-        _toAyah = saved.toAyah.clamp(_fromAyah, maxAyah).toInt();
-        _sourceMode = saved.sourceMode;
+        final count = quranAyahCounts[_surah - 1];
+        _fromAyah = saved.fromAyah.clamp(1, count);
+        _toAyah = saved.toAyah.clamp(_fromAyah, count);
+        if (saved.sourceMode != AudioSourceMode.playlist || _queue.isNotEmpty) {
+          _sourceMode = saved.sourceMode;
+        }
       }
     }
     final active = _controller.plan;
     if (active != null &&
         (_controller.hasActivePlayback || _controller.preparing)) {
-      _reciter = active.reciter;
-      _surah = active.surah;
-      _fromAyah = active.fromAyah;
-      _toAyah = active.toAyah;
-      _repeatCount = active.repeatCount;
-      _repeatMode = active.repeatMode;
-      _sourceMode = active.sourceMode;
-      if (active.sourceMode == AudioSourceMode.playlist) {
-        _surahQueue = List.of(active.surahQueue);
-      }
+      _apply(active);
     }
-    setState(() => _preferencesReady = true);
-    _warmAyahOptions();
+    setState(() => _ready = true);
   }
 
-  void _persistPreferences() {
+  void _apply(AudioPlaybackPlan selection) {
+    _reciter = selection.reciter;
+    _surah = selection.surah;
+    _fromAyah = selection.fromAyah;
+    _toAyah = selection.toAyah;
+    _sourceMode = selection.sourceMode;
+    _repeatCount = selection.repeatCount;
+    _repeatMode = selection.repeatMode;
+    if (_sourceMode == AudioSourceMode.playlist) {
+      _queue = selection.effectiveSurahs;
+    }
+  }
+
+  void _edit(VoidCallback change) {
+    setState(change);
     AudioPreferences.save(
       AudioPreferencesData(
         reciterId: _reciter.id,
@@ -135,789 +151,445 @@ class _AudioModalState extends State<AudioModal> {
         repeatCount: _repeatCount,
         repeatMode: _repeatMode,
         sourceMode: _sourceMode,
-        surahQueue: List.of(_surahQueue),
+        surahQueue: _queue,
       ),
     ).ignore();
   }
 
-  AudioPlaybackPlan get _plan {
-    return AudioPlaybackPlan(
-      reciter: _reciter,
-      surah: _surah,
-      fromAyah: _fromAyah,
-      toAyah: _toAyah,
-      repeatCount: _repeatCount,
-      repeatMode: _repeatMode,
-      sourceMode: _sourceMode,
-      surahQueue: List.unmodifiable(_surahQueue),
+  AudioPlaybackPlan get _plan => AudioPlaybackPlan(
+    reciter: _reciter,
+    surah: _surah,
+    fromAyah: _fromAyah,
+    toAyah: _toAyah,
+    repeatCount: _repeatCount,
+    repeatMode: _repeatMode,
+    sourceMode: _sourceMode,
+    surahQueue: List.unmodifiable(_queue),
+  );
+
+  Future<void> _chooseReciter() async {
+    final value = await _audioSheet<Reciter>(
+      context,
+      _Reciters(selected: _reciter),
     );
+    if (mounted && value != null) _edit(() => _reciter = value);
   }
 
-  void _setSurah(int surah) {
-    setState(() {
-      _surah = surah;
+  Future<void> _chooseSurah() async {
+    final value = await _audioSheet<int>(context, _Surahs(selected: _surah));
+    if (!mounted || value == null || value == _surah) return;
+    _edit(() {
+      _surah = value;
       _fromAyah = 1;
-      _toAyah = quranAyahCounts[surah - 1].clamp(1, 7).toInt();
-      _ayahOptions = null;
-      _ayahOptionsSurah = null;
+      _toAyah = math.min(7, quranAyahCounts[value - 1]);
     });
-    _persistPreferences();
-    _warmAyahOptions();
   }
 
-  void _setFromAyah(int ayah) {
-    setState(() {
-      _fromAyah = ayah;
-      if (_toAyah < _fromAyah) {
-        _toAyah = _fromAyah;
-      }
+  Future<void> _chooseQueue() async {
+    final value = await _audioSheet<List<int>>(
+      context,
+      _QueuePicker(initial: _queue.isEmpty ? [_surah] : _queue),
+    );
+    if (!mounted || value == null) return;
+    _edit(() {
+      _queue = value;
+      _sourceMode = AudioSourceMode.playlist;
     });
-    _persistPreferences();
   }
 
-  void _setToAyah(int ayah) {
-    setState(() {
-      _toAyah = ayah;
-      if (_fromAyah > _toAyah) {
-        _fromAyah = _toAyah;
-      }
+  Future<void> _chooseRange() async {
+    final value = await _audioSheet<(int, int)>(
+      context,
+      _RangePicker(plan: _plan),
+    );
+    if (!mounted || value == null) return;
+    _edit(() {
+      _fromAyah = value.$1;
+      _toAyah = value.$2;
     });
-    _persistPreferences();
   }
 
-  void _warmAyahOptions() {
-    WidgetsBinding.instance.addPostFrameCallback((_) => _ensureAyahOptions());
-  }
-
-  void _ensureAyahOptions() {
-    if (!mounted) return;
-    if (_ayahOptionsSurah == _surah && _ayahOptions != null) return;
-
-    final options = [for (var ayah = 1; ayah <= _ayahCount; ayah++) ayah];
-    setState(() {
-      _ayahOptions = options;
-      _ayahOptionsSurah = _surah;
-    });
+  Future<void> _saved() async {
+    final value = await _audioSheet<AudioPlaybackPlan>(
+      context,
+      _SavedAudio(selection: _plan),
+    );
+    if (mounted && value != null) _edit(() => _apply(value));
   }
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
-
-    if (!_preferencesReady) {
-      return SizedBox(
+    final p = AppPalette.of(context);
+    if (!_ready) {
+      return const SizedBox(
         height: 220,
-        child: Center(
-          child: CircularProgressIndicator(
-            color: palette.accent,
-            strokeWidth: 2.5,
-          ),
-        ),
+        child: Center(child: CircularProgressIndicator()),
       );
     }
-
     return GlassSheet(
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 9, 16, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: palette.border,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final wide = box.maxWidth >= 580;
+            final plan = _plan;
+            final source = _source(p, plan);
+            final player = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _repeat(p),
+                const SizedBox(height: 12),
+                _PlayerPanel(
+                  controller: _controller,
+                  selection: plan,
+                  onRestore: (plan) => _edit(() => _apply(plan)),
                 ),
+              ],
+            );
+            return SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                wide ? 20 : 16,
+                6,
+                wide ? 20 : 16,
+                14,
               ),
-              const SizedBox(height: 8),
-              Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                const GlassIcon(Icons.headphones_rounded),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Audio',
-                      style: TextStyle(
-                        color: palette.surfaceText,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w800,
-                      ),
+                  _Heading(
+                    title: 'Recitation',
+                    action: TextButton.icon(
+                      icon: const Icon(Icons.bookmarks_outlined, size: 18),
+                      label: const Text('Saved'),
+                      onPressed: _saved,
                     ),
                   ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.close_rounded, color: palette.surfaceText),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _compactSelect<Reciter>(
-                      palette: palette,
-                      icon: Icons.person_outline_rounded,
-                      value: _reciter,
-                      items: quranReciters,
-                      label: (reciter) => reciter.name,
-                      menuWidth: (MediaQuery.sizeOf(context).width - 32)
-                          .clamp(240.0, 360.0)
-                          .toDouble(),
-                      onChanged: (reciter) {
-                        setState(() => _reciter = reciter);
-                        _persistPreferences();
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _compactSelect<int>(
-                      palette: palette,
-                      icon: Icons.menu_book_outlined,
-                      value: _surah,
-                      items: [for (var i = 1; i <= 114; i++) i],
-                      label: (surah) =>
-                          '$surah. ${quranSurahs[surah - 1].name}',
-                      onChanged: _setSurah,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _compactSelect<AudioSourceMode>(
-                      palette: palette,
-                      icon: Icons.playlist_play_rounded,
-                      value: _sourceMode,
-                      items: AudioSourceMode.values,
-                      label: (mode) => switch (mode) {
-                        AudioSourceMode.range => 'Ayah range',
-                        AudioSourceMode.surah => 'Full surah',
-                        AudioSourceMode.playlist => 'Surah queue',
-                      },
-                      onChanged: (mode) {
-                        if (mode == AudioSourceMode.playlist) {
-                          _showSurahQueue();
-                          return;
-                        }
-                        setState(() => _sourceMode = mode);
-                        _persistPreferences();
-                        if (mode == AudioSourceMode.range) _warmAyahOptions();
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _compactAction(
-                      palette: palette,
-                      icon: _sourceMode == AudioSourceMode.playlist
-                          ? Icons.playlist_play_rounded
-                          : Icons.format_list_numbered_rounded,
-                      label: _sourceMode == AudioSourceMode.playlist
-                          ? '${_surahQueue.length} surahs · Edit'
-                          : _sourceMode == AudioSourceMode.surah
-                          ? 'All ayahs'
-                          : 'Ayah $_fromAyah-$_toAyah',
-                      onTap: _sourceMode == AudioSourceMode.playlist
-                          ? _showSurahQueue
-                          : _showAyahRangePicker,
-                      enabled: _sourceMode != AudioSourceMode.surah,
-                    ),
-                  ),
-                ],
-              ),
-              if (_sourceMode == AudioSourceMode.playlist)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(
-                    'Your queue plays in selection order. Playback starts with the first recording while the next ayahs download.',
-                    style: TextStyle(
-                      color: palette.surfaceMuted,
-                      fontSize: 12,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 10),
-              Divider(height: 1, color: palette.border.withValues(alpha: .8)),
-              const SizedBox(height: 10),
-              _compactSelect<AudioRepeatMode>(
-                palette: palette,
-                icon: Icons.repeat_rounded,
-                value: _repeatMode,
-                items: AudioRepeatMode.values,
-                label: (mode) => mode == AudioRepeatMode.range
-                    ? (_sourceMode == AudioSourceMode.playlist
-                          ? 'Repeat entire queue'
-                          : 'Range repeat')
-                    : 'Verse repeat',
-                onChanged: (mode) {
-                  setState(() => _repeatMode = mode);
-                  _persistPreferences();
-                },
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 44,
-                child: Row(
-                  children: [
-                    for (final count in <int?>[..._repeatOptions, null]) ...[
-                      Expanded(child: _repeatChoice(palette, count: count)),
-                      if (count != null) const SizedBox(width: 7),
-                    ],
+                  const SizedBox(height: 6),
+                  if (wide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: source),
+                        const SizedBox(width: 20),
+                        Expanded(child: player),
+                      ],
+                    )
+                  else ...[
+                    source,
+                    const SizedBox(height: 16),
+                    player,
                   ],
-                ),
+                ],
               ),
-              const SizedBox(height: 10),
-              AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) {
-                  final controller = _controller;
-                  return _compactPlayer(palette, controller);
-                },
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _compactPlayer(AppPalette palette, QuranAudioController controller) {
-    final editedPlan = _plan;
-    final isThisPlan = editedPlan.matches(controller.plan);
-    final isPlaying = isThisPlan && controller.playing;
-    final hasActiveAudio = controller.preparing || controller.hasActivePlayback;
-    final canResume = isThisPlan && controller.paused;
-    final canRetry =
-        isThisPlan && controller.phase == QuranPlaybackPhase.failed;
-    final isPreparing =
-        isThisPlan && controller.preparing && !controller.paused;
-
+  Widget _source(AppPalette p, AudioPlaybackPlan plan) {
+    final range = _sourceMode == AudioSourceMode.range;
+    final playlist = _sourceMode == AudioSourceMode.playlist;
+    final canReset =
+        widget.initialFromAyah != null &&
+        (!range ||
+            widget.initialSurah != _surah ||
+            widget.initialFromAyah != _fromAyah ||
+            widget.initialToAyah != _toAyah);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (controller.downloadState.active) ...[
-          LinearProgressIndicator(
-            value: controller.downloadState.progress,
-            minHeight: 4,
-            borderRadius: BorderRadius.circular(99),
-            backgroundColor: palette.accentSoft,
-            color: palette.accent,
+        _Options(
+          labels: const ['Ayahs', 'Surah', 'Queue'],
+          selected: _sourceMode.index,
+          choose: (index) {
+            final mode = AudioSourceMode.values[index];
+            if (mode == AudioSourceMode.playlist) {
+              _chooseQueue();
+            } else {
+              _edit(() => _sourceMode = mode);
+            }
+          },
+        ),
+        const SizedBox(height: 12),
+        Material(
+          color: p.surfaceRaised,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: p.border),
           ),
-          const SizedBox(height: 7),
-        ],
-        if (controller.error != null) ...[
-          Text(
-            controller.error!,
-            style: const TextStyle(
-              color: Color(0xFF9E1B1B),
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          Wrap(
-            spacing: 8,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
             children: [
-              TextButton(
-                onPressed: controller.retry,
-                child: const Text('Retry'),
+              _row(
+                p,
+                Icons.mic_none_rounded,
+                'Reciter',
+                _reciter.name,
+                _chooseReciter,
               ),
-              TextButton(
-                onPressed: controller.seekNext,
-                child: Text(
-                  controller.isIntroduction
-                      ? 'Continue without Bismillah'
-                      : 'Skip ayah',
+              const Divider(indent: 50),
+              if (playlist)
+                _row(
+                  p,
+                  Icons.queue_music_rounded,
+                  'Listening queue',
+                  _queueTitle(_queue),
+                  _chooseQueue,
+                )
+              else ...[
+                _row(
+                  p,
+                  Icons.menu_book_rounded,
+                  range ? 'Surah' : 'Full surah',
+                  '$_surah. ${plan.surahInfo.name}',
+                  _chooseSurah,
                 ),
-              ),
-              TextButton(onPressed: controller.stop, child: const Text('Stop')),
+                if (range) ...[
+                  const Divider(indent: 50),
+                  _row(
+                    p,
+                    Icons.format_list_numbered_rounded,
+                    'Ayah range',
+                    _rangeText(plan),
+                    _chooseRange,
+                  ),
+                ],
+              ],
             ],
           ),
-          const SizedBox(height: 7),
-        ],
-        Text(
-          '${controller.currentItem?.label ?? ""} · ${controller.statusLabel}',
-          style: TextStyle(color: palette.surfaceMuted, fontSize: 12),
         ),
-        if (controller.downloadState.message.isNotEmpty)
-          Text(
-            controller.downloadState.message,
-            style: TextStyle(color: palette.surfaceMuted, fontSize: 12),
+        if (canReset)
+          TextButton.icon(
+            onPressed: () => _edit(_currentPage),
+            icon: const Icon(Icons.my_location_outlined, size: 17),
+            label: const Text('Use current page'),
           ),
-        if (controller.introductionNotice != null)
-          Text(
-            controller.introductionNotice!,
-            style: TextStyle(color: palette.surfaceMuted, fontSize: 12),
-          ),
-        if (controller.offlineDownloading)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: controller.cancelDownload,
-              child: const Text('Cancel saving offline'),
-            ),
-          ),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: isPreparing
-                    ? null
-                    : () {
-                        if (canRetry) {
-                          controller.retry();
-                        } else if (isPlaying || canResume) {
-                          controller.togglePlayPause();
-                        } else {
-                          controller.playPlan(editedPlan);
-                        }
-                      },
-                style: FilledButton.styleFrom(
-                  backgroundColor: palette.accent,
-                  foregroundColor: palette.onAccent,
-                  minimumSize: const Size.fromHeight(54),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                icon: Icon(
-                  isPreparing
-                      ? Icons.hourglass_empty_rounded
-                      : isPlaying
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                ),
-                label: Text(
-                  isPreparing
-                      ? controller.statusLabel
-                      : isPlaying
-                      ? 'Pause'
-                      : canRetry
-                      ? 'Retry'
-                      : canResume
-                      ? 'Resume'
-                      : 'Play',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            if (hasActiveAudio) ...[
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: controller.stop,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: palette.accent,
-                  minimumSize: const Size(102, 54),
-                  side: BorderSide(color: palette.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                icon: const Icon(Icons.stop_rounded, size: 20),
-                label: const Text(
-                  'Stop',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ],
-        ),
       ],
     );
   }
 
-  Widget _compactSelect<T>({
-    required AppPalette palette,
-    required IconData icon,
-    required T value,
-    required List<T> items,
-    required String Function(T value) label,
-    required void Function(T value) onChanged,
-    double? menuWidth,
-  }) {
-    return Container(
-      height: 52,
-      padding: const EdgeInsets.only(left: 10, right: 5),
-      decoration: BoxDecoration(
-        color: palette.surfaceRaised,
-        borderRadius: BorderRadius.circular(23),
-        border: Border.all(color: palette.border),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: palette.accent, size: 20),
-          const SizedBox(width: 6),
-          Expanded(
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<T>(
-                value: value,
-                isExpanded: true,
-                dropdownColor: palette.surfaceRaised,
-                borderRadius: BorderRadius.circular(23),
-                menuWidth: menuWidth,
-                icon: Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  color: palette.surfaceText,
-                  size: 20,
-                ),
-                style: TextStyle(
-                  color: palette.surfaceText,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-                items: [
-                  for (final item in items)
-                    DropdownMenuItem<T>(
-                      value: item,
-                      child: Text(label(item), overflow: TextOverflow.ellipsis),
+  Widget _row(
+    AppPalette p,
+    IconData icon,
+    String label,
+    String value,
+    VoidCallback onTap,
+  ) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        child: Row(
+          children: [
+            Icon(icon, color: p.accent, size: 21),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: p.accent,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    style: TextStyle(
+                      color: p.surfaceText,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ],
-                onChanged: (selected) {
-                  if (selected != null) onChanged(selected);
-                },
               ),
             ),
-          ),
-        ],
+            Icon(Icons.chevron_right_rounded, color: p.surfaceMuted, size: 20),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _compactAction({
-    required AppPalette palette,
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-    double? width,
-    bool enabled = true,
-  }) {
-    return SizedBox(
-      width: width,
-      height: 52,
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(23),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: enabled
-                ? palette.surfaceRaised
-                : palette.surfaceRaised.withValues(alpha: .55),
-            borderRadius: BorderRadius.circular(23),
-            border: Border.all(color: palette.border),
-          ),
-          child: Row(
+  Widget _repeat(AppPalette p) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _Options(
+        labels: [
+          _sourceMode == AudioSourceMode.playlist
+              ? 'Repeat queue'
+              : _sourceMode == AudioSourceMode.surah
+              ? 'Repeat surah'
+              : 'Repeat range',
+          'Each ayah',
+        ],
+        selected: _repeatMode.index,
+        choose: (index) =>
+            _edit(() => _repeatMode = AudioRepeatMode.values[index]),
+      ),
+      const SizedBox(height: 8),
+      LayoutBuilder(
+        builder: (context, box) {
+          final scale = MediaQuery.textScalerOf(context).scale(14);
+          final columns = box.maxWidth < scale * 13 ? 3 : 5;
+          final width = (box.maxWidth - 6 * (columns - 1)) / columns;
+          return Wrap(
+            spacing: 6,
+            runSpacing: 6,
             children: [
-              Icon(
-                icon,
-                color: enabled ? palette.accent : palette.surfaceMuted,
-                size: 20,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: enabled ? palette.surfaceText : palette.surfaceMuted,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+              for (final count in _counts)
+                SizedBox(
+                  width: width,
+                  child: Semantics(
+                    selected: _repeatCount == count,
+                    child: OutlinedButton(
+                      onPressed: () => _edit(() => _repeatCount = count),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _repeatCount == count
+                            ? p.onAccent
+                            : p.surfaceText,
+                        backgroundColor: _repeatCount == count
+                            ? p.accent
+                            : p.surfaceRaised,
+                        side: BorderSide(
+                          color: _repeatCount == count ? p.accent : p.border,
+                        ),
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, 42),
+                      ),
+                      child: Text(
+                        count == null ? '∞' : '$count×',
+                        semanticsLabel: count == null
+                            ? 'Repeat continuously'
+                            : count == 1
+                            ? 'Play once'
+                            : 'Repeat $count times',
+                        style: TextStyle(
+                          fontSize: count == null ? 21 : 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              if (enabled)
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  color: palette.surfaceText,
-                  size: 20,
                 ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _repeatChoice(AppPalette palette, {required int? count}) {
-    final selected = _repeatCount == count;
-    return InkWell(
-      onTap: () {
-        setState(() => _repeatCount = count);
-        _persistPreferences();
-      },
-      borderRadius: BorderRadius.circular(26),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        constraints: const BoxConstraints(minWidth: 46),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: selected ? palette.accent : palette.surfaceRaised,
-          borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: selected ? palette.accent : palette.border),
-        ),
-        child: Text(
-          count == null ? '∞' : '${count}x',
-          style: TextStyle(
-            color: selected ? palette.onAccent : palette.surfaceText,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showSurahQueue() async {
-    final selected = _surahQueue.isEmpty
-        ? <int>[_surah]
-        : List<int>.of(_surahQueue);
-    final palette = AppPalette.of(context);
-    final result = await showModalBottomSheet<List<int>>(
-      sheetAnimationStyle: AppMotion.style(context),
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: palette.surface,
-      showDragHandle: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, refresh) {
-          return SafeArea(
-            child: SizedBox(
-              height: MediaQuery.sizeOf(context).height * .72,
-              child: Column(
-                children: [
-                  const Text(
-                    'Your listening queue',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Text(
-                      'Select surahs in the order you want to hear them.',
-                    ),
-                  ),
-                  if (selected.isNotEmpty)
-                    SizedBox(
-                      height: 52,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        children: [
-                          for (var i = 0; i < selected.length; i++)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: InputChip(
-                                label: Text(
-                                  '${i + 1}. ${quranSurahs[selected[i] - 1].name}',
-                                ),
-                                onDeleted: () =>
-                                    refresh(() => selected.removeAt(i)),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: 114,
-                      itemBuilder: (context, i) => CheckboxListTile(
-                        title: Text('${i + 1}. ${quranSurahs[i].name}'),
-                        subtitle: Text('${quranAyahCounts[i]} ayahs'),
-                        value: selected.contains(i + 1),
-                        onChanged: (checked) => refresh(() {
-                          if (checked == true) {
-                            selected.add(i + 1);
-                          } else {
-                            selected.remove(i + 1);
-                          }
-                        }),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: selected.isEmpty
-                            ? null
-                            : () => Navigator.pop(context, selected),
-                        child: Text('Save queue · ${selected.length} surahs'),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           );
         },
       ),
-    );
-    if (result == null || !mounted) return;
-    setState(() {
-      _surahQueue = result;
-      _sourceMode = AudioSourceMode.playlist;
-    });
-    _persistPreferences();
-  }
+    ],
+  );
+}
 
-  Future<void> _showAyahRangePicker() async {
-    _ensureAyahOptions();
-    final palette = AppPalette.of(context);
-    await showModalBottomSheet<void>(
-      sheetAnimationStyle: AppMotion.style(context),
-      context: context,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, refreshSheet) => GlassSheet(
-          padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: palette.border,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Ayah range',
-                  style: TextStyle(
-                    color: palette.surfaceText,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _label('From ayah', palette),
-                          _ayahDropdown(
-                            palette: palette,
-                            value: _fromAyah,
-                            onChanged: (ayah) {
-                              _setFromAyah(ayah);
-                              refreshSheet(() {});
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _label('To ayah', palette),
-                          _ayahDropdown(
-                            palette: palette,
-                            value: _toAyah,
-                            onChanged: (ayah) {
-                              _setToAyah(ayah);
-                              refreshSheet(() {});
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+String _rangeText(AudioPlaybackPlan plan) =>
+    plan.effectiveFromAyah == plan.effectiveToAyah
+    ? 'Ayah ${plan.effectiveFromAyah}'
+    : 'Ayahs ${plan.effectiveFromAyah}–${plan.effectiveToAyah}';
+
+String _queueTitle(List<int> queue) => [
+  for (final s in queue.take(2)) quranSurahs[s - 1].name,
+  if (queue.length > 2) '+${queue.length - 2}',
+].join(' · ');
+
+class _Heading extends StatelessWidget {
+  const _Heading({required this.title, this.action});
+  final String title;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Row(
+      children: [
+        const SizedBox(width: 4),
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              title,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 21,
+                color: p.surfaceText,
+                letterSpacing: -.6,
+              ),
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _label(String text, AppPalette palette) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 7),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: palette.surfaceMuted,
-          fontSize: 12,
-          fontWeight: FontWeight.w800,
-          letterSpacing: .3,
+        ?action,
+        IconButton(
+          tooltip: 'Close',
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.close_rounded, size: 22),
         ),
-      ),
+      ],
     );
   }
+}
 
-  Widget _ayahDropdown({
-    required AppPalette palette,
-    required int value,
-    required void Function(int value) onChanged,
-  }) {
-    final items = _ayahOptionsSurah == _surah ? _ayahOptions : null;
+class _Options extends StatelessWidget {
+  const _Options({
+    required this.labels,
+    required this.selected,
+    required this.choose,
+  });
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> choose;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: palette.surfaceRaised,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: palette.border),
-      ),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _ensureAyahOptions,
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<int>(
-            value: items == null ? null : value,
-            hint: Text(value.toString()),
-            disabledHint: Text(value.toString()),
-            isExpanded: true,
-            dropdownColor: palette.surfaceRaised,
-            borderRadius: BorderRadius.circular(22),
-            iconEnabledColor: palette.accent,
-            iconDisabledColor: palette.accent,
-            style: TextStyle(
-              color: palette.surfaceText,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
-            items: items == null
-                ? null
-                : [
-                    for (final ayah in items)
-                      DropdownMenuItem<int>(
-                        value: ayah,
-                        child: Text(ayah.toString()),
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Material(
+      color: p.accentSoft.withValues(alpha: .68),
+      borderRadius: BorderRadius.circular(22),
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, label) in labels.indexed)
+                Expanded(
+                  child: Semantics(
+                    selected: index == selected,
+                    button: true,
+                    child: Material(
+                      color: index == selected ? _jade : Colors.transparent,
+                      borderRadius: BorderRadius.circular(19),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(19),
+                        onTap: () => choose(index),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 42),
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 6,
+                            horizontal: 4,
+                          ),
+                          child: Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: index == selected
+                                  ? Colors.white
+                                  : p.surfaceText,
+                              fontSize: 13,
+                              fontWeight: index == selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
                       ),
-                  ],
-            onChanged: items == null
-                ? null
-                : (ayah) {
-                    if (ayah != null) onChanged(ayah);
-                  },
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),

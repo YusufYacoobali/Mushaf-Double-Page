@@ -12,6 +12,7 @@ import '../utils/quran_arabic_style.dart';
 import '../utils/surah_mapper.dart';
 import 'practice_progress.dart';
 import 'practice_round.dart';
+import 'recall_cover.dart';
 
 class PracticePage extends StatefulWidget {
   const PracticePage({
@@ -129,8 +130,9 @@ class _PracticePageState extends State<PracticePage> {
           return;
         }
       }
+      final next = passage == null ? null : followingPassage(passage);
       Navigator.of(context)
-          .push<bool>(
+          .push<PracticeNext>(
             MaterialPageRoute(
               builder: (_) => PracticeRound(
                 surah: surah,
@@ -143,6 +145,7 @@ class _PracticePageState extends State<PracticePage> {
                 script: prefs.script,
                 fontSize: prefs.fontSize,
                 reviewing: passage == null,
+                following: next,
                 reviewCount: () => _progress!.review[surah]?.length ?? 0,
                 onAssess: (ayah, again) => _save(
                   _progress!.assess(
@@ -155,8 +158,12 @@ class _PracticePageState extends State<PracticePage> {
               ),
             ),
           )
-          .then((review) {
-            if (mounted && review == true) _start(reviewSurah: surah);
+          .then((intent) {
+            if (!mounted) return;
+            if (intent == PracticeNext.review) _start(reviewSurah: surah);
+            if (intent == PracticeNext.advance && next != null) {
+              _start(passage: next);
+            }
           });
     } catch (_) {
       if (mounted) {
@@ -190,6 +197,7 @@ class _PracticePageState extends State<PracticePage> {
             context: context,
             animationStyle: AppMotion.style(context),
             builder: (ctx) => Dialog(
+              clipBehavior: Clip.antiAlias,
               insetPadding: const EdgeInsets.all(16),
               child: Column(
                 children: [
@@ -210,7 +218,9 @@ class _PracticePageState extends State<PracticePage> {
                   ),
                   Expanded(
                     child: NavigationListView(
-                      storageKey: 'practice-$label',
+                      key: ValueKey(MediaQuery.orientationOf(ctx)),
+                      storageKey:
+                          'practice-$label-${MediaQuery.orientationOf(ctx)}',
                       initialIndex: value - min,
                       itemCount: max - min + 1,
                       itemExtentBuilder: (context, width, i) =>
@@ -280,90 +290,128 @@ class _PracticePageState extends State<PracticePage> {
     ) {
       _last = value;
     });
+    final remaining = current == null ? 0 : current.last - current.current + 1;
+    final intro = RecallCover(
+      onTap: current == null ? null : () => _start(passage: current),
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Icon(
+                current == null
+                    ? Icons.auto_stories_rounded
+                    : Icons.play_circle_outline_rounded,
+                size: 29,
+                color: RecallCover.gold,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              current == null ? 'Choose a passage' : 'Resume practice',
+              style: const TextStyle(
+                fontSize: 23,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -.6,
+              ),
+            ),
+            const SizedBox(height: 6),
+            if (current == null)
+              const Text(
+                'Recite from memory. Use a word for a hint, then reveal the ayah and check your recall.',
+              )
+            else ...[
+              Text(
+                '${_name(current.surah)} · ${current.surah}:${current.current}',
+              ),
+              const SizedBox(height: 12),
+              LinearProgressIndicator(
+                value:
+                    (current.current - current.first) /
+                    (current.last - current.first + 1),
+                color: RecallCover.gold,
+                backgroundColor: Colors.white24,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                remaining == 1 ? '1 ayah left' : '$remaining ayahs left',
+                style: const TextStyle(color: RecallCover.gold, fontSize: 13),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    final form = GlassPanel(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _picker('Surah', _surah, 1, quranAyahCounts.length, _name, (value) {
+              _surah = value;
+              _first = 1;
+              _last = 5.clamp(1, _count);
+            }),
+            const SizedBox(height: 10),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth <
+                    120 + MediaQuery.textScalerOf(context).scale(16) * 9.5) {
+                  return Column(
+                    children: [first, const SizedBox(height: 10), last],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: first),
+                    const SizedBox(width: 10),
+                    Expanded(child: last),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => _start(
+                passage: (
+                  surah: _surah,
+                  first: _first,
+                  current: _first,
+                  last: _last,
+                ),
+              ),
+              child: const Text('Start practice', textAlign: TextAlign.center),
+            ),
+          ],
+        ),
+      ),
+    );
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
       children: [
-        if (current != null) ...[
-          GlassPanel(
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 18,
-                vertical: 6,
-              ),
-              leading: const GlassIcon(Icons.play_arrow_rounded),
-              title: const Text('Resume practice'),
-              subtitle: Text(
-                '${_name(current.surah)} · ${current.surah}:${current.current}',
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => _start(passage: current),
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-        GlassPanel(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        LayoutBuilder(
+          builder: (context, box) {
+            if (box.maxWidth < 630 ||
+                MediaQuery.textScalerOf(context).scale(16) > 22) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [intro, const SizedBox(height: 14), form],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Choose a passage',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -.6,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Recite from memory, reveal the ayah and check your recall.',
-                  style: TextStyle(color: palette.surfaceMuted, height: 1.5),
-                ),
-                const SizedBox(height: 18),
-                _picker('Surah', _surah, 1, quranAyahCounts.length, _name, (
-                  value,
-                ) {
-                  _surah = value;
-                  _first = 1;
-                  _last = 5.clamp(1, _count);
-                }),
-                const SizedBox(height: 10),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (constraints.maxWidth <
-                        120 +
-                            MediaQuery.textScalerOf(context).scale(16) * 9.5) {
-                      return Column(
-                        children: [first, const SizedBox(height: 10), last],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(child: first),
-                        const SizedBox(width: 10),
-                        Expanded(child: last),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: () => _start(
-                    passage: (
-                      surah: _surah,
-                      first: _first,
-                      current: _first,
-                      last: _last,
-                    ),
-                  ),
-                  child: const Text(
-                    'Start practice',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
+                Expanded(flex: 9, child: intro),
+                const SizedBox(width: 16),
+                Expanded(flex: 11, child: form),
               ],
-            ),
-          ),
+            );
+          },
         ),
         const SizedBox(height: 24),
         Padding(
@@ -406,7 +454,7 @@ class _PracticePageState extends State<PracticePage> {
 
   @override
   Widget build(BuildContext context) => AdaptiveSurface(
-    maxWidth: 580,
+    maxWidth: 820,
     child: Scaffold(
       backgroundColor: Colors.transparent,
       appBar: glassAppBar(context, 'Memorisation'),

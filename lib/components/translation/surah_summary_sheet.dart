@@ -50,7 +50,7 @@ class _SurahSummarySheetState extends State<SurahSummarySheet> {
 
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: .7,
+      initialChildSize: MediaQuery.sizeOf(context).height < 480 ? .92 : .76,
       minChildSize: .4,
       maxChildSize: .95,
       builder: (context, controller) => GlassSheet(

@@ -209,7 +209,12 @@ void main() {
       expect(find.text('Test my recall'), findsNothing);
       expect(find.text('Match 1 of 6'), findsOneWidget);
       expect(find.text('Reveal next ayah'), findsNWidgets(2));
+      await _tap(tester, find.bySemanticsLabel('First word for 55:13'));
+      final hint = find.text(_verse((55, 14)).split(' ').first);
+      expect(hint, findsOneWidget);
+      expect(find.text(_verse((55, 14))), findsNothing);
       await _tap(tester, find.bySemanticsLabel('Reveal next ayah for 55:13'));
+      expect(hint, findsNothing);
       expect(find.text(_verse((55, 14))), findsOneWidget);
       expect(find.text(_verse((55, 17))), findsNothing);
       await _tap(tester, find.text('Reveal next ayah'));
@@ -324,4 +329,57 @@ void main() {
       expect(find.text('Reveal next ayah'), findsNWidgets(2));
     },
   );
+
+  test('openings use original marks and never expose a complete verse', () {
+    final (a, b) = ComparedText.align(_verse((18, 72)), _verse((18, 75)));
+    expect(ComparedText.commonOpening(a, b), (
+      _verse((18, 72)).split(' ').take(3).join(' '),
+      _verse((18, 75)).split(' ').take(4).join(' '),
+    ));
+    expect(ComparedText.commonOpening(a, a), isNull);
+    expect(
+      ComparedText.commonOpening(a, ComparedText(a.words.first[0]!)),
+      isNull,
+    );
+    expect(
+      ComparedText.commonOpening(a, ComparedText(_verse((55, 14)))),
+      isNull,
+    );
+  });
+
+  testWidgets('two prompts stop at the divergence and survive rotation', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(844, 390);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      _app(
+        const VerseParallels(start: (7, 112), loadSurah: _load),
+        scale: 1.25,
+      ),
+    );
+    await _settleIndex(tester);
+    expect(
+      tester.getCenter(_displayed((7, 112))).dx,
+      greaterThan(tester.getCenter(_displayed((26, 37))).dx),
+    );
+    await _tap(tester, find.text('Test my recall'));
+    await _tap(tester, find.text('Show openings'));
+    final shared = find.text(_verse((7, 112)).split(' ').take(2).join(' '));
+    expect(shared, findsNWidgets(2));
+    expect(_displayed((7, 112)), findsNothing);
+    expect(_displayed((26, 37)), findsNothing);
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpAndSettle();
+    expect(shared, findsNWidgets(2));
+    await _tap(tester, find.bySemanticsLabel('Reveal ayah for 26:37'));
+    expect(shared, findsOneWidget);
+    expect(_displayed((7, 112)), findsNothing);
+    expect(_displayed((26, 37)), findsOneWidget);
+    await _tap(tester, find.text('Hide openings'));
+    expect(shared, findsNothing);
+    expect(_displayed((26, 37)), findsNothing);
+  });
 }

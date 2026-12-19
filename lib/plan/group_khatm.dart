@@ -3,25 +3,128 @@ import 'package:flutter/services.dart';
 
 import '../components/glass.dart';
 import '../models/mushaf_edition.dart';
+import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 import 'khatm_cover.dart';
 import 'khatm_labels.dart';
 import 'khatm_plan.dart';
 
-/// Numbered assignments only. Group planning never writes to personal progress.
-class GroupKhatm extends StatelessWidget {
+/// No accounts or contact list. A circle is a set of numbered readings on
+/// this device. Copying an assignment never confirms it or sends a message.
+class GroupKhatm extends StatefulWidget {
   const GroupKhatm({
     super.key,
     required this.mushaf,
-    required this.readers,
-    required this.onChanged,
+    required this.tabs,
+    required this.controller,
   });
-
   final String mushaf;
-  final int readers;
-  final ValueChanged<int> onChanged;
+  final Widget tabs;
+  final ScrollController controller;
 
-  String get _size {
+  @override
+  State<GroupKhatm> createState() => _GroupKhatmState();
+}
+
+class _GroupKhatmState extends State<GroupKhatm> {
+  GroupPlan? _plan;
+  int? _draft;
+  bool _busy = false, _failed = false;
+  bool _invalid = false, _persisted = false;
+
+  GroupPlan _fresh(int size) => GroupPlan(
+    portions: size,
+    madani: MushafEdition.of(widget.mushaf).isMadani,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final circle = await GroupPlan.load(throwOnInvalid: true);
+      if (mounted) {
+        setState(() {
+          _failed = false;
+          _persisted = circle != null;
+          _plan = circle ?? _fresh(10);
+        });
+      }
+    } on FormatException {
+      if (mounted) setState(() => _invalid = true);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<bool> _save(GroupPlan next) async {
+    if (_busy) return false;
+    setState(() => _busy = true);
+    final ok = await next.save().catchError((_) => false);
+    if (!mounted) return false;
+    setState(() {
+      _busy = false;
+      _draft = null;
+      if (ok) {
+        _plan = next;
+        _invalid = false;
+        _persisted = true;
+      }
+    });
+    if (!ok) _message('Couldn’t save group progress. Try again.');
+    return ok;
+  }
+
+  void _message(String text) {
+    ScaffoldMessenger.of(context)
+      ..removeCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(duration: const Duration(seconds: 2), content: Text(text)),
+      );
+  }
+
+  Future<void> _reset() async {
+    final clear = await showDialog<bool>(
+      context: context,
+      animationStyle: AppMotion.style(context),
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Start a new group reading?'),
+        content: Text(
+          _invalid
+              ? 'This replaces the unreadable group reading and clears its checkmarks. Your personal plan stays the same.'
+              : 'This clears the group checkmarks and uses the current Mushaf divisions. Your personal plan stays the same.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep group'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Start again'),
+          ),
+        ],
+      ),
+    );
+    if (clear == true && mounted) await _save(_fresh(_plan?.portions ?? 10));
+  }
+
+  Future<void> _copy(String text, String message) async {
+    // Pin the division on the first handoff. A later copy is read-only.
+    if (!_persisted && !await _save(_plan!)) return;
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } catch (_) {
+      message = 'Couldn’t copy the reading. Please try again.';
+    }
+    if (mounted) _message(message);
+  }
+
+  String _size(int readers) {
     const fractions = ['', '¼', '½', '¾'];
     String juz(int quarters) => '${quarters ~/ 4}${fractions[quarters % 4]}';
     final min = KhatmDivision.quarters ~/ readers;
@@ -30,165 +133,236 @@ class GroupKhatm extends StatelessWidget {
         : '${juz(min)} or ${juz(min + 1)} juz each';
   }
 
-  Future<void> _copy(BuildContext context, String text, String message) async {
-    try {
-      await Clipboard.setData(ClipboardData(text: text));
-    } catch (_) {
-      message = 'Couldn’t copy the reading. Please try again.';
-    }
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-      ..removeCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(duration: const Duration(seconds: 2), content: Text(message)),
-      );
-  }
-
   @override
   Widget build(BuildContext context) {
+    final plan = _plan;
+    if (plan == null) {
+      return KhatmPanes(
+        controller: widget.controller,
+        summary: [
+          widget.tabs,
+          const SizedBox(height: 24),
+          if (_invalid) ...[
+            const Text(
+              'We couldn’t read this group’s saved progress. The saved data is still on this device.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: _busy ? null : _reset,
+              child: const Text('New group reading'),
+            ),
+          ] else if (_failed)
+            TextButton(
+              onPressed: _load,
+              child: const Text('Couldn’t load the group. Retry'),
+            )
+          else
+            const Center(child: CircularProgressIndicator()),
+        ],
+        details: const [],
+      );
+    }
     final p = AppPalette.of(context);
-    final division = KhatmDivision(
-      portions: readers,
-      madani: MushafEdition.of(mushaf).isMadani,
-    );
+    final count = _draft ?? plan.portions;
+    final division = _draft == null ? plan : _fresh(count);
     final convention = division.madani ? 'Madani' : 'Indo-Pak';
-    final heading = [
-      'Group khatm · $readers readers · $convention divisions',
-      if (30 % readers != 0)
-        'Some juz are split. Read from the first ayah through the last ayah shown.',
-    ].join('\n');
-    final assignments = [
-      for (var i = 1; i <= readers; i++)
-        (
-          label:
-              'Reader $i · ${juzLabel(division.boundary(i - 1), division.boundary(i))}',
-          range: division.portion(i),
-        ),
-    ];
-    String detail(ReadingRange range) =>
-        '${namedVerse(range.first, mushaf)} to ${namedVerse(range.last, mushaf)}';
-    String share(int index) {
-      final item = assignments[index];
-      return '${item.label}\n${detail(item.range)}';
+    final done = division.checked.length;
+    final waiting = done < count;
+    final enabled = !_busy && _draft == null;
+    final numbers = [for (int i = 1; i <= count; i++) i];
+    String label(int n) =>
+        'Reader $n · ${juzLabel(division.boundary(n - 1), division.boundary(n))}';
+    String detail(int n) {
+      final range = division.portion(n);
+      return '${namedVerse(range.first, widget.mushaf)} to ${namedVerse(range.last, widget.mushaf)}';
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        KhatmHeading(
-          label: 'Group khatm',
-          title: '$readers readers',
-          detail: _size,
-        ),
+    String text(Iterable<int> list, {bool remaining = false}) => [
+      'Group khatm · $count readers · $convention divisions',
+      if (remaining)
+        '$done of $count readings confirmed. Remaining assignments',
+      if (30 % count != 0)
+        'Some juz are split. Read from the first ayah through the last ayah shown.',
+      for (final n in list) '${label(n)}\n${detail(n)}',
+    ].join('\n\n');
+
+    return KhatmPanes(
+      controller: widget.controller,
+      summary: [
+        widget.tabs,
         const SizedBox(height: 12),
-        GlassPanel(
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: 'One fewer reader',
-                icon: const Icon(Icons.remove_rounded),
-                onPressed: readers > 2 ? () => onChanged(readers - 1) : null,
-              ),
-              Expanded(
-                child: Semantics(
-                  label: 'Group size',
-                  child: Slider(
-                    min: 2,
-                    max: 30,
-                    divisions: 28,
-                    value: readers.toDouble(),
-                    label: '$readers',
-                    semanticFormatterCallback: (value) =>
-                        '${value.round()} readers',
-                    onChanged: (value) => onChanged(value.round()),
+        KhatmHeading(
+          label: waiting ? 'Group khatm · $convention' : 'Group khatm complete',
+          title: '$count readers',
+          group: division,
+          detail: done == 0
+              ? _size(count)
+              : '$done of $count readings confirmed',
+        ),
+        if (done == 0) ...[
+          const SizedBox(height: 10),
+          GlassPanel(
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'One fewer reader',
+                  icon: const Icon(Icons.remove_rounded),
+                  onPressed: enabled && count > 2
+                      ? () => _save(_fresh(count - 1))
+                      : null,
+                ),
+                Expanded(
+                  child: Semantics(
+                    label: 'Group size',
+                    child: Slider(
+                      min: 2,
+                      max: 30,
+                      divisions: 28,
+                      value: count.toDouble(),
+                      label: '$count',
+                      semanticFormatterCallback: (v) => '${v.round()} readers',
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(() => _draft = value.round()),
+                      onChangeEnd: _busy
+                          ? null
+                          : (value) => _save(_fresh(value.round())),
+                    ),
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'One more reader',
-                icon: const Icon(Icons.add_rounded),
-                onPressed: readers < 30 ? () => onChanged(readers + 1) : null,
-              ),
-            ],
+                IconButton(
+                  tooltip: 'One more reader',
+                  icon: const Icon(Icons.add_rounded),
+                  onPressed: enabled && count < 30
+                      ? () => _save(_fresh(count + 1))
+                      : null,
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 14),
-        FilledButton.icon(
-          onPressed: () => _copy(
-            context,
-            [heading, ...List.generate(readers, share)].join('\n\n'),
-            'Copied all $readers assignments',
+        ],
+        const SizedBox(height: 10),
+        if (done == 0)
+          FilledButton.icon(
+            onPressed: enabled
+                ? () => _copy(text(numbers), 'Copied all $count assignments')
+                : null,
+            icon: const Icon(Icons.copy_all_rounded, size: 20),
+            label: const Text('Copy all assignments'),
+          )
+        else ...[
+          if (waiting)
+            FilledButton.icon(
+              onPressed: enabled
+                  ? () => _copy(
+                      text(
+                        numbers.where((n) => !division.checked.contains(n)),
+                        remaining: true,
+                      ),
+                      'Copied ${count - done} remaining readings',
+                    )
+                  : null,
+              icon: const Icon(Icons.copy_all_rounded, size: 20),
+              label: const Text('Copy remaining'),
+            ),
+          TextButton(
+            onPressed: enabled ? _reset : null,
+            child: const Text('New group reading'),
           ),
-          icon: const Icon(Icons.copy_all_rounded),
-          label: const Text('Copy all assignments'),
-        ),
+        ],
+      ],
+      details: [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+          padding: const EdgeInsets.fromLTRB(6, 2, 6, 12),
           child: Text(
-            30 % readers == 0
-                ? 'Tap a reading to open it. Follow the ayah numbers if your Mushaf differs from the $convention divisions.'
-                : 'Some juz are split. Follow the exact ayah ranges below. Tap a reading to open it.',
-            style: TextStyle(color: p.text, height: 1.5, fontSize: 13),
-            textAlign: TextAlign.center,
+            waiting
+                ? 'Open a range to read. Check it off when the reader confirms. Only this device keeps the checkmarks.'
+                : 'All 30 juz covered. Tap a checkmark to correct it.',
+            style: TextStyle(color: p.text, height: 1.45, fontSize: 13),
           ),
         ),
         GlassPanel(
           child: Column(
             children: [
-              for (var i = 0; i < readers; i++) ...[
-                if (i != 0) const Divider(indent: 18, endIndent: 18),
-                InkWell(
-                  onTap: () => Navigator.pop<ReadingRange>(
-                    context,
-                    assignments[i].range,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 15, 8, 15),
-                    child: Row(
-                      children: [
-                        Expanded(
+              for (final n in numbers) ...[
+                if (n != 1) const Divider(indent: 48, endIndent: 14),
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: division.checked.contains(n)
+                          ? 'Undo reader $n confirmation'
+                          : 'Confirm reader $n',
+                      onPressed: enabled ? () => _save(plan.toggle(n)) : null,
+                      color: division.checked.contains(n)
+                          ? (p.isDark
+                                ? const Color(0xff82d8bf)
+                                : const Color(0xff0e694d))
+                          : p.accent,
+                      icon: Icon(
+                        division.checked.contains(n)
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_unchecked_rounded,
+                      ),
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        onTap: enabled
+                            ? () => Navigator.pop<ReadingRange>(
+                                context,
+                                division.portion(n),
+                              )
+                            : null,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                assignments[i].label,
+                                label(n),
                                 style: TextStyle(
                                   color: p.accent,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                               const SizedBox(height: 5),
                               Text(
-                                detail(assignments[i].range),
-                                style: const TextStyle(
-                                  height: 1.45,
-                                  fontSize: 15,
+                                detail(n),
+                                style: TextStyle(
+                                  height: 1.4,
+                                  fontSize: 14.5,
+                                  color: p.surfaceText,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        IconButton(
-                          tooltip: 'Copy reader ${i + 1} assignment',
-                          icon: Icon(
-                            Icons.copy_rounded,
-                            size: 20,
-                            color: p.accent,
-                          ),
-                          onPressed: () => _copy(
-                            context,
-                            '$heading\n\n${share(i)}',
-                            'Copied assignment for reader ${i + 1}',
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                    IconButton(
+                      tooltip: 'Copy reader $n assignment',
+                      icon: Icon(Icons.copy_rounded, color: p.accent, size: 19),
+                      onPressed: enabled
+                          ? () => _copy(
+                              text([n]),
+                              'Copied assignment for reader $n',
+                            )
+                          : null,
+                    ),
+                  ],
                 ),
               ],
             ],
           ),
         ),
+        if (done > 0)
+          TextButton.icon(
+            icon: const Icon(Icons.copy_all_rounded),
+            label: const Text('Copy all assignments'),
+            onPressed: enabled
+                ? () => _copy(text(numbers), 'Copied all $count assignments')
+                : null,
+          ),
       ],
     );
   }

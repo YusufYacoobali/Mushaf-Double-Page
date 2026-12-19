@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,8 +12,44 @@ import 'package:mushaf_two_page/utils/page_ayah_index.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('plugins.flutter.io/shared_preferences');
+  const groupKey = 'flutter.group_khatm_v1';
+  final host = <String, Object>{};
+  Completer<bool>? groupWrite;
+  int writes = 0;
+
+  // Keep the real in-memory preference cache so a delayed native failure can
+  // be reproduced while disposing and re-opening the group tab.
+  setUp(() {
+    SharedPreferences.resetStatic();
+    host.clear();
+    groupWrite = null;
+    writes = 0;
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'getAll') return host;
+      final arguments = call.arguments as Map;
+      final key = arguments['key'] as String;
+      if (call.method == 'setString') {
+        if (key == groupKey) {
+          writes++;
+          if (groupWrite != null && !await groupWrite!.future) return false;
+        }
+        host[key] = arguments['value'] as String;
+      } else if (call.method == 'remove') {
+        host.remove(key);
+      } else {
+        throw UnsupportedError(call.method);
+      }
+      return true;
+    });
+  });
+  tearDown(() {
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    SharedPreferences.resetStatic();
+  });
 
   final verses = [
     for (var s = 1; s <= quranAyahCounts.length; s++)
@@ -121,6 +159,138 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
+
+  test(
+    'group confirmations reject impossible counts and invalid readers',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      for (final value in [
+        '{"readers":1,"madani":true,"checked":[]}',
+        '{"readers":31,"madani":true,"checked":[30]}',
+        '{"readers":8,"madani":false,"checked":[9]}',
+        '{"readers":3,"madani":true,"checked":[1,"2"]}',
+        'broken',
+      ]) {
+        await prefs.setString('group_khatm_v1', value);
+        expect(await GroupPlan.load(), isNull);
+      }
+      const group = GroupPlan(portions: 4, madani: true);
+      expect(() => group.toggle(0), throwsRangeError);
+      expect(() => group.toggle(5), throwsRangeError);
+    },
+  );
+
+  testWidgets(
+    'a reopened group waits for a rejected write before reading progress',
+    (tester) async {
+      host[groupKey] = '{"readers":4,"madani":true,"checked":[1]}';
+      groupWrite = Completer<bool>();
+      await tester.pumpWidget(
+        const MaterialApp(home: KhatmPage(mushaf: 'madani')),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Group'));
+      await tap(tester, find.byTooltip('Confirm reader 2'));
+      expect(writes, 1);
+      await tap(tester, find.text('My plan'));
+      await tester.tap(find.text('Group'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byTooltip('Undo reader 2 confirmation'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      groupWrite!.complete(false);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Undo reader 1 confirmation'), findsOneWidget);
+      expect(find.byTooltip('Confirm reader 2'), findsOneWidget);
+      expect((await GroupPlan.load())!.checked, {1});
+      groupWrite = null;
+      await tap(tester, find.byTooltip('Confirm reader 3'));
+      expect((await GroupPlan.load())!.checked, {1, 3});
+    },
+  );
+
+  testWidgets(
+    'damaged group progress needs explicit replacement before new assignments',
+    (tester) async {
+      const broken = '{"readers":4,"madani":true,"checked":[1,5]}';
+      host[groupKey] = broken;
+      await tester.pumpWidget(
+        const MaterialApp(home: KhatmPage(mushaf: 'indopak_tajweed')),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Group'));
+      expect(find.text('Copy all assignments'), findsNothing);
+      expect(find.byTooltip('Confirm reader 1'), findsNothing);
+      await tap(tester, find.text('New group reading'));
+      await tap(tester, find.text('Keep group'));
+      expect(host[groupKey], broken);
+      expect(writes, 0);
+      await tap(tester, find.text('New group reading'));
+      await tap(tester, find.text('Start again'));
+      expect(find.text('Copy all assignments'), findsOneWidget);
+      expect(writes, 1);
+      final group = (await GroupPlan.load())!;
+      expect(group.portions, 10);
+      expect(group.checked, isEmpty);
+      expect(group.madani, isFalse);
+    },
+  );
+
+  testWidgets(
+    'group handoff keeps numbers and divisions, and needs explicit reset',
+    (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = call.arguments['text'] as String;
+          }
+          return null;
+        },
+      );
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      Future<void> open(String mushaf) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppPalette.emerald.toThemeData(),
+            home: KhatmPage(mushaf: mushaf),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tap(tester, find.text('Group'));
+      }
+
+      await open('madani');
+      await tap(tester, find.byTooltip('Confirm reader 2'));
+      expect(copied, isNull);
+      expect(find.byTooltip('One more reader'), findsNothing);
+      tester.view.physicalSize = const Size(844, 390);
+      await open('indopak_tajweed');
+      expect(find.byTooltip('Undo reader 2 confirmation'), findsOneWidget);
+      final beforeCopy = writes;
+      await tap(tester, find.text('Copy remaining'));
+      expect(writes, beforeCopy);
+      expect(copied, contains('Madani divisions'));
+      expect(copied, contains('Reader 1 · Juz 1–3'));
+      expect(copied, contains('Reader 3 · Juz 7–9'));
+      expect(copied, isNot(contains('Reader 2 ·')));
+      expect(RegExp(r'Reader [0-9]+').allMatches(copied!).length, 9);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('New group reading'));
+      await tap(tester, find.text('Keep group'));
+      expect((await GroupPlan.load())!.checked, {2});
+      await tap(tester, find.text('New group reading'));
+      await tap(tester, find.text('Start again'));
+      expect((await GroupPlan.load())!.checked, isEmpty);
+      expect((await GroupPlan.load())!.madani, isFalse);
+      expect(await KhatmPlan.load(), isNull);
+    },
+  );
 
   testWidgets('group ranges copy and open independently of a personal plan', (
     tester,
@@ -278,6 +448,8 @@ void main() {
       await tap(tester, find.text('Group'));
       await tap(tester, find.byTooltip('One fewer reader'));
       expect(find.text('9 readers'), findsOneWidget);
+      await tap(tester, find.byTooltip('Confirm reader 1'));
+      expect(find.text('Copy remaining'), findsOneWidget);
       await tap(tester, find.text('My plan'));
       await tap(tester, find.text('29 days'));
       await tap(tester, find.text('Start plan'));

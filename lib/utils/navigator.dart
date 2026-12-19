@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:mushaf_two_page/utils/surah_list.dart';
 import 'juz_list.dart';
+import 'go_to.dart';
+import 'page_ayah_index.dart';
 import 'app_motion.dart';
 import 'surah_mapper.dart';
 import 'juz_mapper.dart';
@@ -17,6 +19,7 @@ class SurahJuzNavigator {
     int currentLogicalPage = 1,
     int? currentSurah,
     void Function(int surah, int page)? onJumpToSurah,
+    void Function(int surah, int ayah)? onJumpToAyah,
   }) {
     final sourceContext = context;
     final route = _NavigatorPanelRoute(
@@ -65,6 +68,7 @@ class SurahJuzNavigator {
                     currentLogicalPage: currentLogicalPage,
                     currentSurah: currentSurah,
                     onJumpToSurah: onJumpToSurah,
+                    onJumpToAyah: onJumpToAyah,
                   ),
                 ),
               ),
@@ -143,6 +147,7 @@ class _Panel extends StatefulWidget {
   final int currentLogicalPage;
   final int? currentSurah;
   final void Function(int surah, int page)? onJumpToSurah;
+  final void Function(int surah, int ayah)? onJumpToAyah;
 
   const _Panel({
     required this.onJumpToPage,
@@ -150,6 +155,7 @@ class _Panel extends StatefulWidget {
     required this.currentLogicalPage,
     this.currentSurah,
     this.onJumpToSurah,
+    this.onJumpToAyah,
   });
 
   @override
@@ -159,6 +165,27 @@ class _Panel extends StatefulWidget {
 class _PanelState extends State<_Panel> {
   int _index = 0;
   final _scrollPositions = PageStorageBucket();
+
+  Future<void> _goTo(int? surah) async {
+    await PageAyahIndex.ensureLoaded(widget.mushaf);
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+    final target = await GoToDialog(
+      mushaf: widget.mushaf,
+      page: widget.currentLogicalPage,
+      surah: surah,
+    ).open(context);
+    if (!mounted || target == null || ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    Navigator.pop(context);
+    if (target.ayah != null && widget.onJumpToAyah != null) {
+      widget.onJumpToAyah!(target.surah!, target.ayah!);
+    } else if (target.surah != null && widget.onJumpToSurah != null) {
+      widget.onJumpToSurah!(target.surah!, target.page);
+    } else {
+      widget.onJumpToPage(target.page);
+    }
+  }
 
   void _selectTab(int index) {
     if (index != _index) setState(() => _index = index);
@@ -188,6 +215,46 @@ class _PanelState extends State<_Panel> {
           child: Column(
             key: const ValueKey('surah-juz-content'),
             children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 14, right: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Tooltip(
+                        message: 'Go to ayah or page',
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xff17483e),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            minimumSize: const Size(0, 44),
+                          ),
+                          onPressed: () => _goTo(currentSurah),
+                          child: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.pin_outlined,
+                                  color: Color(0xffefd398),
+                                  size: 22,
+                                ),
+                                SizedBox(width: 9),
+                                Text('Go to ayah or page'),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Close navigation',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+              ),
               Expanded(
                 child: PageStorage(
                   bucket: _scrollPositions,
@@ -207,6 +274,7 @@ class _PanelState extends State<_Panel> {
                         onJump: widget.onJumpToPage,
                         mushaf: widget.mushaf,
                         currentJuz: currentJuz,
+                        onJumpToAyah: widget.onJumpToAyah,
                         onJumpToSurah: widget.onJumpToSurah,
                       ),
                     ],
@@ -296,11 +364,14 @@ class _BottomSelector extends StatelessWidget {
             child: SizedBox(
               height: 44,
               child: Center(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    color: selected ? palette.accent : palette.muted,
-                    fontWeight: FontWeight.w600,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    text,
+                    style: TextStyle(
+                      color: selected ? palette.accent : palette.muted,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
+import '../plan/khatm_cover.dart';
+import '../utils/translation_manager.dart';
+import '../utils/translation_preferences.dart';
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 import '../utils/arabic_text_manager.dart';
@@ -41,6 +44,7 @@ class ReflectionsPage extends StatefulWidget {
 
 class _ReflectionsPageState extends State<ReflectionsPage> {
   final _query = TextEditingController();
+  bool _byVerse = false;
   late Future<List<Reflection>> _entries = ReflectionStore.all();
 
   @override
@@ -64,7 +68,7 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
 
   @override
   Widget build(BuildContext context) => AdaptiveSurface(
-    maxWidth: 680,
+    maxWidth: 960,
     child: Scaffold(
       backgroundColor: Colors.transparent,
       appBar: glassAppBar(context, 'Reflections'),
@@ -87,131 +91,169 @@ class _ReflectionsPageState extends State<ReflectionsPage> {
       (r) => r.surah == widget.surah && r.ayah == widget.ayah,
     );
     final matches = Reflection.search(entries, _query.text);
+    final ordered = _byVerse
+        ? (List<Reflection>.of(matches)..sort(
+            (a, b) =>
+                (a.surah * 1000 + a.ayah).compareTo(b.surah * 1000 + b.ayah),
+          ))
+        : matches;
     final count = matches.length;
-    return CustomScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          sliver: SliverList.list(
-            children: [
-              Material(
-                color: p.accent,
-                borderRadius: BorderRadius.circular(24),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => _edit(widget.surah, widget.ayah),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 16,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.edit_note_rounded,
-                          color: p.onAccent,
-                          size: 30,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                current ? 'Edit reflection' : 'New reflection',
-                                style: TextStyle(
-                                  color: p.onAccent,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                ),
+    final wide =
+        MediaQuery.sizeOf(context).width >= 640 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 22;
+    final header = SliverPadding(
+      padding: EdgeInsets.fromLTRB(16, 8, wide ? 0 : 16, 12),
+      sliver: SliverList.list(
+        children: [
+          Material(
+            borderRadius: BorderRadius.circular(24),
+            clipBehavior: Clip.antiAlias,
+            child: KhatmCover(
+              compact: true,
+              child: InkWell(
+                onTap: () => _edit(widget.surah, widget.ayah),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.draw_outlined,
+                        color: Color(0xfff1d79d),
+                        size: 25,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              current ? 'Edit reflection' : 'New reflection',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 19,
+                                fontWeight: FontWeight.w700,
                               ),
-                              const SizedBox(height: 3),
-                              Text(
-                                _label(
-                                  widget.mushaf,
-                                  widget.surah,
-                                  widget.ayah,
-                                ),
-                                style: TextStyle(color: p.onAccent),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _label(widget.mushaf, widget.surah, widget.ayah),
+                              style: const TextStyle(
+                                color: Color(0xffffe9bd),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        Icon(Icons.chevron_right_rounded, color: p.onAccent),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              if (entries.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 28, 12, 8),
-                  child: Text(
-                    'Write here or tap the pen beside any ayah in Study. Reflections are saved in the app across editions. Device backups may include them.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: p.text, fontSize: 15, height: 1.6),
-                  ),
-                )
-              else ...[
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _query,
-                  autocorrect: false,
-                  enableIMEPersonalizedLearning: false,
-                  enableSuggestions: false,
-                  textInputAction: TextInputAction.search,
-                  textDirection: _direction(_query.text),
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    labelText: 'Search reflections',
-                    hintText: 'Words, surah or 2:255',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: _query.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Clear search',
-                            onPressed: () => setState(_query.clear),
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(
+            ),
+          ),
+          if (entries.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 18, 8, 6),
+              child: Text(
+                'Write here or tap the pen beside any ayah in Study. Reflections are saved in the app across editions. Device backups may include them.',
+                style: TextStyle(color: p.text, fontSize: 14, height: 1.55),
+              ),
+            )
+          else ...[
+            const SizedBox(height: 16),
+            TextField(
+              controller: _query,
+              autocorrect: false,
+              enableIMEPersonalizedLearning: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.search,
+              textDirection: _direction(_query.text),
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'Search reflections',
+                hintText: 'Words, surah or 2:255',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _query.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        onPressed: () => setState(_query.clear),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+              ),
+            ),
+
+            Padding(
+              padding: const EdgeInsets.only(left: 6, top: 6),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
                     count == 0
                         ? 'No matching reflections'
-                        : '$count ${count == 1 ? 'reflection' : 'reflections'} · On this device',
+                        : '$count ${count == 1 ? 'reflection' : 'reflections'}',
                     style: TextStyle(
                       color: p.text,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          sliver: SliverList.separated(
-            itemCount: count,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (context, index) {
-              final entry = matches[index];
-              return _ReflectionCard(
-                entry: entry,
-                label: _label(widget.mushaf, entry.surah, entry.ayah),
-                onEdit: () => _edit(entry.surah, entry.ayah),
-                onOpen: () => Navigator.pop(context, (entry.surah, entry.ayah)),
-              );
-            },
-          ),
-        ),
-      ],
+                  if (entries.length > 1)
+                    TextButton.icon(
+                      icon: const Icon(Icons.sort_rounded, size: 18),
+                      label: Text(_byVerse ? 'Quran order' : 'Recent'),
+                      onPressed: () => setState(() => _byVerse = !_byVerse),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
+    final body = entries.isEmpty
+        ? SliverPadding(
+            padding: EdgeInsets.fromLTRB(16, wide ? 8 : 0, 16, 24),
+            sliver: SliverToBoxAdapter(
+              child: _AyahPreview(
+                widget.surah,
+                widget.ayah,
+                _label(widget.mushaf, widget.surah, widget.ayah),
+              ),
+            ),
+          )
+        : SliverPadding(
+            padding: EdgeInsets.fromLTRB(16, wide ? 8 : 0, 16, 24),
+            sliver: SliverList.separated(
+              itemCount: count,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: (context, index) {
+                final entry = ordered[index];
+                return _ReflectionCard(
+                  entry: entry,
+                  label: _label(widget.mushaf, entry.surah, entry.ayah),
+                  onEdit: () => _edit(entry.surah, entry.ayah),
+                  onOpen: () =>
+                      Navigator.pop(context, (entry.surah, entry.ayah)),
+                );
+              },
+            ),
+          );
+    Widget pane(List<Widget> slivers) => CustomScrollView(
+      primary: false,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: slivers,
+    );
+    return wide
+        ? Row(
+            children: [
+              Expanded(flex: 41, child: pane([header])),
+              Expanded(flex: 59, child: pane([body])),
+            ],
+          )
+        : pane([header, body]);
   }
 }
 

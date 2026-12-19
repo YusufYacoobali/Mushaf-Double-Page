@@ -82,7 +82,7 @@ void main() {
     );
     await tester.pumpWidget(modal());
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButton<Reciter>));
+    await tester.tap(find.text('Reciter'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Salah Bukhatir'),
@@ -95,13 +95,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(modal());
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<DropdownButton<Reciter>>(find.byType(DropdownButton<Reciter>))
-          .value!
-          .name,
-      'Salah Bukhatir',
-    );
+    expect(find.text('Salah Bukhatir'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await controller.stop();
@@ -162,37 +156,34 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Ayah 7-7'), findsOneWidget);
+        expect(find.text('Ayah 7'), findsOneWidget);
         expect(find.text('Ayah range'), findsOneWidget);
-        final source = find.byType(DropdownButton<AudioSourceMode>);
+        final source = find.text('Queue');
         expect(source, findsOneWidget);
         expect(
           tester.getCenter(source).dy,
-          closeTo(tester.getCenter(find.text('Ayah 7-7')).dy, 1),
+          closeTo(tester.getCenter(find.text('Ayahs')).dy, 1),
         );
         expect(tester.getRect(source).bottom, lessThan(568));
         await tester.tap(source);
         await tester.pumpAndSettle();
-        expect(find.text('Full surah').hitTestable(), findsOneWidget);
-        await tester.tap(find.text('Surah queue').hitTestable());
+        expect(find.text('Listening queue'), findsOneWidget);
+        await tester.tap(find.text('Play order · 2'));
         await tester.pumpAndSettle();
-        expect(find.text('Your listening queue'), findsOneWidget);
         expect(find.text('1. Al-Baqarah'), findsWidgets);
         expect(find.text('2. Al-Fatiha'), findsOneWidget);
         // Dismissing queue editing must keep the highlighted single-ayah mode.
-        Navigator.of(tester.element(find.text('Your listening queue'))).pop();
+        Navigator.of(tester.element(find.text('Listening queue'))).pop();
         await tester.pumpAndSettle();
-        expect(find.text('Ayah 7-7'), findsOneWidget);
+        expect(find.text('Ayah 7'), findsOneWidget);
         await tester.tap(source);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Surah queue').hitTestable());
         await tester.pumpAndSettle();
         await tester.tap(find.text('Save queue · 2 surahs'));
         await tester.pumpAndSettle();
         final saved = await AudioPreferences.load();
         expect(saved!.sourceMode, AudioSourceMode.playlist);
         expect(saved.surahQueue, [2, 1]);
-        expect(find.text('2 surahs · Edit'), findsOneWidget);
+        expect(find.text('Al-Baqarah · Al-Fatiha'), findsOneWidget);
         // Selecting a mode edits the plan without interrupting or starting audio.
         expect(player.starts, active ? 1 : 0);
         expect(tester.takeException(), isNull);

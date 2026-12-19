@@ -64,4 +64,95 @@ void main() {
       },
     );
   }
+  testWidgets(
+    'Change bookmark order without changing storage or the jump target',
+    (t) async {
+      final marks = [
+        Bookmark(pageNumber: 20, mushaf: 'madani', name: 'Zayd'),
+        Bookmark(pageNumber: 33, mushaf: 'madani', name: 'Aisha'),
+        Bookmark(pageNumber: 12, mushaf: 'madani', name: 'Noor'),
+      ];
+      Bookmark? opened;
+      await t.pumpWidget(const MaterialApp(home: Scaffold()));
+      BookmarksModal(
+        bookmarks: marks,
+        positions: const [],
+        page: marks.last,
+        anchor: null,
+        onChanged: (_, _) => fail('Sorting must not rewrite bookmarks'),
+        onJumpToBookmark: (b) => opened = b,
+      ).show(t.element(find.byType(Scaffold)));
+      await t.pumpAndSettle();
+      Future<void> tap(Finder item) async {
+        await t.tap(item);
+        await t.pumpAndSettle();
+      }
+
+      Future<void> selectOrder(String label) async {
+        await tap(find.byTooltip('Organise bookmarks'));
+        await tap(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.bySubtype<PopupMenuItem<dynamic>>(),
+          ),
+        );
+      }
+
+      double y(String label) => t.getCenter(find.text(label)).dy;
+      expect(y('Noor'), lessThan(y('Zayd')));
+      expect(y('Zayd'), lessThan(y('Aisha')));
+      await selectOrder('Name');
+      expect(y('Aisha'), lessThan(y('Noor')));
+      await selectOrder('Newest first');
+      expect(y('Noor'), lessThan(y('Aisha')));
+      expect(y('Aisha'), lessThan(y('Zayd')));
+      expect(marks.first.name, 'Zayd');
+      await tap(find.text('Aisha'));
+      expect(opened, same(marks[1]));
+    },
+  );
+
+  testWidgets('A saved page can be edited immediately at large text sizes', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(320, 568);
+    addTearDown(t.view.reset);
+    final saved = Bookmark(
+      pageNumber: 20,
+      mushaf: 'madani',
+      name: 'Friday reading',
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: const Scaffold(),
+      ),
+    );
+    BookmarksModal(
+      bookmarks: [saved],
+      positions: const [],
+      page: Bookmark(pageNumber: 20, mushaf: 'madani'),
+      anchor: null,
+      onChanged: (_, _) => fail('Cancel must not rewrite bookmarks'),
+      onJumpToBookmark: (_) => fail('Editing must not navigate'),
+    ).show(t.element(find.byType(Scaffold)));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Edit saved page'));
+    await t.pumpAndSettle();
+    expect(
+      t.widget<TextField>(find.byType(TextField)).controller!.text,
+      'Friday reading',
+    );
+    t.view.physicalSize = const Size(568, 320);
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Cancel'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
 }

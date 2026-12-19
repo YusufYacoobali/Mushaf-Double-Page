@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
+import '../plan/khatm_cover.dart';
 import '../progress/journey_tracking.dart';
 import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
@@ -19,8 +20,14 @@ class DuaReading extends StatefulWidget {
     required this.favourite,
     required this.source,
     required this.onSourceChanged,
+    required this.collection,
+    required this.sequence,
+    this.previous,
+    this.next,
   });
 
+  final String collection, sequence;
+  final VoidCallback? previous, next;
   final QuranDua dua;
   final String citation;
   final Widget favourite;
@@ -78,22 +85,65 @@ class _DuaReadingState extends State<DuaReading> {
       isScrollControlled: true,
       useSafeArea: true,
       sheetAnimationStyle: AppMotion.style(context),
+      showDragHandle: true,
       builder: (context) => SafeArea(
         top: false,
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 16),
-          children: [
-            for (final label in TranslationManager.sources.keys)
-              ListTile(
-                title: Text(label),
-                selected: label == current,
-                trailing: label == current
-                    ? const Icon(Icons.check_rounded)
-                    : null,
-                onTap: () => Navigator.pop(context, label),
-              ),
-          ],
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final p = AppPalette.of(context);
+              final pair =
+                  box.maxWidth >= 530 &&
+                  MediaQuery.textScalerOf(context).scale(14) < 18;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Choose a translation',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: p.text,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'For this visit to Quranic duas',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: p.surfaceMuted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final label in TranslationManager.sources.keys)
+                        SizedBox(
+                          width: pair ? (box.maxWidth - 8) / 2 : box.maxWidth,
+                          child: Material(
+                            color: label == current
+                                ? p.accentSoft
+                                : p.surfaceRaised,
+                            borderRadius: BorderRadius.circular(17),
+                            clipBehavior: Clip.antiAlias,
+                            child: ListTile(
+                              title: Text(label),
+                              selected: label == current,
+                              trailing: label == current
+                                  ? const Icon(Icons.check_circle_rounded)
+                                  : null,
+                              onTap: () => Navigator.pop(context, label),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -108,10 +158,10 @@ class _DuaReadingState extends State<DuaReading> {
 
   @override
   Widget build(BuildContext context) => AdaptiveSurface(
-    maxWidth: 680,
+    maxWidth: 960,
     child: Builder(
       builder: (context) {
-        final palette = AppPalette.of(context);
+        final p = AppPalette.of(context);
         return Scaffold(
           backgroundColor: Colors.transparent,
           appBar: glassAppBar(
@@ -119,119 +169,149 @@ class _DuaReadingState extends State<DuaReading> {
             'Quranic duas',
             actions: [widget.favourite],
           ),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  widget.dua.title,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 24,
-                    color: palette.text,
-                    letterSpacing: -.6,
-                  ),
+          body: FutureBuilder(
+            future: _passage,
+            builder: (context, snapshot) {
+              final passage = snapshot.data;
+              final wide =
+                  MediaQuery.sizeOf(context).width >= 640 &&
+                  MediaQuery.textScalerOf(context).scale(14) <= 22;
+              final summary = [
+                KhatmHeading(
+                  label: widget.collection,
+                  title: widget.dua.title,
+                  detail: widget.citation,
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  widget.citation,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: palette.accent,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                FutureBuilder(
-                  future: _passage,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    }
-                    final passage = snapshot.data;
-                    if (passage == null) {
-                      return Column(
-                        children: [
-                          const Text(
-                            'This passage could not be loaded.',
-                            textAlign: TextAlign.center,
+                if (widget.next != null || widget.previous != null)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      IconButton(
+                        tooltip: 'Previous dua',
+                        onPressed: widget.previous,
+                        icon: const Icon(Icons.chevron_left_rounded),
+                      ),
+                      Flexible(
+                        child: Text(
+                          widget.sequence,
+                          style: TextStyle(
+                            color: p.text,
+                            fontWeight: FontWeight.w600,
                           ),
-                          TextButton(
-                            onPressed: () => setState(() => _passage = _load()),
-                            child: const Text('Try again'),
-                          ),
-                        ],
-                      );
-                    }
-                    return GlassPanel(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 6, 18, 22),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            TextButton(
-                              onPressed: () => _chooseSource(passage.source),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      passage.source,
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ),
-                                  const Icon(Icons.expand_more_rounded),
-                                ],
-                              ),
-                            ),
-                            if (passage.prefs.arabicScript == 'indopak' &&
-                                widget.dua.surah == 1)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 14),
-                                child: Text(
-                                  'References count Bismillah as 1:1. The printed '
-                                  'Indo-Pak markers in Al-Fatiha use a different numbering.',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    height: 1.5,
-                                    color: palette.surfaceText,
-                                  ),
-                                ),
-                              ),
-                            for (
-                              var n = widget.dua.first;
-                              n <= widget.dua.last;
-                              n++
-                            ) ...[
-                              const Divider(),
-                              _verse(palette, passage, n),
-                              if (n != widget.dua.last)
-                                const SizedBox(height: 18),
-                            ],
-                          ],
                         ),
                       ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text(
-                    'Read in context',
-                    textAlign: TextAlign.center,
+                      IconButton(
+                        tooltip: 'Next dua',
+                        onPressed: widget.next,
+                        icon: const Icon(Icons.chevron_right_rounded),
+                      ),
+                    ],
                   ),
+                if (passage != null)
+                  TextButton(
+                    onPressed: () => _chooseSource(passage.source),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            passage.source,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                        const Icon(Icons.expand_more_rounded),
+                      ],
+                    ),
+                  ),
+              ];
+              final content = snapshot.connectionState != ConnectionState.done
+                  ? const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  : passage == null
+                  ? Column(
+                      children: [
+                        const Text(
+                          'This passage could not be loaded.',
+                          textAlign: TextAlign.center,
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            _passage = _load();
+                          }),
+                          child: const Text('Try again'),
+                        ),
+                      ],
+                    )
+                  : _reading(p, passage);
+              final read = FilledButton.icon(
+                onPressed: () => Navigator.pop(context, true),
+                icon: const Icon(Icons.menu_book_rounded, size: 20),
+                label: const Text(
+                  'Read in context',
+                  textAlign: TextAlign.center,
                 ),
-              ],
-            ),
+              );
+              Widget scroll(List<Widget> children) => SingleChildScrollView(
+                primary: false,
+                padding: const EdgeInsets.fromLTRB(0, 6, 0, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
+              );
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: wide
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 42, child: scroll([...summary, read])),
+                          const SizedBox(width: 16),
+                          Expanded(flex: 58, child: scroll([content])),
+                        ],
+                      )
+                    : scroll([
+                        ...summary,
+                        content,
+                        const SizedBox(height: 16),
+                        read,
+                      ]),
+              );
+            },
           ),
         );
       },
+    ),
+  );
+
+  Widget _reading(AppPalette palette, _Passage passage) => Material(
+    borderRadius: BorderRadius.circular(24),
+    color: palette.surfaceRaised,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(18, 6, 18, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (passage.prefs.arabicScript == 'indopak' && widget.dua.surah == 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                'References count Bismillah as 1:1. The printed Indo-Pak markers in Al-Fatiha use a different numbering.',
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.5,
+                  color: palette.surfaceText,
+                ),
+              ),
+            ),
+          for (var n = widget.dua.first; n <= widget.dua.last; n++) ...[
+            if (n != widget.dua.first) const Divider(height: 20),
+            _verse(palette, passage, n),
+          ],
+        ],
+      ),
     ),
   );
 

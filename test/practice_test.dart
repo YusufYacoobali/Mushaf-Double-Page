@@ -248,4 +248,62 @@ void main() {
       });
     },
   );
+
+  test('following passage uses the full range even after resuming', () {
+    const resumed = (surah: 2, first: 276, current: 280, last: 280);
+    final next = followingPassage(resumed)!;
+    expect(next, (surah: 2, first: 281, current: 281, last: 285));
+    final finalRange = followingPassage(next)!;
+    expect(finalRange, (surah: 2, first: 286, current: 286, last: 286));
+    expect(followingPassage(finalRange), isNull);
+  });
+
+  testWidgets('previous cue survives rotation and the next round is saved', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppPalette.emerald.toThemeData(),
+        home: PracticePage(
+          surah: 1,
+          ayah: 2,
+          mushaf: 'madani',
+          loadSurah: (_, {required source}) async => {
+            for (var i = 1; i <= 7; i++) i: 'fixture $i',
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'Start practice');
+    await tap(tester, 'Previous ayah');
+    expect(find.text('fixture 1'), findsOneWidget);
+    expect(find.text('fixture 2'), findsNothing);
+    tester.view.physicalSize = const Size(740, 360);
+    await tester.pumpAndSettle();
+    expect(find.text('fixture 1'), findsOneWidget);
+    for (var i = 2; i <= 6; i++) {
+      await tap(tester, 'Reveal ayah');
+      expect(find.text('fixture ${i - 1}'), findsNothing);
+      expect(find.text('fixture $i'), findsOneWidget);
+      await tap(tester, 'Remembered');
+    }
+    await tap(tester, 'Continue to 1:7');
+    expect((await PracticeProgress.load()).passage, (
+      surah: 1,
+      first: 7,
+      last: 7,
+      current: 7,
+    ));
+    expect(find.text('fixture 7'), findsNothing);
+    await tap(tester, 'Reveal ayah');
+    expect(find.text('fixture 7'), findsOneWidget);
+    await tap(tester, 'Remembered');
+    expect(find.textContaining('Continue to'), findsNothing);
+    expect((await PracticeProgress.load()).passage, isNull);
+  });
 }

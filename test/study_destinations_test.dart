@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/components/adaptive_quran_pages.dart';
+import 'package:mushaf_two_page/components/reader_location.dart';
 import 'package:mushaf_two_page/logic/storage_manager.dart';
 import 'package:mushaf_two_page/main.dart';
 import 'package:mushaf_two_page/pages/settings.dart';
@@ -15,6 +16,18 @@ import 'package:mushaf_two_page/utils/reader_highlight_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('Leaf changes keep an active reading end until the next ayah', () {
+    final here = StudyTarget.fromCompanion((2, 282, 102), (2, 282));
+    expect(here.page, 102);
+    expect(here.through, (2, 282));
+    expect(StudyTarget.fromCompanion((2, 283, 102), (2, 282)).through, isNull);
+  });
+  test('Reader margin follows the divisions printed in each edition', () {
+    expect(ReaderLocation.division((2, 44), madani: true), (1, 2));
+    expect(ReaderLocation.division((2, 44), madani: false), (1, 1));
+    expect(ReaderLocation.division((2, 47), madani: false), (1, 2));
+    expect(ReaderLocation.division((114, 6), madani: true), (30, 4));
+  });
   testWidgets(
     'Settings keeps the selection unless a study destination is chosen',
     (tester) async {
@@ -91,6 +104,15 @@ void main() {
 
       expect(find.byTooltip('Practise this ayah'), findsOneWidget);
       expect(find.byTooltip('Write a reflection'), findsOneWidget);
+      final dismiss = find.byTooltip('Dismiss welcome');
+      if (dismiss.evaluate().isNotEmpty) await tap(dismiss);
+      expect(
+        find.descendant(
+          of: find.byType(ReaderLocation),
+          matching: find.text('Ayah 3'),
+        ),
+        findsOneWidget,
+      );
       await tap(find.byTooltip('Study tools'));
       expect(find.byType(StudyTools), findsOneWidget);
       await tester.pageBack();

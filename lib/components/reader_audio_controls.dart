@@ -55,8 +55,8 @@ class ReaderAudioControls extends StatelessWidget {
   }) => PressMotion(
     enabled: onTap != null,
     child: SizedBox(
-      width: 36,
-      height: 36,
+      width: 44,
+      height: portrait ? 42 : 40,
       child: IconButton(
         tooltip: label,
         onPressed: onTap,
@@ -66,12 +66,12 @@ class ReaderAudioControls extends StatelessWidget {
         ),
         icon: Icon(
           icon,
-          size: primary ? 23 : 19,
+          size: primary ? 24 : 20,
           color: onTap == null
-              ? palette.readerIcon.withValues(alpha: .25)
+              ? palette.text.withValues(alpha: .38)
               : primary
               ? palette.onAccent
-              : palette.readerIcon,
+              : palette.text,
         ),
       ),
     ),
@@ -152,7 +152,7 @@ class ReaderAudioControls extends StatelessWidget {
             if (selected?.onPlaySelected != null)
               Text(
                 'Selected',
-                style: TextStyle(color: palette.readerIcon, fontSize: 8),
+                style: TextStyle(color: palette.text, fontSize: 8),
               ),
             InkWell(
               onTap: selected?.onPlaySelected ?? onSettings,
@@ -168,8 +168,8 @@ class ReaderAudioControls extends StatelessWidget {
                     child: Text(
                       selected?.reference ?? reference,
                       style: TextStyle(
-                        color: palette.accent,
-                        fontSize: 10,
+                        color: palette.text,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -187,48 +187,81 @@ class ReaderAudioControls extends StatelessWidget {
       height: 50,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 4, 7, 4),
-        child: Row(
-          children: [
-            Expanded(
-              child: Tooltip(
-                message: selected?.onPlaySelected != null
-                    ? 'Play selected ayah'
-                    : '$title\n$subtitle${selected == null ? '' : '\nAyah actions: ${selected.reference}'}',
-                child: InkWell(
-                  onTap: selected?.onPlaySelected ?? onSettings,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.readerIcon,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Allow a full-sized touch target wherever the verse reference fits.
+            final available = constraints.maxWidth;
+            final buttonWidth = ((available - 96) / buttons.length)
+                .clamp(36.0, 44.0)
+                .clamp(
+                  0.0,
+                  (available - 50).clamp(0.0, double.infinity) / buttons.length,
+                );
+            final large = MediaQuery.textScalerOf(context).scale(12) > 14;
+            return Row(
+              children: [
+                Expanded(
+                  child: Tooltip(
+                    message: selected?.onPlaySelected != null
+                        ? 'Play selected ayah'
+                        : '$title\n$subtitle${selected == null ? '' : '\nAyah actions: ${selected.reference}'}',
+                    child: InkWell(
+                      onTap: selected?.onPlaySelected ?? onSettings,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (large)
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  selected?.reference ?? reference,
+                                  semanticsLabel: '$title, $subtitle',
+                                  style: TextStyle(
+                                    color: palette.text,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            )
+                          else ...[
+                            Text(
+                              !playbackActive && available < 400
+                                  ? reference
+                                  : title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: palette.text,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: palette.text.withValues(alpha: .86),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.readerIcon.withValues(alpha: .75),
-                          fontSize: 10,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            ...buttons,
-          ],
+                const SizedBox(width: 4),
+                for (final button in buttons)
+                  SizedBox(width: buttonWidth, child: button),
+              ],
+            );
+          },
         ),
       ),
     );

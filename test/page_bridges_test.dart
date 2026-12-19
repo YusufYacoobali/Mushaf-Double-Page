@@ -66,6 +66,20 @@ void main() {
             final verse = reveal ? turn.opening : turn.ending;
             final reason = '${edition.id} $page reveal=$reveal';
             expect(verse, (surah: edge.surah, ayah: edge.ayah), reason: reason);
+            final window = turn.viewport(reveal: reveal);
+            expect(window.top, inInclusiveRange(0, window.bottom));
+            expect(window.bottom, lessThanOrEqualTo(1));
+            for (final boundary in [window.top, window.bottom]) {
+              expect(
+                regions
+                    .expand((r) => r.rects)
+                    .any(
+                      (rect) => rect.top < boundary && boundary < rect.bottom,
+                    ),
+                isFalse,
+                reason: reason,
+              );
+            }
             final fraction = turn.fraction(reveal: reveal);
             expect(fraction, inInclusiveRange(.01, 1), reason: reason);
             final cut = reveal ? fraction : 1 - fraction;
@@ -295,6 +309,39 @@ void main() {
       }
       expect(missing, findsOneWidget);
       expect(find.textContaining('Pick Mushaf'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'printed page picker respects edition offset and enters saved review',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await open(tester);
+      await tap(tester, find.text('Choose page'));
+      await tester.enterText(find.byType(TextField), '848');
+      await tap(tester, find.text('Practise'));
+      expect(find.text('Enter a page in this range.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '٦');
+      tester.view.physicalSize = const Size(844, 390);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Practise'));
+      expect(find.byKey(ValueKey(scan(5).path)), findsOneWidget);
+      expect(find.byKey(ValueKey(scan(6).path)), findsNothing);
+      await tap(tester, find.text('Save for review'));
+      await tap(tester, find.byTooltip('Saved turns'));
+      await tap(tester, find.text('Review 1 turn'));
+      expect(find.text('Saved turn 1 of 1'), findsOneWidget);
+      await tap(tester, find.text('Reveal next page'));
+      final cue = tester.getCenter(find.byKey(ValueKey(scan(5).path)));
+      final answer = tester.getCenter(find.byKey(ValueKey(scan(6).path)));
+      expect(cue.dx, greaterThan(answer.dx));
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      expect(find.text('Hide next page'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

@@ -11,7 +11,7 @@ import '../../utils/quran_arabic_style.dart';
 import '../../utils/translation_preferences.dart';
 import 'translation_content.dart';
 
-enum _Action { copy, share, copyWithTafsir }
+enum _Action { resume, copy, share, copyWithTafsir }
 
 class TranslationAyahRow extends StatelessWidget {
   const TranslationAyahRow({
@@ -32,6 +32,7 @@ class TranslationAyahRow extends StatelessWidget {
     this.canBookmark = true,
     this.isPortionEnd = false,
     this.onOpenMushaf,
+    this.onResumeHere,
     this.onCompare,
   });
 
@@ -42,7 +43,7 @@ class TranslationAyahRow extends StatelessWidget {
   final bool isPortionEnd;
   final Set<String> translationsSeen, collapsedTranslations, collapsedTafseers;
   final VoidCallback onBookmark;
-  final VoidCallback? onOpenMushaf, onCompare;
+  final VoidCallback? onOpenMushaf, onCompare, onResumeHere;
   final ValueChanged<String> onToggleTranslation, onToggleTafseer;
 
   double get _size => switch (preferences.fontSize) {
@@ -55,6 +56,10 @@ class TranslationAyahRow extends StatelessWidget {
       item.tafseers.values.any((text) => text.trim().isNotEmpty);
 
   Future<void> _perform(BuildContext context, _Action action) async {
+    if (action == _Action.resume) {
+      onResumeHere?.call();
+      return;
+    }
     final share = action == _Action.share;
     final text = item.citation(
       includeArabic: preferences.showArabic,
@@ -108,6 +113,8 @@ class TranslationAyahRow extends StatelessWidget {
         popUpAnimationStyle: AppMotion.style(button),
         onSelected: (value) => _perform(button, value),
         itemBuilder: (_) => [
+          if (onResumeHere != null)
+            action(_Action.resume, Icons.push_pin_outlined, 'Resume from here'),
           action(_Action.copy, Icons.copy_rounded, 'Copy ayah'),
           action(_Action.share, Icons.ios_share_rounded, 'Share ayah'),
           if (_hasTafsir)
@@ -127,15 +134,19 @@ class TranslationAyahRow extends StatelessWidget {
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onOpenMushaf,
+        onTap: onOpenMushaf ?? onResumeHere,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (onOpenMushaf != null) ...[
+              if (onOpenMushaf != null || onResumeHere != null) ...[
                 Icon(
-                  Icons.menu_book_rounded,
+                  onOpenMushaf != null
+                      ? Icons.menu_book_rounded
+                      : isFocused
+                      ? Icons.push_pin_rounded
+                      : Icons.push_pin_outlined,
                   size: 17,
                   color: isFocused ? p.onAccent : p.accent,
                 ),
@@ -156,6 +167,9 @@ class TranslationAyahRow extends StatelessWidget {
         ),
       ),
     );
+    if (onResumeHere != null) {
+      return Tooltip(message: 'Resume from ${item.reference}', child: badge);
+    }
     return onOpenMushaf == null
         ? badge
         : Tooltip(message: 'Open ${item.reference} in Mushaf', child: badge);
@@ -323,6 +337,64 @@ class TranslationAyahRow extends StatelessWidget {
     );
   }
 
+  /// A wide view keeps both texts for the same ayah on the same row.
+  /// At large type, let each language use the full width instead.
+  Widget _parallelText(BuildContext context, AppPalette p) {
+    final translations = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, name) in preferences.translations.indexed) ...[
+          if (index > 0) const Divider(),
+          _source(p, name, tafsir: false),
+        ],
+      ],
+    );
+    if (!preferences.showArabic || item.arabic.isEmpty) return translations;
+    final arabic = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: SelectableText(
+        item.arabic,
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.right,
+        style: QuranArabicStyle.ayah(
+          script: preferences.arabicScript,
+          fontSize: preferences.fontSize,
+          color: p.surfaceText,
+        ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide =
+            box.maxWidth >= 620 &&
+            MediaQuery.textScalerOf(context).scale(_size) <= 23;
+        if (!wide) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [arabic, translations],
+          );
+        }
+        return Row(
+          textDirection: TextDirection.rtl,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: arabic),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  border: Border(right: BorderSide(color: p.border)),
+                ),
+                padding: const EdgeInsets.only(right: 16, left: 4),
+                child: translations,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -352,24 +424,7 @@ class TranslationAyahRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _actions(context, p),
-              if (preferences.showArabic && item.arabic.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: SelectableText(
-                    item.arabic,
-                    textDirection: TextDirection.rtl,
-                    textAlign: TextAlign.right,
-                    style: QuranArabicStyle.ayah(
-                      script: preferences.arabicScript,
-                      fontSize: preferences.fontSize,
-                      color: p.surfaceText,
-                    ),
-                  ),
-                ),
-              for (final (index, name) in preferences.translations.indexed) ...[
-                if (index > 0) const Divider(),
-                _source(p, name, tafsir: false),
-              ],
+              _parallelText(context, p),
               if (_hasTafsir)
                 Material(
                   borderRadius: BorderRadius.circular(15),

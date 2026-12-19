@@ -60,7 +60,8 @@ class TasbeehStore extends ChangeNotifier {
   Future<void>? _restoring;
   Future<void>? _saving;
   bool _dirty = false;
-  bool ready = false;
+  bool _ready = false;
+  bool get ready => _ready;
   bool _disposed = false;
   String? saveError;
   String _selected = 'subhanallah';
@@ -72,50 +73,34 @@ class TasbeehStore extends ChangeNotifier {
     (d) => d.id == _selected,
     orElse: () => builtInDhikr.first,
   );
-  BigInt get count => _counts[_selected] ?? BigInt.zero;
+  BigInt countFor(String id) => _counts[id] ?? BigInt.zero;
+  BigInt get count => countFor(_selected);
   String get display => count.toString().padLeft(5, '0');
 
-  Future<void> restore() => _restoring ??= _restore();
+  Future<void> restore() {
+    if (ready || _disposed) return Future.value();
+    return _restoring ??= _restore();
+  }
+
   Future<void> _restore() async {
-    _prefs = await SharedPreferences.getInstance();
-    final raw = _prefs!.getString(storageKey);
+    final retry = saveError != null;
     var migrate = false;
-    if (raw != null) {
-      try {
-        final json = jsonDecode(raw) as Map<String, dynamic>;
-        if (json['version'] == 1) {
-          _selected = json['selected'] as String? ?? _selected;
-          for (final entry in (json['counts'] as Map? ?? {}).entries) {
-            final value = BigInt.tryParse('${entry.value}');
-            if (value != null && value >= BigInt.zero) {
-              _counts['${entry.key}'] = value;
-            }
-          }
-          for (final entry in (json['custom'] as List? ?? [])) {
-            if (entry is Map &&
-                entry['id'] is String &&
-                entry['label'] is String &&
-                (entry['label'] as String).trim().isNotEmpty &&
-                !dhikrs.any((d) => d.id == entry['id'])) {
-              _custom.add(
-                Dhikr(entry['id'], entry['label'], '', '', custom: true),
-              );
-            }
-          }
-          _selected = selected.id;
-          // Remove obsolete options without resetting existing dhikr or counts.
-          migrate = const [
-            'targets',
-            'vibration',
-            'sound',
-            'targetFeedback',
-          ].any(json.containsKey);
-        }
-      } catch (_) {
-        saveError = 'Saved Tasbeeh data could not be read.';
-      }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // A prior read can leave a malformed or obsolete value in the cache.
+      if (retry) await prefs.reload();
+      final raw = prefs.getString(storageKey);
+      if (raw != null) migrate = _readSnapshot(raw);
+      _prefs = prefs;
+      saveError = null;
+      _ready = true;
+    } catch (_) {
+      // Keep every mutation gated, including the legacy migration, until we
+      // can read the entire snapshot. Never replace it with an empty count.
+      saveError = 'Couldn’t open your saved counts. Your data is unchanged.';
+    } finally {
+      _restoring = null;
     }
-    ready = true;
     if (!_disposed) {
       if (migrate) {
         _changed();
@@ -123,6 +108,47 @@ class TasbeehStore extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  bool _readSnapshot(String raw) {
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    if (data['version'] != 1) throw const FormatException('Unknown version');
+    final selected = data['selected'] as String;
+    final ids = {for (final d in builtInDhikr) d.id};
+    final custom = <Dhikr>[];
+    final counts = <String, BigInt>{};
+    // Early snapshots did not include the optional custom list.
+    if (data.containsKey('custom')) {
+      for (final item in data['custom'] as List) {
+        final entry = item as Map;
+        final id = entry['id'] as String;
+        final label = entry['label'] as String;
+        if (id.trim().isEmpty || !ids.add(id) || label.trim().isEmpty) {
+          throw const FormatException('Invalid saved dhikr');
+        }
+        custom.add(Dhikr(id, label, '', '', custom: true));
+      }
+    }
+    if (!ids.contains(selected)) throw const FormatException('Unknown dhikr');
+    for (final entry in (data['counts'] as Map<String, dynamic>).entries) {
+      final value = BigInt.tryParse('${entry.value}', radix: 10);
+      if (!ids.contains(entry.key) || value == null || value.isNegative) {
+        throw const FormatException('Invalid saved count');
+      }
+      counts[entry.key] = value;
+    }
+
+    // Commit only after validating the full snapshot, so a retry cannot pick
+    // up a custom phrase or count from a partially decoded earlier attempt.
+    _selected = selected;
+    _counts.addAll(counts);
+    _custom.addAll(custom);
+    return const [
+      'targets',
+      'vibration',
+      'sound',
+      'targetFeedback',
+    ].any(data.containsKey);
   }
 
   void increment() {
@@ -157,6 +183,16 @@ class TasbeehStore extends ChangeNotifier {
     }
     _custom.add(Dhikr(id, label.trim(), '', '', custom: true));
     _selected = id;
+    _changed();
+  }
+
+  void renameCustom(String id, String label) {
+    final index = _custom.indexWhere((dhikr) => dhikr.id == id);
+    final name = label.trim();
+    if (!ready || index < 0 || name.isEmpty || _custom[index].label == name) {
+      return;
+    }
+    _custom[index] = Dhikr(id, name, '', '', custom: true);
     _changed();
   }
 

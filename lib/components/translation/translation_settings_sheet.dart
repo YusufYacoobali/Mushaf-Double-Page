@@ -104,8 +104,12 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
             builder: (context, bounds) {
               // Keep Done in reach while reading a long source list. In a
               // short window or at very large sizes, let the header scroll.
+              final wide =
+                  bounds.maxWidth >= 600 &&
+                  MediaQuery.textScalerOf(context).scale(16) <= 20;
               final pinned =
-                  bounds.maxHeight >= 340 &&
+                  (bounds.maxHeight >= 340 ||
+                      (wide && bounds.maxHeight >= 250)) &&
                   MediaQuery.textScalerOf(context).scale(20) <= 34;
               return Column(
                 mainAxisSize: MainAxisSize.min,
@@ -119,7 +123,7 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
                           if (!pinned) header,
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                            child: _options(p),
+                            child: _options(p, wide),
                           ),
                         ],
                       ),
@@ -134,7 +138,7 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
     );
   }
 
-  Widget _options(AppPalette p) {
+  Widget _options(AppPalette p, bool wide) {
     Widget heading(String label) => Padding(
       padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
       child: Semantics(
@@ -174,7 +178,7 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
           ),
         );
 
-    return Column(
+    final display = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         heading('Display'),
@@ -214,8 +218,11 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
               ),
           ],
         ),
-        const SizedBox(height: 20),
-        const Divider(),
+      ],
+    );
+    final sources = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         heading('Translation'),
         Padding(
           padding: const EdgeInsetsDirectional.only(start: 4, bottom: 4),
@@ -241,6 +248,20 @@ class _TranslationSettingsSheetState extends State<TranslationSettingsSheet> {
             () => _toggleSource(_tafseers, src),
           ),
       ],
+    );
+    if (wide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(flex: 9, child: display),
+          const SizedBox(width: 16),
+          Expanded(flex: 11, child: sources),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [display, const SizedBox(height: 20), const Divider(), sources],
     );
   }
 }

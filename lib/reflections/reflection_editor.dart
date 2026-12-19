@@ -44,6 +44,8 @@ class _ReflectionEditor extends StatefulWidget {
 
 class _ReflectionEditorState extends State<_ReflectionEditor> {
   final _text = TextEditingController();
+  final _fieldKey = GlobalKey();
+  final _previewKey = GlobalKey();
   Reflection? _entry;
   bool _loading = true, _failed = false, _busy = false;
 
@@ -150,7 +152,7 @@ class _ReflectionEditorState extends State<_ReflectionEditor> {
         }
       },
       child: AdaptiveSurface(
-        maxWidth: 680,
+        maxWidth: 960,
         child: Scaffold(
           backgroundColor: Colors.transparent,
           appBar: AppBar(
@@ -186,71 +188,83 @@ class _ReflectionEditorState extends State<_ReflectionEditor> {
                 )
               : _loading
               ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                  children: [
-                    GlassPanel(
-                      radius: 20,
-                      child: ExpansionTile(
-                        shape: const Border(),
-                        collapsedShape: const Border(),
-                        leading: Icon(Icons.menu_book_rounded, color: p.accent),
-                        title: Text(
-                          _labelText,
-                          style: TextStyle(
-                            color: p.text,
-                            fontWeight: FontWeight.w700,
-                          ),
+              : LayoutBuilder(
+                  builder: (context, box) {
+                    final wide =
+                        box.maxWidth >= 640 &&
+                        MediaQuery.textScalerOf(context).scale(14) <= 22;
+                    final preview = _AyahPreview(
+                      widget.surah,
+                      widget.ayah,
+                      _labelText,
+                      key: _previewKey,
+                    );
+                    final editor = [
+                      const SizedBox(height: 8),
+                      TextField(
+                        key: _fieldKey,
+                        controller: _text,
+                        readOnly: _busy,
+                        autocorrect: false,
+                        enableIMEPersonalizedLearning: false,
+                        enableSuggestions: false,
+                        onChanged: (_) => setState(() {}),
+                        textDirection: _direction(_text.text),
+                        textCapitalization: TextCapitalization.sentences,
+                        keyboardType: TextInputType.multiline,
+                        textAlignVertical: TextAlignVertical.top,
+                        minLines: wide
+                            ? ((box.maxHeight - 126) / 28).floor().clamp(3, 12)
+                            : 6,
+                        maxLines: null,
+                        style: TextStyle(
+                          fontSize: 17,
+                          height: 1.6,
+                          color: p.surfaceText,
                         ),
-                        onExpansionChanged: (open) {
-                          if (open) FocusScope.of(context).unfocus();
-                        },
-                        childrenPadding: const EdgeInsets.fromLTRB(
-                          16,
-                          0,
-                          16,
-                          16,
+                        decoration: const InputDecoration(
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
+                          labelText: 'My reflection',
+                          hintText: 'What stood out to you?',
+                          alignLabelWithHint: true,
+                          contentPadding: EdgeInsets.all(20),
                         ),
-                        children: [_AyahPreview(widget.surah, widget.ayah)],
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: _text,
-                      autofocus: !editing,
-                      readOnly: _busy,
-                      autocorrect: false,
-                      enableIMEPersonalizedLearning: false,
-                      enableSuggestions: false,
-                      onChanged: (_) => setState(() {}),
-                      textDirection: _direction(_text.text),
-                      textCapitalization: TextCapitalization.sentences,
-                      keyboardType: TextInputType.multiline,
-                      textAlignVertical: TextAlignVertical.top,
-                      minLines: 7,
-                      maxLines: null,
-                      style: TextStyle(
-                        fontSize: 17,
-                        height: 1.6,
-                        color: p.surfaceText,
+                      const SizedBox(height: 12),
+                      Text(
+                        'Saved on this device when you tap Save.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 13, color: p.text),
                       ),
-                      decoration: const InputDecoration(
-                        floatingLabelBehavior: FloatingLabelBehavior.always,
-                        labelText: 'My reflection',
-                        hintText: 'What stood out to you?',
-                        alignLabelWithHint: true,
-                        contentPadding: EdgeInsets.all(20),
+                    ];
+                    Widget pane(List<Widget> children) => SingleChildScrollView(
+                      primary: false,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.only(top: 8, bottom: 18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: children,
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Saved on this device when you tap Save.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: p.text),
-                    ),
-                  ],
+                    );
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: wide
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: pane([preview])),
+                                const SizedBox(width: 16),
+                                Expanded(child: pane(editor)),
+                              ],
+                            )
+                          : pane([
+                              preview,
+                              const SizedBox(height: 12),
+                              ...editor,
+                            ]),
+                    );
+                  },
                 ),
         ),
       ),
@@ -259,52 +273,161 @@ class _ReflectionEditorState extends State<_ReflectionEditor> {
 }
 
 class _AyahPreview extends StatefulWidget {
-  const _AyahPreview(this.surah, this.ayah);
+  const _AyahPreview(this.surah, this.ayah, this.label, {super.key});
   final int surah, ayah;
+  final String label;
 
   @override
   State<_AyahPreview> createState() => _AyahPreviewState();
 }
 
-class _AyahPreviewState extends State<_AyahPreview> {
-  late final _content = _load();
+typedef _VerseText = ({
+  TranslationPreferencesData prefs,
+  String arabic,
+  String source,
+  String translation,
+});
 
-  Future<({String text, String script, String size})> _load() async {
-    final prefs = await QuranArabicStyle.loadPrefs();
+class _AyahPreviewState extends State<_AyahPreview> {
+  late Future<_VerseText> _content = _load();
+  bool _expanded = true;
+
+  Future<_VerseText> _load() async {
+    final prefs = await TranslationPreferences.load();
+    final source = prefs.translations.firstWhere(
+      TranslationManager.sources.containsKey,
+      orElse: () => 'Saheeh International',
+    );
+    await TranslationManager.loadSource(source);
     final verses = await ArabicTextManager.getSurah(
       widget.surah,
-      source: prefs.script,
+      source: prefs.arabicScript,
     );
+    final arabic = verses[widget.ayah] ?? '';
+    final translation =
+        TranslationManager.getSurah(
+          widget.surah,
+          source: source,
+        )[widget.ayah] ??
+        '';
+    if (arabic.isEmpty || translation.isEmpty) {
+      throw StateError('Missing verse text');
+    }
     return (
-      text: verses[widget.ayah] ?? '',
-      script: prefs.script,
-      size: prefs.fontSize,
+      prefs: prefs,
+      arabic: arabic,
+      source: source,
+      translation: translation,
     );
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: _content,
-    builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done) {
-        return const LinearProgressIndicator();
-      }
-      final content = snapshot.data;
-      if (content == null || content.text.isEmpty) {
-        return const Text('Ayah preview unavailable.');
-      }
-      return SizedBox(
-        width: double.infinity,
-        child: Text(
-          content.text,
-          textDirection: TextDirection.rtl,
-          style: QuranArabicStyle.ayah(
-            script: content.script,
-            fontSize: content.size,
-            color: AppPalette.of(context).text,
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Material(
+      color: p.surfaceRaised,
+      borderRadius: BorderRadius.circular(22),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            expanded: _expanded,
+            child: InkWell(
+              onTap: () => setState(() => _expanded = !_expanded),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.menu_book_rounded, color: p.accent, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        widget.label,
+                        style: TextStyle(
+                          color: p.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      _expanded
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      color: p.accent,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ),
-      );
-    },
-  );
+          if (_expanded)
+            FutureBuilder(
+              future: _content,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const SizedBox(height: 20);
+                }
+                final item = snapshot.data;
+                if (item == null) {
+                  return TextButton(
+                    onPressed: () => setState(() {
+                      _content = _load();
+                    }),
+                    child: const Text('Reload ayah'),
+                  );
+                }
+                final urdu = item.source.contains('Urdu');
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Divider(),
+                      const SizedBox(height: 9),
+                      Text(
+                        item.arabic,
+                        textDirection: TextDirection.rtl,
+                        textAlign: TextAlign.right,
+                        style: QuranArabicStyle.ayah(
+                          script: item.prefs.arabicScript,
+                          fontSize: item.prefs.fontSize,
+                          color: p.surfaceText,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        item.source,
+                        style: TextStyle(
+                          color: p.accent,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        item.translation,
+                        textDirection: urdu
+                            ? TextDirection.rtl
+                            : TextDirection.ltr,
+                        style: TextStyle(
+                          fontSize: urdu ? 19 : 16,
+                          fontFamily: urdu ? 'NotoNaskh' : null,
+                          color: p.surfaceText,
+                          height: urdu ? 1.75 : 1.55,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
 }

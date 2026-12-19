@@ -30,7 +30,7 @@ class KhatmPage extends StatefulWidget {
 class _KhatmPageState extends State<KhatmPage> {
   KhatmPlan? _plan;
   bool _loading = true, _saving = false, _failed = false;
-  int _days = 30, _readers = 10;
+  int _days = 30;
   bool _group = false;
   final _scroll = ScrollController();
 
@@ -106,7 +106,7 @@ class _KhatmPageState extends State<KhatmPage> {
 
   @override
   Widget build(BuildContext context) => AdaptiveSurface(
-    maxWidth: 640,
+    maxWidth: 960,
     child: Builder(
       builder: (context) {
         final plan = _plan;
@@ -134,55 +134,46 @@ class _KhatmPageState extends State<KhatmPage> {
                 )
               : _loading
               ? const Center(child: CircularProgressIndicator())
-              : SingleChildScrollView(
-                  controller: _scroll,
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SegmentedButton<bool>(
-                        segments: const [
-                          ButtonSegment(value: false, label: Text('My plan')),
-                          ButtonSegment(value: true, label: Text('Group')),
-                        ],
-                        selected: {_group},
-                        style: SegmentedButton.styleFrom(
-                          foregroundColor: p.text,
-                          selectedForegroundColor: p.onAccent,
-                          selectedBackgroundColor: p.accent,
-                          backgroundColor: p.surfaceRaised,
-                          side: BorderSide.none,
-                          textStyle: const TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        showSelectedIcon: false,
-                        onSelectionChanged: (mode) =>
-                            setState(() => _group = mode.single),
-                      ),
-                      const SizedBox(height: 12),
-                      if (_group)
-                        GroupKhatm(
-                          mushaf: widget.mushaf,
-                          readers: _readers,
-                          onChanged: (value) =>
-                              setState(() => _readers = value),
-                        )
-                      else if (plan == null)
-                        ..._setup(context)
-                      else
-                        ..._reading(context, plan),
-                    ],
-                  ),
-                ),
+              : _content(context, p, plan),
         );
       },
     ),
   );
 
-  List<Widget> _setup(BuildContext context) {
+  Widget _content(BuildContext context, AppPalette p, KhatmPlan? plan) {
+    final tabs = SegmentedButton<bool>(
+      segments: const [
+        ButtonSegment(value: false, label: Text('My plan')),
+        ButtonSegment(value: true, label: Text('Group')),
+      ],
+      selected: {_group},
+      style: SegmentedButton.styleFrom(
+        foregroundColor: p.text,
+        selectedForegroundColor: p.onAccent,
+        selectedBackgroundColor: p.accent,
+        backgroundColor: p.surfaceRaised,
+        side: BorderSide.none,
+        textStyle: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      showSelectedIcon: false,
+      onSelectionChanged: (mode) => setState(() => _group = mode.single),
+    );
+    if (_group) {
+      return GroupKhatm(mushaf: widget.mushaf, tabs: tabs, controller: _scroll);
+    }
+    final parts = plan == null ? _setup(context) : _reading(context, plan);
+    return KhatmPanes(
+      controller: _scroll,
+      summary: [tabs, const SizedBox(height: 12), ...parts.summary],
+      details: parts.details,
+    );
+  }
+
+  ({List<Widget> summary, List<Widget> details}) _setup(BuildContext context) {
     final p = AppPalette.of(context);
     final plan = KhatmPlan(
       days: _days,
@@ -197,154 +188,204 @@ class _KhatmPageState extends State<KhatmPage> {
       _ => '1 juz a day',
     };
     final first = plan.range(0, plan.dayEnd);
-    return [
-      KhatmHeading(
-        label: '$_days reading days',
-        title: pace,
-        detail: 'Day 1 · ${verseRef(first.first)} to ${verseRef(first.last)}',
-      ),
-      const SizedBox(height: 20),
-      GlassPanel(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Choose your pace', style: _title(p)),
-              const SizedBox(height: 8),
-              const Text(
-                'Read all 30 juz in daily portions. The plan moves forward only when you mark a reading complete.',
-                style: TextStyle(height: 1.5),
-              ),
-              const SizedBox(height: 18),
-              LayoutBuilder(
-                builder: (context, box) {
-                  const gap = 8.0;
-                  final columns =
-                      (box.maxWidth /
-                              MediaQuery.textScalerOf(context).scale(102))
-                          .floor()
-                          .clamp(1, 3);
-                  final width = (box.maxWidth - gap * (columns - 1)) / columns;
-                  return Wrap(
-                    runSpacing: gap,
-                    spacing: gap,
-                    children: [
-                      for (final days in [7, 15, 29, 30, 60, 120])
-                        SizedBox(
-                          width: width,
-                          child: Semantics(
-                            selected: _days == days,
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: _days == days
-                                    ? p.accentSoft
-                                    : null,
-                                foregroundColor: _days == days
-                                    ? p.accent
-                                    : p.surfaceText,
-                                side: BorderSide(
-                                  color: _days == days ? p.accent : p.border,
-                                  width: _days == days ? 1.6 : 1,
+    return (
+      summary: [
+        KhatmHeading(
+          label: '$_days reading days',
+          title: pace,
+          detail: 'Day 1 · ${verseRef(first.first)} to ${verseRef(first.last)}',
+        ),
+        _note(
+          context,
+          'The plan moves forward only when you mark a reading complete.',
+        ),
+      ],
+      details: [
+        GlassPanel(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Choose your pace', style: _title(p)),
+                const SizedBox(height: 14),
+                LayoutBuilder(
+                  builder: (context, box) {
+                    const gap = 8.0;
+                    final columns =
+                        (box.maxWidth /
+                                MediaQuery.textScalerOf(context).scale(92))
+                            .floor()
+                            .clamp(1, 3);
+                    final width =
+                        (box.maxWidth - gap * (columns - 1)) / columns;
+                    return Wrap(
+                      runSpacing: gap,
+                      spacing: gap,
+                      children: [
+                        for (final days in [7, 15, 29, 30, 60, 120])
+                          SizedBox(
+                            width: width,
+                            child: Semantics(
+                              selected: _days == days,
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: _days == days
+                                      ? p.accentSoft
+                                      : null,
+                                  foregroundColor: _days == days
+                                      ? p.accent
+                                      : p.surfaceText,
+                                  side: BorderSide(
+                                    color: _days == days ? p.accent : p.border,
+                                    width: _days == days ? 1.6 : 1,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 12,
+                                  ),
                                 ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 12,
+                                onPressed: _saving
+                                    ? null
+                                    : () => setState(() => _days = days),
+                                child: Text(
+                                  '$days days',
+                                  textAlign: TextAlign.center,
                                 ),
-                              ),
-                              onPressed: _saving
-                                  ? null
-                                  : () => setState(() => _days = days),
-                              child: Text(
-                                '$days days',
-                                textAlign: TextAlign.center,
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 18),
-              FilledButton(
-                onPressed: _saving ? null : () => _save(plan),
-                child: const Text('Start plan'),
-              ),
-            ],
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: _saving ? null : () => _save(plan),
+                  child: const Text('Start plan'),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-      _note(
-        context,
-        'Saved on this device. Check off a whole day or a quarter of a juz at a time.',
-      ),
-    ];
+        _note(
+          context,
+          'Saved on this device. Check off a whole day or a quarter of a juz at a time.',
+        ),
+      ],
+    );
   }
 
-  List<Widget> _reading(BuildContext context, KhatmPlan plan) {
+  ({List<Widget> summary, List<Widget> details}) _reading(
+    BuildContext context,
+    KhatmPlan plan,
+  ) {
     final p = AppPalette.of(context);
     final start = plan.dayStart;
     final end = plan.dayEnd;
     final day = plan.portion(plan.day);
     final next = plan.complete ? null : plan.range(plan.read, end);
     final convention = plan.madani ? 'Madani' : 'Indo-Pak';
-    return [
-      KhatmHeading(
-        label: plan.complete
-            ? '30 of 30 juz'
-            : 'Day ${plan.day} of ${plan.days}',
-        title: plan.complete ? 'Khatm complete' : juzLabel(start, end),
-        detail: plan.complete
-            ? 'You’ve marked every portion of the Quran as read.'
-            : '${namedVerse(day.first, widget.mushaf)} to ${namedVerse(day.last, widget.mushaf)}',
-        read: plan.read,
-      ),
-      if (next != null) ...[
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: () => Navigator.pop<ReadingRange>(context, next),
-          icon: const Icon(Icons.menu_book_rounded, size: 20),
-          label: Text('Read from ${verseRef(next.first)}'),
+    return (
+      summary: [
+        KhatmHeading(
+          label: plan.complete
+              ? '30 of 30 juz'
+              : 'Day ${plan.day} of ${plan.days}',
+          title: plan.complete ? 'Khatm complete' : juzLabel(start, end),
+          detail: plan.complete
+              ? 'You’ve marked every portion of the Quran as read.'
+              : '${namedVerse(day.first, widget.mushaf)} to ${namedVerse(day.last, widget.mushaf)}',
+          read: plan.read,
         ),
-        TextButton.icon(
-          onPressed: _saving
-              ? null
-              : () => _save(plan.markRead(wholeDay: true)),
-          icon: const Icon(Icons.done_all_rounded),
-          label: const Text('Mark day as read'),
-        ),
-        const SizedBox(height: 8),
-        GlassPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
-                child: Text(
-                  'Day ${plan.day} · ${plan.read - start} of ${end - start} read',
-                  style: _title(p),
-                ),
-              ),
-              for (int i = start; i < end; i++) ...[
-                if (i != start) const Divider(indent: 18, endIndent: 18),
-                _quarter(context, plan, i),
-              ],
-            ],
+        if (next != null) ...[
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop<ReadingRange>(context, next),
+            icon: const Icon(Icons.menu_book_rounded, size: 20),
+            label: Text('Read from ${verseRef(next.first)}'),
           ),
-        ),
-        _note(
-          context,
-          'Tap any part to open it. Check off each quarter in order. '
-          'The $convention divisions stay the same across editions.',
-        ),
-      ] else
-        const SizedBox(height: 12),
-      TextButton(
-        onPressed: _saving ? null : _reset,
-        child: Text(plan.complete ? 'Start a new plan' : 'Reset plan'),
-      ),
-    ];
+          TextButton.icon(
+            onPressed: _saving
+                ? null
+                : () => _save(plan.markRead(wholeDay: true)),
+            icon: const Icon(Icons.done_all_rounded),
+            label: const Text('Mark day as read'),
+          ),
+        ],
+        if (plan.complete) ...[
+          const SizedBox(height: 12),
+          TextButton(
+            onPressed: _saving ? null : _reset,
+            child: const Text('Start a new plan'),
+          ),
+        ],
+      ],
+      details: [
+        if (next != null) ...[
+          GlassPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
+                  child: Text(
+                    'Day ${plan.day} · ${plan.read - start} of ${end - start} read',
+                    style: _title(p),
+                  ),
+                ),
+                for (int i = start; i < end; i++) ...[
+                  if (i != start) const Divider(indent: 18, endIndent: 18),
+                  _quarter(context, plan, i),
+                ],
+              ],
+            ),
+          ),
+          _note(
+            context,
+            'Tap any part to open it. Check off each quarter in order. '
+            'The $convention divisions stay the same across editions.',
+          ),
+          TextButton(
+            onPressed: _saving ? null : _reset,
+            child: const Text('Reset plan'),
+          ),
+        ] else
+          GlassPanel(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Revisit a juz', style: _title(p)),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (int i = 0; i < 30; i++)
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            minimumSize: const Size(48, 48),
+                          ),
+                          onPressed: () => Navigator.pop<ReadingRange>(
+                            context,
+                            plan.range(i * 4, i * 4 + 4),
+                          ),
+                          child: Text(
+                            '${i + 1}',
+                            semanticsLabel: 'Juz ${i + 1}',
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _quarter(BuildContext context, KhatmPlan plan, int i) {

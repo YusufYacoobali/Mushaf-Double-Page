@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
+import '../practice/practice_progress.dart' show wordEnds;
+import '../practice/recall_cover.dart';
 import '../utils/app_palette.dart';
 import '../utils/arabic_text_manager.dart';
 import '../utils/juz_quarters.dart';
@@ -71,6 +73,8 @@ class _VerseParallelsState extends State<VerseParallels> {
   VerseReference? _selection;
   int _match = 0;
   bool _recall = false;
+  bool _prompt = false;
+  final _hinted = <VerseReference>{};
   final _revealed = <VerseReference>{};
   final _comparisons =
       <(VerseReference, VerseReference), Future<_Comparison>>{};
@@ -102,6 +106,8 @@ class _VerseParallelsState extends State<VerseParallels> {
     setState(() {
       _selection = start;
       _match = match;
+      _prompt = false;
+      _hinted.clear();
       _revealed.clear();
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -119,7 +125,7 @@ class _VerseParallelsState extends State<VerseParallels> {
 
   @override
   Widget build(BuildContext context) => AdaptiveSurface(
-    maxWidth: 740,
+    maxWidth: 920,
     child: Scaffold(
       backgroundColor: Colors.transparent,
       appBar: glassAppBar(context, 'Similar ayahs'),
@@ -225,64 +231,8 @@ class _VerseParallelsState extends State<VerseParallels> {
                   final data = pair.requireData;
                   return FutureBuilder(
                     future: _size,
-                    builder: (_, size) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          data.repeated
-                              ? 'The words match. Recitation marks can differ. Can you recall the next ayah at each place?'
-                              : _recall
-                              ? 'Recite each ayah from its reference, then reveal and compare.'
-                              : 'Highlights show where the wording or order changes.',
-                          style: TextStyle(
-                            color: p.text,
-                            fontSize: 16,
-                            height: 1.5,
-                          ),
-                        ),
-                        if (!data.repeated)
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: TextButton.icon(
-                              icon: Icon(
-                                _recall
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                              ),
-                              onPressed: () => setState(() {
-                                _recall = !_recall;
-                                _revealed.clear();
-                              }),
-                              label: Text(
-                                _recall ? 'Show both' : 'Test my recall',
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: 10),
-                        _card(
-                          selected,
-                          data.first,
-                          data.nextFirst,
-                          size.data ?? 22,
-                        ),
-                        const SizedBox(height: 14),
-                        _card(
-                          other,
-                          data.second,
-                          data.nextSecond,
-                          size.data ?? 22,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'These comparisons use the Uthmani text. Matching ignores vowel marks and pause signs. It compares wording only.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 1.5,
-                            color: p.text,
-                          ),
-                        ),
-                      ],
-                    ),
+                    builder: (context, size) =>
+                        _pair(context, data, selected, other, size.data ?? 22),
                   );
                 },
               ),
@@ -292,6 +242,126 @@ class _VerseParallelsState extends State<VerseParallels> {
       ),
     ),
   );
+
+  Widget _pair(
+    BuildContext context,
+    _Comparison data,
+    VerseReference selected,
+    VerseReference other,
+    double size,
+  ) {
+    final palette = AppPalette.of(context);
+    final opening = ComparedText.commonOpening(data.first, data.second);
+    final testing = _recall && !data.repeated;
+    final instruction = data.repeated
+        ? 'The words match. What follows each ayah?'
+        : testing
+        ? _prompt
+              ? 'Continue each opening from memory.'
+              : 'Recite both ayahs before you reveal them.'
+        : 'Gold marks changes in wording or order.';
+    final message = Text(
+      instruction,
+      style: const TextStyle(
+        color: RecallCover.ivory,
+        fontWeight: FontWeight.w500,
+        height: 1.45,
+      ),
+    );
+    final controls = Wrap(
+      spacing: 6,
+      children: [
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: RecallCover.gold),
+          onPressed: () => setState(() {
+            _recall = !_recall;
+            _prompt = false;
+            _revealed.clear();
+          }),
+          child: Text(testing ? 'Show both' : 'Test my recall'),
+        ),
+        if (testing && opening != null)
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: RecallCover.gold),
+            onPressed: () => setState(() {
+              _prompt = !_prompt;
+              _revealed.clear();
+            }),
+            child: Text(_prompt ? 'Hide openings' : 'Show openings'),
+          ),
+      ],
+    );
+    final firstCard = _card(
+      selected,
+      data.first,
+      data.nextFirst,
+      size,
+      _prompt ? opening?.$1 : null,
+    );
+    final otherCard = _card(
+      other,
+      data.second,
+      data.nextSecond,
+      size,
+      _prompt ? opening?.$2 : null,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth >= 610;
+        final inline = wide && MediaQuery.textScalerOf(context).scale(16) <= 20;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            RecallCover(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  18,
+                  data.repeated || !inline ? 12 : 6,
+                  68,
+                  data.repeated || !inline ? 12 : 6,
+                ),
+                child: data.repeated
+                    ? message
+                    : inline
+                    ? Row(
+                        children: [
+                          Expanded(child: message),
+                          const SizedBox(width: 8),
+                          Flexible(child: controls),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [message, controls],
+                      ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (wide)
+              Row(
+                textDirection: TextDirection.rtl,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: firstCard),
+                  const SizedBox(width: 12),
+                  Expanded(child: otherCard),
+                ],
+              )
+            else ...[
+              firstCard,
+              const SizedBox(height: 12),
+              otherCard,
+            ],
+            const SizedBox(height: 16),
+            Text(
+              'Uthmani text · Matching ignores vowel marks and pause signs. It compares wording only.',
+              style: TextStyle(fontSize: 13, height: 1.5, color: palette.text),
+            ),
+          ],
+        );
+      },
+    );
+  }
 
   String _differentWords(ComparedText text) {
     final words = text.spans
@@ -307,11 +377,17 @@ class _VerseParallelsState extends State<VerseParallels> {
     ComparedText text,
     String? next,
     double size,
+    String? opening,
   ) {
     final p = AppPalette.of(context);
     final (surah, ayah) = verse;
     final mushaf = widget.mushaf;
     final revealed = _revealed.contains(verse);
+    final nextWords = next == null ? const <int>[] : wordEnds(next);
+    final hinted = _hinted.contains(verse);
+    final hint = next != null && nextWords.length > 1 && hinted
+        ? next.substring(0, nextWords.first)
+        : null;
     final style = TextStyle(
       fontFamily: QuranArabicStyle.fontFamily('uthmani'),
       height: 1.85,
@@ -371,6 +447,31 @@ class _VerseParallelsState extends State<VerseParallels> {
               ),
               if (next == null) Semantics(label: _differentWords(text)),
             ],
+            if (next == null && _recall && !revealed && opening != null) ...[
+              Text(
+                'Opening only',
+                style: TextStyle(color: p.surfaceMuted, fontSize: 13),
+              ),
+              Text(
+                opening,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
+                style: style,
+              ),
+            ],
+            if (next != null && !revealed && hint != null) ...[
+              const Divider(height: 16),
+              Text(
+                'First word · $surah:${ayah + 1}',
+                style: TextStyle(color: p.accent),
+              ),
+              Text(
+                hint,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
+                style: style,
+              ),
+            ],
             if (next != null && revealed) ...[
               const Divider(height: 24),
               Text('$surah:${ayah + 1}', style: TextStyle(color: p.accent)),
@@ -378,28 +479,62 @@ class _VerseParallelsState extends State<VerseParallels> {
             ],
             if (next != null || _recall) ...[
               const SizedBox(height: 10),
-              OutlinedButton(
-                onPressed: () => setState(() {
-                  if (revealed) {
-                    _revealed.remove(verse);
-                  } else {
-                    _revealed.add(verse);
-                  }
-                }),
-                child: Builder(
-                  builder: (_) {
-                    final label = revealed
-                        ? 'Hide'
-                        : next != null
-                        ? 'Reveal next ayah'
-                        : 'Reveal ayah';
-                    return Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      semanticsLabel: '$label for ${reference(verse)}',
+              LayoutBuilder(
+                builder: (context, box) {
+                  final revealButton = OutlinedButton(
+                    onPressed: () => setState(() {
+                      _hinted.remove(verse);
+                      if (revealed) {
+                        _revealed.remove(verse);
+                      } else {
+                        _revealed.add(verse);
+                      }
+                    }),
+                    child: Builder(
+                      builder: (_) {
+                        final label = revealed
+                            ? 'Hide'
+                            : next != null
+                            ? 'Reveal next ayah'
+                            : 'Reveal ayah';
+                        return Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          semanticsLabel: '$label for ${reference(verse)}',
+                        );
+                      },
+                    ),
+                  );
+                  if (nextWords.length < 2 || revealed) return revealButton;
+                  final hintButton = TextButton(
+                    onPressed: () => setState(() {
+                      if (hinted) {
+                        _hinted.remove(verse);
+                      } else {
+                        _hinted.add(verse);
+                      }
+                    }),
+                    child: Text(
+                      hinted ? 'Hide hint' : 'First word',
+                      semanticsLabel:
+                          '${hinted ? 'Hide hint' : 'First word'} for ${reference(verse)}',
+                    ),
+                  );
+                  if (box.maxWidth >= 310 &&
+                      MediaQuery.textScalerOf(context).scale(16) <= 17) {
+                    return Row(
+                      children: [
+                        Expanded(flex: 2, child: revealButton),
+                        const SizedBox(width: 6),
+                        Expanded(child: hintButton),
+                      ],
                     );
-                  },
-                ),
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [revealButton, hintButton],
+                  );
+                },
               ),
             ],
           ],
