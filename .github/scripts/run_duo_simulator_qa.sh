@@ -137,11 +137,13 @@ PY
    then display_state posture close --duration 1.5
    else cp screenshots/duo-reader-start-state.json "$STATE"; fi
    LABEL=duo-folded; MIN=70; EXPECT=single ;;
-  portrait) display_state posture open --duration 1.5; display_state rotation rotate portrait; LABEL=duo-unfolded-portrait; MIN=70; EXPECT=single ;;
+  portrait) display_state posture open --duration 1.5;
+   if [[ $(jq -r .orientation "$STATE") != portrait ]]; then display_state rotation rotate portrait; fi; LABEL=duo-unfolded-portrait; MIN=70; EXPECT=single ;;
   landscape)
    if [[ "$TARGET" != duo-smoke ]]; then display_state posture open --duration 1.5; fi
    display_state rotation rotate landscape; LABEL=duo-unfolded-wide; MIN=60; EXPECT=spread ;;
-  book) display_state posture half --duration 1.5; display_state rotation rotate landscape; LABEL=duo-half-open-book; MIN=60; EXPECT=dualScreenBook ;;
+  book) display_state posture half --duration 1.5;
+   if [[ $(jq -r .orientation "$STATE") != landscape ]]; then display_state rotation rotate landscape; fi; LABEL=duo-half-open-book; MIN=60; EXPECT=dualScreenBook ;;
   *) echo "Unknown Duo target $TARGET" >&2; exit 2 ;;
  esac
  sleep 1

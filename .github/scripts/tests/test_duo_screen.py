@@ -5,7 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
@@ -15,13 +15,16 @@ import duo_screen
 
 class ScreenTests(unittest.TestCase):
     def test_transient_dark_panel_does_not_replay_hinge(self):
-        state = dict(udid='sim', hingeAngle=180)
-        with patch.object(duo_screen.subprocess, 'run', side_effect=[
-            subprocess.CompletedProcess([], 1, '', 'no display is active'),
-            subprocess.CompletedProcess([], 0, json.dumps(state), ''),
-        ]) as run, patch.object(duo_screen.time, 'sleep'):
-            self.assertEqual(duo_screen.display('sim', 'open'), state)
-            self.assertEqual([c.args[0][-1] for c in run.call_args_list], ['open', 'state'])
+        state = dict(udid='sim', hingeAngle=180, activeScreen='inner')
+        tools = dict(state=Mock(side_effect=[
+            dict(udid='sim', hingeAngle=0, activeScreen='cover'),
+            RuntimeError('no display is active'),
+            subprocess.TimeoutExpired('devicectl', 45),
+            state,
+        ]), helper=Mock(), POSTURES={'open': 180}, DuoError=RuntimeError)
+        with patch.object(duo_screen, 'native_tools', return_value=tools), patch.object(duo_screen.time, 'sleep'):
+            self.assertEqual(duo_screen.display('sim', 'open', '--duration', '1.5'), state)
+            tools['helper'].assert_called_once_with('sim', 'hinge-sweep', 0, 180, 1.5)
 
     def test_xctest_rejects_stale_or_wrong_panel(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, DUOCTL_UDID='sim', DUO_XC_DIR=tmp), \

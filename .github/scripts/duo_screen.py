@@ -1,7 +1,9 @@
 """Fresh cover and inner-panel captures on one disposable Duo simulator."""
+from contextlib import redirect_stderr
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -52,21 +54,54 @@ def capture(path, state):
         print(f'{route} panel={state["displayId"]} pixels={size} -> {path}', flush=True)
 
 
-def display(udid, *args):
-    # During a handover both LCDs can be inactive. Never send a second hinge
-    # gesture just because the read-back raced the panel switch.
+def native_tools():
+    # The caller created this exact UDID. Avoid duoctl's redundant booted
+    # device listing and put a deadline on each separate host service call.
+    tools = runpy.run_path(str(Path(shutil.which('duoctl')).resolve()), run_name='reader_panel')
+
+    def run(args, check=True, capture=True):
+        print('Duo host:', *args[:6], file=sys.stderr, flush=True)
+        return subprocess.run(args, check=check, text=True, capture_output=capture, timeout=45)
+
+    tools['helper'].__globals__['run'] = run
+    return tools
+
+
+def panel_state(tools, udid, expected=None):
     for attempt in range(4):
-        result = subprocess.run(['duoctl', '-d', udid, *args], capture_output=True, text=True, timeout=150)
-        if result.returncode == 0:
-            state = json.loads(result.stdout)
-            if state['udid'] == udid and state.get('hingeAngle') is not None:
+        try:
+            state = tools['state'](udid)
+            if (state['udid'] == udid and state.get('hingeAngle') is not None
+                    and (expected is None or state['activeScreen'] == expected)):
                 return state
-        elif 'no display is active' not in result.stderr:
-            raise RuntimeError(result.stderr)
+        except (tools['DuoError'], subprocess.SubprocessError) as exc:
+            print('Waiting for a live Duo panel:', exc, file=sys.stderr, flush=True)
         time.sleep(2)
-        if args[0] != 'rotate':
-            args = ('state',)
     raise RuntimeError('No active Duo panel with a measured hinge angle')
+
+
+def display(udid, action, *args):
+    tools = native_tools()
+    if action == 'state':
+        return panel_state(tools, udid)
+    if action == 'rotate':
+        state = panel_state(tools, udid)
+        for orientation in tools['DEVICE_ORIENTATIONS']:
+            if state['orientation'] == args[0]:
+                return state
+            tools['helper'](udid, 'orientation', orientation)
+            time.sleep(1)
+            state = panel_state(tools, udid)
+        assert state['orientation'] == args[0], state
+        return state
+    # Sweep once. Retry only the read-back if both LCDs go dark during
+    # the handover or devicectl stalls. Never repeat the physical action.
+    target = tools['POSTURES'][action]
+    current = panel_state(tools, udid)['hingeAngle']
+    if abs(current - target) > 1:
+        tools['helper'](udid, 'hinge-sweep', current, target, float(args[1]))
+        time.sleep(1)
+    return panel_state(tools, udid, 'cover' if action == 'close' else 'inner')
 
 
 if __name__ == '__main__':
@@ -75,4 +110,7 @@ if __name__ == '__main__':
     elif sys.argv[1] == 'finish':
         request(Path(os.environ['DUO_XC_DIR']), 'finish')
     else:
-        print(json.dumps(display(os.environ['DUOCTL_UDID'], *sys.argv[1:])))
+        # ci_run combines both streams into the JSON value file.
+        with open('screenshots/operations/panel.log', 'a') as log, redirect_stderr(log):
+            state = display(os.environ['DUOCTL_UDID'], *sys.argv[1:])
+        print(json.dumps(state))
