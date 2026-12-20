@@ -1,14 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 
-import '../logic/storage_manager.dart';
 import '../models/mushaf_edition.dart';
 import '../practice/recall_cover.dart';
 import '../utils/app_palette.dart';
-import '../utils/ayah_rect_index.dart';
-import '../utils/page_ayah_index.dart';
 import 'bridge_scan.dart';
 import 'page_turn.dart';
 
@@ -33,19 +27,8 @@ class PageTurnView extends StatefulWidget {
 }
 
 class _PageTurnViewState extends State<PageTurnView> {
-  late final _scans = _prepare();
+  late final _scans = prepareScans(widget.mushaf);
   final _answer = GlobalKey();
-
-  Future<(Directory, bool)> _prepare() async {
-    await Future.wait([
-      PageAyahIndex.ensureLoaded(widget.mushaf),
-      AyahRectIndex.ensureLoaded(widget.mushaf),
-    ]);
-    return (
-      await getApplicationDocumentsDirectory(),
-      await StorageManager.getDarkMode(),
-    );
-  }
 
   @override
   void didUpdateWidget(PageTurnView oldWidget) {

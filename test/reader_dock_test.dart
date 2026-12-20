@@ -183,7 +183,7 @@ void main() {
               expect(navRect.height, 56);
             } else {
               expect(contextRect.width, 52);
-              expect(contextRect.left, greaterThan(navRect.right));
+              expect(contextRect.right, navRect.left - 6);
               expect(navRect.width, 52);
             }
             expect(contextRect.right, lessThanOrEqualTo(size.width));

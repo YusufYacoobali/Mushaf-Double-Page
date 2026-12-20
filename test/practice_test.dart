@@ -7,6 +7,7 @@ import 'package:mushaf_two_page/practice/memorisation_picker.dart';
 import 'package:mushaf_two_page/practice/memorisation_selection.dart';
 import 'package:mushaf_two_page/practice/practice_page.dart';
 import 'package:mushaf_two_page/practice/practice_round.dart';
+import 'package:mushaf_two_page/practice/quiz_context_page.dart';
 import 'package:mushaf_two_page/practice/quiz_audio.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:mushaf_two_page/utils/page_ayah_index.dart';
@@ -97,7 +98,6 @@ void main() {
     _Audio? audio,
     double scale = 1,
     Size size = const Size(390, 844),
-    ValueChanged<(int, int, int)?>? onResult,
     Map<int, String> Function(int) text = fixture,
   }) async {
     if (saved.isNotEmpty) {
@@ -118,20 +118,17 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
-              onPressed: () async {
-                final result = await Navigator.push<(int, int, int)>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => PracticePage(
-                      mushaf: edition,
-                      scansAvailable: scans,
-                      createAudio: () => audio!,
-                      loadSurah: (s, {required source}) async => text(s),
-                    ),
+              onPressed: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PracticePage(
+                    mushaf: edition,
+                    scansAvailable: scans,
+                    createAudio: () => audio!,
+                    loadSurah: (s, {required source}) async => text(s),
                   ),
-                );
-                onResult?.call(result);
-              },
+                ),
+              ),
               child: const Text('Open'),
             ),
           ),
@@ -622,13 +619,13 @@ void main() {
   );
 
   testWidgets(
-    'context returns the exact file page through setup, only with scans',
+    'context keeps the revealed question available even when a scan cannot open',
     (t) async {
-      (int, int, int)? result;
-      await open(t, saved: {2, 36}, scans: true, onResult: (r) => result = r);
+      await open(t, saved: {2, 36}, scans: true);
       expect(find.text('Page turns'), findsOneWidget);
       await press(t, 'Start 5 questions');
-      final first = round(t).prompts.first;
+      final questions = round(t).prompts;
+      final first = questions.first;
       await press(t, 'Reveal ayahs');
       await t.scrollUntilVisible(
         find.text('Read in context'),
@@ -636,12 +633,27 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await press(t, 'Read in context');
-      expect(result, (
-        first.surah,
-        first.start,
-        PageAyahIndex.pageOfAyah(first.surah, first.start, mushaf: mushaf),
-      ));
-      expect(find.text('Open'), findsOneWidget);
+      final reader = t.widget<QuizContextPage>(find.byType(QuizContextPage));
+      expect(
+        (reader.mushaf, reader.surah, reader.ayah, reader.page),
+        (
+          mushaf,
+          first.surah,
+          first.start,
+          PageAyahIndex.pageOfAyah(first.surah, first.start, mushaf: mushaf),
+        ),
+      );
+      expect(find.textContaining('Pick Mushaf'), findsOneWidget);
+      await press(t, 'Back to quiz');
+      expect(round(t).prompts, same(questions));
+      expect(find.textContaining('Question 1 of 5'), findsOneWidget);
+      expect(find.text('Got it').hitTestable(), findsOneWidget);
+      await press(t, 'Got it');
+      expect(find.text('Question 2 of 5'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.byType(PracticePage), findsOneWidget);
+      expect(find.text('Start 5 questions'), findsOneWidget);
     },
   );
 

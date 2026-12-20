@@ -63,20 +63,12 @@ class StudyTools extends StatelessWidget {
     }
   }
 
-  Future<void> _practice(BuildContext context) async {
-    final target = await Navigator.push<(int, int, int)>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PracticePage(mushaf: mushaf, scansAvailable: true),
-      ),
-    );
-    if (context.mounted && target != null) {
-      Navigator.pop(
-        context,
-        StudyTarget(target.$1, target.$2, page: target.$3),
-      );
-    }
-  }
+  Future<void> _practice(BuildContext context) => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => PracticePage(mushaf: mushaf, scansAvailable: true),
+    ),
+  );
 
   Future<void> _duas(BuildContext context) async {
     final target = await Navigator.push<(int, int)>(

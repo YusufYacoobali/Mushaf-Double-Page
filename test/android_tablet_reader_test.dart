@@ -379,7 +379,7 @@ void main() {
       expect(panel.center.dy, closeTo(layout.controlsRegion.center.dy, .001));
       expect(panel.height, lessThan(layout.controlsRegion.height * .75));
       expect(panel.width, 52);
-      if (previousPanel != null) expect(panel.height, previousPanel.height);
+      if (previousPanel != null) expect(panel, previousPanel);
       previousPanel = panel;
       for (var i = 0; i < 5; i++) {
         await tester.tap(find.byTooltip('Tablet action $i'));
@@ -387,9 +387,9 @@ void main() {
       if (audio) {
         final controls = tester.getRect(find.byType(ReaderAudioControls));
         expect(controls.center.dy, closeTo(panel.center.dy, .001));
-        expect(controls.left, greaterThan(panel.right));
+        expect(controls.right, panel.left - 6);
         expect(controls.height, lessThan(layout.controlsRegion.height * .75));
-        expect(controls.right, lessThanOrEqualTo(size.width));
+        expect(panel.right, lessThanOrEqualTo(layout.controlsRegion.right));
         await tester.tap(find.byTooltip('Pause'));
         await tester.tap(find.byTooltip('Stop audio'));
       }

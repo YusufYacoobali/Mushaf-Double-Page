@@ -22,6 +22,14 @@ import UIKit
     deviceChannel.setMethodCallHandler { call, result in
       if call.method == "isIPad" {
         result(UIDevice.current.userInterfaceIdiom == .pad)
+      } else if call.method == "iosRelease" {
+        let info = Bundle.main.infoDictionary
+        guard let version = info?["CFBundleShortVersionString"] as? String,
+              let build = info?["CFBundleVersion"] as? String else {
+          result(nil)
+          return
+        }
+        result("\(version)+\(build)")
       } else {
         result(FlutterMethodNotImplemented)
       }

@@ -50,7 +50,6 @@ class ReaderDockOverlay extends StatelessWidget {
         );
     final scoped = _ReaderDockRegion(
       centerSideDock: layout.centerSideDock,
-      iPhoneLandscape: iPhoneLandscape,
       mirroredInset: mirroredInset,
       child: child,
     );
@@ -80,15 +79,13 @@ class ReaderDockOverlay extends StatelessWidget {
 class _ReaderDockRegion extends InheritedWidget {
   const _ReaderDockRegion({
     required this.centerSideDock,
-    required this.iPhoneLandscape,
     required this.mirroredInset,
     required super.child,
   });
-  final bool centerSideDock, iPhoneLandscape, mirroredInset;
+  final bool centerSideDock, mirroredInset;
   @override
   bool updateShouldNotify(_ReaderDockRegion oldWidget) =>
       oldWidget.centerSideDock != centerSideDock ||
-      oldWidget.iPhoneLandscape != iPhoneLandscape ||
       oldWidget.mirroredInset != mirroredInset;
 }
 
@@ -182,13 +179,7 @@ class ReaderDock extends StatelessWidget {
           builder: (context, extra, _) {
             final contents = KeyedSubtree(
               key: geometryKey,
-              child: _contents(
-                context,
-                reveal,
-                extra,
-                centerSide,
-                pinNavigation: region?.iPhoneLandscape ?? false,
-              ),
+              child: _contents(context, reveal, extra, centerSide),
             );
             return centerSide
                 ? Align(
@@ -207,9 +198,8 @@ class ReaderDock extends StatelessWidget {
     BuildContext context,
     double reveal,
     double extra,
-    bool centerSide, {
-    bool pinNavigation = false,
-  }) {
+    bool centerSide,
+  ) {
     // Selection and playback update the same surface in place. Only entering or
     // leaving the contextual state animates the secondary bar's visibility.
     final contextPanel = MotionSwitcher(
@@ -331,67 +321,53 @@ class ReaderDock extends StatelessWidget {
         ),
       );
     }
-    if (centerSide) {
-      return SizedBox(
-        width: 22 + (50 + extra) * reveal,
-        child: OverflowBox(
-          alignment: Alignment.centerLeft,
-          minWidth: 72 + extra,
-          maxWidth: 72 + extra,
-          fit: OverflowBoxFit.deferToChild,
-          child: Stack(
-            alignment: Alignment.centerLeft,
-            clipBehavior: Clip.none,
-            children: [
-              if (reveal > 0) ...[
-                Padding(
-                  padding: const EdgeInsets.only(left: 20),
-                  child: fading(panel),
-                ),
-                Positioned(
-                  left: 78,
-                  width: 52,
-                  top: 0,
-                  bottom: 0,
-                  child: fading(
-                    Center(child: SingleChildScrollView(child: contextPanel)),
-                  ),
-                ),
-              ],
-              tab,
-            ],
+    // Every side dock opens ayah and playback controls inward, keeping
+    // navigation fixed on the right while the extra column animates.
+    const tabInset = 20.0;
+    const collapsedWidth = 22.0;
+    final navigationLeft = tabInset + extra;
+    final fullWidth = navigationLeft + ReaderLayout.sideDockWidth;
+    final sideDock = Stack(
+      alignment: Alignment.centerLeft,
+      clipBehavior: Clip.none,
+      children: [
+        if (reveal > 0) ...[
+          Positioned(
+            left: tabInset,
+            width: ReaderLayout.sideDockWidth,
+            top: 0,
+            bottom: 0,
+            child: fading(
+              Center(child: SingleChildScrollView(child: contextPanel)),
+            ),
           ),
-        ),
-      );
-    }
-    // On iPhone the ayah controls open inward, leaving the navigation
-    // buttons at the same screen coordinates throughout the animation.
-    final secondary = Positioned(
-      left: pinNavigation ? 20 : 78,
-      width: 52,
-      top: 0,
-      bottom: 0,
-      child: fading(Center(child: SingleChildScrollView(child: contextPanel))),
-    );
-    return SizedBox(
-      width: 22 + (50 + extra) * reveal,
-      child: Stack(
-        alignment: Alignment.centerLeft,
-        clipBehavior: Clip.none,
-        children: [
-          if (reveal > 0) ...[
-            if (pinNavigation) secondary,
+          if (centerSide)
+            Padding(
+              padding: EdgeInsets.only(left: navigationLeft),
+              child: fading(panel),
+            )
+          else
             Positioned(
-              left: 20 + (pinNavigation ? extra : 0) + 10 * (1 - reveal),
+              left: navigationLeft + 10 * (1 - reveal),
               top: 0,
               bottom: 0,
               child: fading(panel),
             ),
-            if (!pinNavigation) secondary,
-          ],
-          tab,
         ],
-      ),
+        tab,
+      ],
+    );
+    return SizedBox(
+      width: collapsedWidth + (fullWidth - collapsedWidth) * reveal,
+      child: centerSide
+          ? OverflowBox(
+              alignment: Alignment.centerLeft,
+              minWidth: fullWidth,
+              maxWidth: fullWidth,
+              fit: OverflowBoxFit.deferToChild,
+              child: sideDock,
+            )
+          : sideDock,
     );
   }
 }

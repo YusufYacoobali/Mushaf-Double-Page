@@ -2,15 +2,18 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mushaf_two_page/bridges/bridge_scan.dart';
-import 'package:mushaf_two_page/utils/ayah_rect_index.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mushaf_two_page/bridges/bridge_scan.dart';
+import 'package:mushaf_two_page/logic/storage_manager.dart';
 import 'package:mushaf_two_page/practice/practice_round.dart';
 import 'package:mushaf_two_page/practice/quiz.dart';
 import 'package:mushaf_two_page/practice/quiz_audio.dart';
+import 'package:mushaf_two_page/practice/quiz_context_page.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
+import 'package:mushaf_two_page/utils/ayah_rect_index.dart';
 import 'package:mushaf_two_page/utils/page_ayah_index.dart';
+import 'package:mushaf_two_page/utils/reader_highlight_preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Clip extends QuizAudio {
   final requests = <(int, int)>[];
@@ -58,7 +61,11 @@ void main() {
     }
     await File('assets/mushaf/welcome_fatihah.png').copy(scan(mushaf, 4).path);
     await File('assets/mushaf/welcome_baqarah.png').copy(scan(mushaf, 5).path);
+    await File(
+      'assets/mushaf/madani_1441h_15_preview.webp',
+    ).copy(scan(mushaf, 6).path);
     // Stand-ins for the file loader. Page references come from the edition map.
+    await scan(mushaf, 6).copy(scan(mushaf, 607).path);
     for (final file in [6, 7]) {
       await File(
         'assets/mushaf/indopak_tajweed_preview.webp',
@@ -86,6 +93,7 @@ void main() {
     36: 'Ya-Sin',
     55: 'Ar-Rahman',
     108: 'Al-Kawthar',
+    114: 'An-Nas',
   };
   const verses = {
     2: {2: 'A', 3: 'B', 4: 'C', 5: 'D', 6: 'E', 7: 'F'},
@@ -106,7 +114,7 @@ void main() {
     bool scansAvailable = true,
     List<QuizPrompt> questions = prompts,
     Map<int, Map<int, String>> text = verses,
-    ValueChanged<(int, int, int)?>? onResult,
+    Set<int> contextPages = const {},
   }) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(390, 844);
@@ -117,24 +125,21 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
-              onPressed: () async {
-                final result = await Navigator.push<(int, int, int)>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => PracticeRound(
-                      prompts: questions,
-                      verses: text,
-                      surahName: (n) => names[n]!,
-                      script: script,
-                      fontSize: 'Large',
-                      audio: audio,
-                      mushaf: edition,
-                      scansAvailable: scansAvailable,
-                    ),
+              onPressed: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PracticeRound(
+                    prompts: questions,
+                    verses: text,
+                    surahName: (n) => names[n]!,
+                    script: script,
+                    fontSize: 'Large',
+                    audio: audio,
+                    mushaf: edition,
+                    scansAvailable: scansAvailable,
                   ),
-                );
-                onResult?.call(result);
-              },
+                ),
+              ),
               child: const Text('Open'),
             ),
           ),
@@ -143,10 +148,15 @@ void main() {
     );
     final context = t.element(find.byType(Scaffold));
     await t.runAsync(() async {
-      for (final turn in questions.where((q) => q.isPageTurn)) {
-        for (final file in [turn.page!, turn.nextPage!]) {
-          await precacheImage(FileImage(scan(edition, file)), context);
-        }
+      final pages = {
+        ...contextPages,
+        for (final turn in questions.where((q) => q.isPageTurn)) ...[
+          turn.page!,
+          turn.nextPage!,
+        ],
+      };
+      for (final file in pages) {
+        await precacheImage(FileImage(scan(edition, file)), context);
       }
     });
     await press(t, 'Open');
@@ -187,33 +197,122 @@ void main() {
     },
   );
 
+  testWidgets('Look adapts continuation length per question', (t) async {
+    await open(t);
+    for (final q in prompts) {
+      final words = verses[q.surah]!;
+      final next = q.following == 1
+          ? 'the next ayah'
+          : 'the next ${q.following} ayahs';
+      expect(
+        find.text('Recite this ayah and $next from memory.'),
+        findsOneWidget,
+      );
+      expect(find.text(words[2]!), findsOneWidget);
+      expect(find.text(words[3]!), findsNothing);
+      expect(find.text(names[q.surah]!), findsNothing);
+      await press(t, 'Reveal ayahs');
+      expect(find.text(words[3]!), findsOneWidget);
+      await press(t, 'Got it');
+    }
+    expect(find.text('3 of 3'), findsOneWidget);
+  });
+
   testWidgets(
-    'Look adapts continuation length per question and opens the current leaf',
+    'browsing around an ayah preserves answer scroll, audio and reader position',
     (t) async {
-      (int, int, int)? result;
-      await open(t, onResult: (value) => result = value);
-      for (final q in prompts) {
-        final words = verses[q.surah]!;
-        final next = q.following == 1
-            ? 'the next ayah'
-            : 'the next ${q.following} ayahs';
-        expect(
-          find.text('Recite this ayah and $next from memory.'),
-          findsOneWidget,
-        );
-        expect(find.text(words[2]!), findsOneWidget);
-        expect(find.text(words[3]!), findsNothing);
-        expect(find.text(names[q.surah]!), findsNothing);
-        await press(t, 'Reveal ayahs');
-        expect(find.text(words[3]!), findsOneWidget);
-        if (q != prompts.last) await press(t, 'Got it');
-      }
+      final audio = _Clip();
+      await StorageManager.saveMushaf(mushaf);
+      await StorageManager.saveCurrentPage(4);
+      const highlight = SavedReaderHighlight(
+        mushaf: mushaf,
+        page: 4,
+        surah: 1,
+        ayah: 3,
+      );
+      await ReaderHighlightPreferences.save(highlight);
+
+      await open(t, audio: audio, contextPages: {4, 5, 6});
+      await press(t, 'Reveal ayahs');
+      final read = find.text('Read in context');
+      await t.scrollUntilVisible(
+        read,
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+      double offset() => Scrollable.of(t.element(read)).position.pixels;
+      final before = offset();
+      expect(before, greaterThan(0));
       await press(t, 'Read in context');
-      expect(result, (
-        108,
-        2,
-        PageAyahIndex.pageOfAyah(108, 2, mushaf: mushaf),
-      ));
+      final reader = t.widget<QuizContextPage>(find.byType(QuizContextPage));
+      expect(
+        (reader.mushaf, reader.surah, reader.ayah, reader.page),
+        (mushaf, 2, 2, 5),
+      );
+      expect(find.text('Page 2'), findsOneWidget);
+      final marked = find.byKey(const ValueKey('quiz-context-highlight'));
+      expect(marked, findsOneWidget);
+      await t.tap(find.byTooltip('Zoom in'));
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Fit page'), findsOneWidget);
+      await t.tap(find.byTooltip('Next page'));
+      await t.pumpAndSettle();
+      expect(find.text('Page 3'), findsOneWidget);
+      expect(find.byTooltip('Zoom in'), findsOneWidget);
+      expect(marked, findsNothing);
+
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(offset(), closeTo(before, 0.01));
+      expect(find.textContaining('Question 1 of 3'), findsOneWidget);
+      expect(find.text('Got it').hitTestable(), findsOneWidget);
+      expect(audio.requests, [(2, 2)]);
+      expect(audio.isPlaying, isFalse);
+      expect(await StorageManager.getCurrentPage(), 4);
+      expect(
+        (await ReaderHighlightPreferences.load(mushaf))?.identity,
+        highlight.identity,
+      );
+      await press(t, 'Got it');
+      expect(audio.requests, [(2, 2), (36, 2)]);
+    },
+  );
+
+  testWidgets(
+    'context respects hidden highlights and the first and last Quran pages',
+    (t) async {
+      await StorageManager.saveAyahHighlightingEnabled(false);
+      await open(
+        t,
+        questions: const [
+          QuizPrompt(surah: 1, start: 1, following: 1),
+          QuizPrompt(surah: 114, start: 1, following: 1),
+        ],
+        text: const {
+          1: {1: 'A', 2: 'B'},
+          114: {1: 'C', 2: 'D'},
+        },
+        contextPages: {4, 607},
+      );
+
+      IconButton arrow(String tooltip) => t.widget<IconButton>(
+        find.byWidgetPredicate((w) => w is IconButton && w.tooltip == tooltip),
+      );
+      for (final page in [1, 604]) {
+        await press(t, 'Reveal ayahs');
+        await press(t, 'Read in context');
+        expect(find.text('Page $page'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('quiz-context-highlight')),
+          findsNothing,
+        );
+        expect(arrow('Previous page').onPressed == null, page == 1);
+        expect(arrow('Next page').onPressed == null, page == 604);
+        await press(t, 'Back to quiz');
+        await press(t, 'Got it');
+      }
+      expect(find.text('2 of 2'), findsOneWidget);
     },
   );
 
@@ -261,6 +360,12 @@ void main() {
       await press(t, 'Retry 1 question');
       checkTurn();
       await press(t, 'Reveal next page');
+      await press(t, 'Read in context');
+      final reader = t.widget<QuizContextPage>(find.byType(QuizContextPage));
+      expect((reader.surah, reader.ayah, reader.page), (2, 1, 5));
+      await press(t, 'Back to quiz');
+      expect(find.text('Question 1 of 1'), findsOneWidget);
+      expect(find.byType(BridgeScan), findsNWidgets(2));
       await press(t, 'Got it');
       expect(find.text('1 of 1'), findsOneWidget);
       expect(audio.requests, [(2, 2), (36, 2)]);
@@ -289,13 +394,11 @@ void main() {
       page: 6,
       crossesPage: true,
     );
-    (int, int, int)? result;
     await open(
       t,
       edition: 'indopak_tajweed',
       questions: const [turn],
       text: const {},
-      onResult: (value) => result = value,
     );
     expect(find.text('Continue the ayah from memory.'), findsOneWidget);
     expect(find.text('Split ayah · 2:13'), findsOneWidget);
@@ -313,7 +416,26 @@ void main() {
     expect(read.hitTestable(), findsOneWidget);
     await t.tap(read);
     await t.pumpAndSettle();
-    expect(result, (2, 13, 7));
+    final reader = t.widget<QuizContextPage>(find.byType(QuizContextPage));
+    expect(
+      (reader.mushaf, reader.surah, reader.ayah, reader.page),
+      ('indopak_tajweed', 2, 13, 7),
+    );
+    expect(find.text('Page 7'), findsOneWidget);
+    final marked = find.byKey(const ValueKey('quiz-context-highlight'));
+    expect(marked, findsOneWidget);
+    await t.tap(find.byTooltip('Previous page'));
+    await t.pumpAndSettle();
+    expect(find.text('Page 6'), findsOneWidget);
+    expect(marked, findsOneWidget);
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    expect(find.text('Page 6'), findsOneWidget);
+    await press(t, 'Back to quiz');
+    expect(find.text('Continues 2:13'), findsOneWidget);
+    expect(find.byType(BridgeScan), findsNWidgets(2));
+    await press(t, 'Got it');
+    expect(find.text('1 of 1'), findsOneWidget);
   });
 
   testWidgets(

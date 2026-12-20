@@ -15,6 +15,7 @@ import 'package:mushaf_two_page/pages/settings.dart';
 import 'package:mushaf_two_page/pages/study_tools.dart';
 import 'package:mushaf_two_page/parallels/parallel_index.dart';
 import 'package:mushaf_two_page/practice/ayah_grid.dart';
+import 'package:mushaf_two_page/practice/memorisation_selection.dart';
 import 'package:mushaf_two_page/practice/practice_page.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
 import 'package:mushaf_two_page/utils/page_ayah_index.dart';
@@ -179,7 +180,7 @@ void main() {
         // Keep the real edition map and hit rectangles. Only stand in for
         // the downloaded images surrounding the origin and destination.
         final image = await File('assets/icon/audio_artwork.png').readAsBytes();
-        for (var page = 0; page <= 17; page++) {
+        for (final page in [for (var i = 0; i <= 17; i++) i, 842, 843]) {
           await File('${pages.path}/$page.webp').writeAsBytes(image);
         }
         return dir;
@@ -295,6 +296,31 @@ void main() {
       await back();
 
       await openTools();
+      // Surah 98 has a single turn at file 842 in this edition. Check the
+      // entire trip from Settings while the reader remains on Al-Fatihah.
+      await MemorisationSelection(surahs: {98}).save();
+      final toolsContext = tester.element(find.byType(StudyTools));
+      await tester.runAsync(() async {
+        for (final page in [842, 843]) {
+          await precacheImage(
+            FileImage(File('${dir.path}/$mushaf/$page.webp')),
+            toolsContext,
+          );
+        }
+      });
+      await tap(find.text('Memorisation'));
+      await tap(find.text('Page turns'));
+      await tap(find.text('Start 1 question'));
+      await tap(find.text('Reveal next page'));
+      await tap(find.text('Read in context'));
+      expect(find.text('Page 843'), findsOneWidget);
+      await back();
+      expect(find.text('Question 1 of 1'), findsOneWidget);
+      await tap(find.text('Got it'));
+      await tap(find.text('Finish'));
+      expect(find.byType(PracticePage), findsOneWidget);
+      await back();
+      expect(find.byType(StudyTools), findsOneWidget);
       await tap(find.text('Tasbeeh'));
       expect(count(), '00001');
       await tap(find.bySemanticsLabel('Count dhikr'));

@@ -41,10 +41,13 @@ The app is live and actively maintained.
   bring the current page's ayah into view; fitted single-page views stay fixed.
 - **Study** opens translations, tafsir and surah summaries.
 - **Study tools → Memorisation** uses one selection of surahs and Juz for
-  ayah recall, page turns or a mixed quiz. Choose the number of questions
-  and whether to read or listen to the starting ayah. Page turns always
-  show the printed Mushaf. Recite from the end of one page and reveal the
-  next page to check. Retry missed questions at the end of the round.
+  ayah recall, page turns or a mixed quiz. The app remembers the quiz mode,
+  number of questions, number of ayahs to continue and Look or Listen choice.
+  Page turns always use the printed Mushaf. After revealing an answer, use
+  **Read in context** to explore nearby pages and return to the same question
+  without moving your reading position. Retry missed questions at the end.
+- The bottom of **Settings** shows the iOS release version and build number
+  on both iOS and Android.
 - **Bookmarks** keeps optional names on page and ayah bookmarks in their edition.
   Choose **New** to keep separate, colour-coded reading positions across
   editions. Each starts at the selected ayah or the first ayah on the page.

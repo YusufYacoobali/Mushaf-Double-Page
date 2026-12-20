@@ -12,6 +12,7 @@ import '../utils/page_ayah_index.dart';
 import '../utils/quran_arabic_style.dart';
 import 'quiz.dart';
 import 'quiz_audio.dart';
+import 'quiz_context_page.dart';
 import 'recall_cover.dart';
 
 /// A single shuffled round. Neither rotation nor a rebuild chooses new prompts.
@@ -291,8 +292,7 @@ class _PracticeRoundState extends State<PracticeRound> {
         final n = prompt.start + i;
         if (n > prompt.last) {
           return TextButton.icon(
-            onPressed: () =>
-                Navigator.pop(context, (surah, prompt.start, page!)),
+            onPressed: () => _read(surah, prompt.start, page!),
             icon: const Icon(Icons.menu_book_rounded),
             label: const Text('Read in context'),
           );
@@ -335,7 +335,23 @@ class _PracticeRoundState extends State<PracticeRound> {
 
   void _readTurn() {
     final (surah, ayah) = _current.next;
-    Navigator.pop(context, (surah, ayah, _current.nextPage!));
+    _read(surah, ayah, _current.nextPage!);
+  }
+
+  // Keep this route (including answer scroll, retries and audio) intact.
+  void _read(int surah, int ayah, int page) {
+    if (!_revealed || _left || ModalRoute.isCurrentOf(context) != true) return;
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => QuizContextPage(
+          mushaf: widget.mushaf,
+          surah: surah,
+          ayah: ayah,
+          page: page,
+        ),
+      ),
+    );
   }
 
   Widget _question(AppPalette p, {required bool compact}) {
@@ -598,7 +614,7 @@ class _PracticeRoundState extends State<PracticeRound> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope<(int, int, int)>(
+  Widget build(BuildContext context) => PopScope<void>(
     onPopInvokedWithResult: (didPop, _) {
       if (didPop) {
         _left = true;

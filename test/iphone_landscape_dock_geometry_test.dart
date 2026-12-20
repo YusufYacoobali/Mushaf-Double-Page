@@ -206,13 +206,13 @@ void main() {
         const FakeViewPadding(right: 44, bottom: 21),
       );
       late ReaderLayout layout;
-      await tester.pumpWidget(
-        _DockScene(
-          platform: sample.$2,
-          features: sample.$4,
-          onLayout: (value) => layout = value,
-        ),
+      Widget scene({bool contextual = false}) => _DockScene(
+        platform: sample.$2,
+        features: sample.$4,
+        contextual: contextual,
+        onLayout: (value) => layout = value,
       );
+      await tester.pumpWidget(scene());
       await tester.pumpAndSettle();
       final region = layout.controlsRegion;
       final collapsed = tester.getRect(find.byType(NavigationPullTab));
@@ -226,9 +226,8 @@ void main() {
       }
       await tester.tap(find.byTooltip('Open navigation'));
       await tester.pumpAndSettle();
-      final panel = tester.getRect(
-        find.byKey(const ValueKey('reader-navigation-panel')),
-      );
+      final navigation = find.byKey(const ValueKey('reader-navigation-panel'));
+      final panel = tester.getRect(navigation);
       if (layout.bottomDock) {
         expect(panel.bottom, region.bottom - 16);
         expect(panel.overlaps(sample.$4.single.bounds), isFalse);
@@ -240,6 +239,22 @@ void main() {
         } else {
           expect(panel.top, region.top + 12);
           expect(panel.bottom, region.bottom - 12);
+        }
+        final contextBar = find.byKey(const ValueKey('reader-context-panel'));
+        for (final selected in [true, false]) {
+          await tester.pumpWidget(scene(contextual: selected));
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(tester.getRect(navigation).left, closeTo(panel.left, .001));
+          await tester.pumpAndSettle();
+          expect(tester.getRect(navigation), panel);
+          if (selected) {
+            final bar = tester.getRect(contextBar);
+            expect(bar.right, panel.left - 6);
+            expect(bar.left, greaterThanOrEqualTo(region.left));
+            expect(find.byTooltip('Pause').hitTestable(), findsOneWidget);
+          } else {
+            expect(contextBar, findsNothing);
+          }
         }
       }
       expect(tester.takeException(), isNull);

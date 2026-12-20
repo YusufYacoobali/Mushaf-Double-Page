@@ -15,6 +15,7 @@ import 'memorisation_selection.dart';
 import 'practice_round.dart';
 import 'quiz.dart';
 import 'quiz_audio.dart';
+import 'quiz_preferences.dart';
 import 'recall_cover.dart';
 import 'selection_summary.dart';
 
@@ -42,12 +43,13 @@ class _PracticePageState extends State<PracticePage> {
   MemorisationSelection _selection = MemorisationSelection();
   bool _ready = false;
   bool _hasPageMap = false;
-  QuizMode _mode = QuizMode.ayahs;
+  QuizPreferences _options = const QuizPreferences();
   bool _editing = false;
-  int _questions = 5;
-  int _following = 5;
-  bool _listen = false;
   bool _opening = false;
+
+  // A temporary lack of scans must not erase the preferred quiz mode.
+  QuizMode get _mode => _hasPageMap ? _options.mode : QuizMode.ayahs;
+  bool get _listen => _options.listen;
 
   String _name(int surah) => surahNameFromNumber(surah, widget.mushaf);
   QuizScope get _scope => QuizScope(
@@ -56,8 +58,8 @@ class _PracticePageState extends State<PracticePage> {
     surahs: _selection.surahs,
     juz: _selection.juz,
     madani: MushafEdition.of(widget.mushaf).isMadani,
-    following: _following,
-    questions: _questions,
+    following: _options.following,
+    questions: _options.questions,
   );
 
   @override
@@ -75,6 +77,12 @@ class _PracticePageState extends State<PracticePage> {
       }
     }
     if (!mounted) return;
+    try {
+      _options = await QuizPreferences.load();
+    } catch (_) {
+      if (mounted) _notice('Could not load saved quiz settings.');
+    }
+    if (!mounted) return;
     if (widget.scansAvailable) {
       // The reader normally already has the active map. Opening practice
       // independently must use that same edition, even before the first quiz.
@@ -86,6 +94,24 @@ class _PracticePageState extends State<PracticePage> {
       }
     }
     if (mounted) setState(() => _ready = true);
+  }
+
+  Future<void> _update({
+    QuizMode? mode,
+    int? questions,
+    int? following,
+    bool? listen,
+  }) async {
+    final next = QuizPreferences(
+      mode: mode ?? _options.mode,
+      questions: questions ?? _options.questions,
+      following: following ?? _options.following,
+      listen: listen ?? _options.listen,
+    );
+    setState(() => _options = next);
+    if (!await next.save() && mounted && identical(_options, next)) {
+      _notice('Could not save these settings. You can still practise now.');
+    }
   }
 
   void _notice(String message) {
@@ -127,13 +153,10 @@ class _PracticePageState extends State<PracticePage> {
     }
   }
 
-  Future<void> _open(Widget page) async {
-    final result = await Navigator.push<(int, int, int)>(
-      context,
-      MaterialPageRoute(builder: (_) => page),
-    );
-    if (result != null && mounted) Navigator.pop(context, result);
-  }
+  Future<void> _open(Widget page) => Navigator.push<void>(
+    context,
+    MaterialPageRoute(builder: (_) => page),
+  );
 
   Future<void> _start(QuizScope scope) async {
     if (_opening ||
@@ -248,7 +271,7 @@ class _PracticePageState extends State<PracticePage> {
       ),
     );
     if (mounted && choice != null && choice != selected) {
-      setState(() => onChanged(choice));
+      onChanged(choice);
     }
   }
 
@@ -327,9 +350,7 @@ class _PracticePageState extends State<PracticePage> {
       children: [
         IconButton(
           tooltip: 'Decrease $label',
-          onPressed: value == min
-              ? null
-              : () => setState(() => onChanged(value - 1)),
+          onPressed: value == min ? null : () => onChanged(value - 1),
           icon: const Icon(Icons.remove_circle_outline_rounded),
         ),
         TextButton(
@@ -351,9 +372,7 @@ class _PracticePageState extends State<PracticePage> {
         ),
         IconButton(
           tooltip: 'Increase $label',
-          onPressed: value == max
-              ? null
-              : () => setState(() => onChanged(value + 1)),
+          onPressed: value == max ? null : () => onChanged(value + 1),
           icon: Icon(
             Icons.add_circle_outline_rounded,
             color: value == max ? null : p.accent,
@@ -381,7 +400,7 @@ class _PracticePageState extends State<PracticePage> {
     key: const ValueKey('practice-mode'),
     labels: const ['Ayah recall', 'Page turns', 'Mixed'],
     index: _mode.index,
-    onChanged: (index) => setState(() => _mode = QuizMode.values[index]),
+    onChanged: (index) => _update(mode: QuizMode.values[index]),
   );
 
   Widget _welcome() {
@@ -503,7 +522,7 @@ class _PracticePageState extends State<PracticePage> {
                     'Questions',
                     count,
                     scope.available,
-                    (n) => _questions = n,
+                    (n) => _update(questions: n),
                     min: _mode == QuizMode.mixed ? 2 : 1,
                   ),
                 if (recall) ...[
@@ -512,7 +531,7 @@ class _PracticePageState extends State<PracticePage> {
                     'Next ayahs',
                     scope.following,
                     scope.maxFollowing,
-                    (n) => _following = n,
+                    (n) => _update(following: n),
                   ),
                 ],
               ],
@@ -549,7 +568,8 @@ class _PracticePageState extends State<PracticePage> {
     }
 
     final adjusted =
-        count < _questions || (recall && scope.following < _following);
+        count < _options.questions ||
+        (recall && scope.following < _options.following);
     final actions = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -559,7 +579,7 @@ class _PracticePageState extends State<PracticePage> {
                 ? const ['Read ayah', 'Listen to ayah']
                 : const ['Look', 'Listen'],
             index: _listen ? 1 : 0,
-            onChanged: (i) => setState(() => _listen = i == 1),
+            onChanged: (i) => _update(listen: i == 1),
           ),
           gap,
         ],

@@ -53,6 +53,15 @@ The workflow uses these credentials with [Codemagic CLI tools](https://docs.flut
 3. You can leave **app_version** blank to use `pubspec.yaml` (`1.7.0` on v7). The workflow queries Apple and selects a new build number.
 4. After an upload succeeds and Apple processes the build, open App Store Connect → **TestFlight** and select it for testing. To release publicly, select the processed build on the app version and follow Apple's regular App Review steps. The workflow **does not automatically submit for App Review or distribute to external testers**.
 
+## Matching a v2 Android build to iOS
+
+Settings reads the version and build from the signed iOS bundle. On Android it
+shows the paired iOS release independently of the Play version code. Update the
+default in `lib/utils/ios_release.dart` when preparing a new release. For a
+reissued build, pass the version and build from the iOS upload log when packaging
+Android, for example `flutter build appbundle --release --dart-define=IOS_RELEASE=2.0.0+38`.
+Check the footer on both platforms against the signed iOS release.
+
 ## Important compatibility and configuration notes
 
 - **iOS 15 minimum:** Apple's Xcode 27 supported deployment target starts at iOS 15. The workflow raises the deployment target in the **temporary GitHub checkout only**. Releasing that build means users still on iOS 13/14 cannot install the new version; their existing installed version is not changed. Decide whether that trade-off is acceptable before submitting to production.

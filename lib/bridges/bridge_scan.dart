@@ -1,14 +1,31 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
+import '../logic/storage_manager.dart';
 import '../pages/page_view.dart';
 import '../utils/app_palette.dart';
 import '../utils/ayah_rect_index.dart';
+import '../utils/page_ayah_index.dart';
 import '../utils/surah_mapper.dart';
 import 'page_turn.dart';
+
+/// Resolve the same local edition and ink preference for both sides of
+/// a turn and for the full-page view opened from a quiz.
+Future<(Directory, bool)> prepareScans(String mushaf) async {
+  await Future.wait([
+    PageAyahIndex.ensureLoaded(mushaf),
+    AyahRectIndex.ensureLoaded(mushaf),
+  ]);
+  return (
+    await getApplicationDocumentsDirectory(),
+    await StorageManager.getDarkMode(),
+  );
+}
 
 class BridgeScan extends StatelessWidget {
   const BridgeScan({
@@ -79,7 +96,7 @@ class BridgeScan extends StatelessWidget {
     void zoom() => Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (context) => _ZoomPage(
+        builder: (context) => ScanViewer(
           ratio: ratio,
           number: number,
           file: file,
@@ -185,24 +202,31 @@ class _MissingScan extends StatelessWidget {
   );
 }
 
-class _ZoomPage extends StatefulWidget {
-  const _ZoomPage({
+class ScanViewer extends StatefulWidget {
+  const ScanViewer({
+    super.key,
     required this.number,
     required this.ratio,
     required this.file,
     required this.inverted,
     required this.reveal,
+    this.subtitle,
+    this.highlights = const [],
+    this.footer,
   });
+  final String? subtitle;
+  final List<Rect> highlights;
+  final Widget? footer;
   final int number;
   final double ratio;
   final File file;
   final bool inverted, reveal;
 
   @override
-  State<_ZoomPage> createState() => _ZoomPageState();
+  State<ScanViewer> createState() => _ScanViewerState();
 }
 
-class _ZoomPageState extends State<_ZoomPage> {
+class _ScanViewerState extends State<ScanViewer> {
   final _controller = TransformationController();
   Size? _size;
   Offset? _tap;
@@ -250,6 +274,22 @@ class _ZoomPageState extends State<_ZoomPage> {
       _place(size, tap, zoom);
       return;
     }
+    if (widget.highlights.isNotEmpty) {
+      // Centre short fragments. With long lines, keep their right edge
+      // visible so the reader can begin at the start of the ayah.
+      final first = widget.highlights.first;
+      final x = math.max(
+        first.center.dx * frame.width,
+        first.right * frame.width - size.width * .42 / zoom,
+      );
+      _place(
+        size,
+        Offset(frame.left + x, frame.top + first.top * frame.height),
+        zoom,
+        vertical: .24,
+      );
+      return;
+    }
     _place(
       size,
       widget.reveal ? frame.topCenter : frame.bottomCenter,
@@ -280,6 +320,37 @@ class _ZoomPageState extends State<_ZoomPage> {
     });
   }
 
+  Widget _scan(Widget image, {required bool loaded}) {
+    final scan = _ink(image, widget.inverted);
+    if (!loaded || widget.highlights.isEmpty) return scan;
+    return LayoutBuilder(
+      builder: (_, box) => Stack(
+        key: const ValueKey('quiz-context-highlight'),
+        fit: StackFit.expand,
+        children: [
+          scan,
+          for (final r in widget.highlights)
+            Positioned.fromRect(
+              rect: Rect.fromLTWH(
+                r.left * box.maxWidth,
+                r.top * box.maxHeight,
+                r.width * box.maxWidth,
+                r.height * box.maxHeight,
+              ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: widget.inverted
+                      ? const Color(0x55e9bf73)
+                      : const Color(0x5580643b),
+                  borderRadius: BorderRadius.circular(5),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _controller.dispose();
@@ -293,6 +364,7 @@ class _ZoomPageState extends State<_ZoomPage> {
       appBar: glassAppBar(
         context,
         'Page ${widget.number}',
+        subtitle: widget.subtitle,
         actions: [
           ValueListenableBuilder(
             valueListenable: _controller,
@@ -309,6 +381,7 @@ class _ZoomPageState extends State<_ZoomPage> {
           ),
         ],
       ),
+      bottomNavigationBar: widget.footer,
       body: LayoutBuilder(
         builder: (_, box) {
           _resize(box.biggest);
@@ -319,16 +392,15 @@ class _ZoomPageState extends State<_ZoomPage> {
               transformationController: _controller,
               maxScale: 6,
               child: Center(
-                child: AspectRatio(
-                  aspectRatio: widget.ratio,
-                  child: Image.file(
-                    widget.file,
-                    semanticLabel: 'Page ${widget.number}',
-                    fit: BoxFit.contain,
-                    frameBuilder: (_, image, _, _) =>
-                        _ink(image, widget.inverted),
-                    errorBuilder: (_, _, _) => _MissingScan(widget.number),
+                child: Image.file(
+                  widget.file,
+                  semanticLabel: 'Page ${widget.number}',
+                  fit: BoxFit.contain,
+                  frameBuilder: (_, image, frame, _) => AspectRatio(
+                    aspectRatio: widget.ratio,
+                    child: _scan(image, loaded: frame != null),
                   ),
+                  errorBuilder: (_, _, _) => _MissingScan(widget.number),
                 ),
               ),
             ),

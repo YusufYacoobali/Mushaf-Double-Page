@@ -220,7 +220,7 @@ void main() {
           final outerPanel = tester.getRect(
             find.byKey(
               ValueKey(
-                withContext
+                portrait && withContext
                     ? 'reader-context-panel'
                     : 'reader-navigation-panel',
               ),
