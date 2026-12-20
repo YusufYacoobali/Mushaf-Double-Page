@@ -146,7 +146,7 @@ class _Book extends StatelessWidget {
   }
 }
 
-const _binding = Color(0xFF193C53);
+const _binding = Color(0xFF123F38);
 
 class _Leaf extends StatelessWidget {
   const _Leaf({required this.right});
@@ -236,7 +236,7 @@ class _Cover extends StatelessWidget {
       decoration: const BoxDecoration(
         borderRadius: BorderRadius.horizontal(left: Radius.circular(7)),
         gradient: LinearGradient(
-          colors: [_binding, Color(0xFF275976), _binding],
+          colors: [_binding, Color(0xFF21675A), _binding],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),

@@ -76,6 +76,13 @@ storage path `Quran-images/quran_<id>.zip`. Only previews and page maps ship
 with the app. Each map uses the numeric WebP filename, including any offset
 for front matter. Switching editions follows the first ayah of the focused page.
 
+The welcome animation bundles the first spread of the King Fahd Complex's
+[green Madani 1441H edition](https://archive.org/details/MushafMadinaHafsGreen1441).
+The [source PDF and checksum](https://github.com/ahmadbadr80/Rafiq-Content/releases/tag/mushaf-madinah-1441-v1)
+identify the 640-page scan. PDF pages 4 and 5 show Al-Fatihah on the right
+and the start of Al-Baqarah on the left. Both PNGs are 48 dpi Poppler renders
+with only the blank side margins trimmed to fit the animated book.
+
 To verify the nine additional editions locally, point `MUSHAF_PACKS` at the
 directory containing `packs/` and `maps/`. This checks the ZIP digests, uses
 the app installer in a temporary directory and compares the previews and

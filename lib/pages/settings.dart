@@ -405,12 +405,6 @@ class _SettingsState extends State<Settings> {
     ], key: _readerKey);
     final help = group('Help', [
       row(
-        Icons.bookmark_rounded,
-        'Bookmarks',
-        hint:
-            'Open Saved to keep reading positions across Mushafs. Long-press a position to move or rename it.',
-      ),
-      row(
         Icons.star_rounded,
         'Rate the app',
         onTap: () => AppReview.requestFromUser(),
