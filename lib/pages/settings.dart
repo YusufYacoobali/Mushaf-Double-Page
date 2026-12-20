@@ -42,7 +42,8 @@ class _SettingsState extends State<Settings> {
   bool fitPortraitText = true;
   String selectedMushaf = 'indopak_tajweed';
   bool _loaded = false;
-  late final IosRelease _release;
+  // Native metadata is optional. Never hold the controls behind its lookup.
+  late final _release = IosRelease.load();
 
   final _appearanceKey = GlobalKey();
   final _glassKey = GlobalKey();
@@ -92,7 +93,6 @@ class _SettingsState extends State<Settings> {
   }
 
   Future<void> _loadStates() async {
-    final release = IosRelease.load();
     await ReaderGlass.load();
     final dark = await StorageManager.getDarkMode();
     final appDark = await StorageManager.getAppDarkMode();
@@ -101,7 +101,6 @@ class _SettingsState extends State<Settings> {
     final ayahHighlighting = await StorageManager.getAyahHighlightingEnabled();
     final arrowOnly = await StorageManager.getControlsArrowOnly();
     final fitText = await StorageManager.getFitPortraitText();
-    _release = await release;
     if (!mounted) return;
 
     setState(() {
@@ -446,13 +445,20 @@ class _SettingsState extends State<Settings> {
                 reader,
               ],
               SizedBox(height: compact ? 18 : 24),
-              Text(
-                'Version ${_release.version} (${_release.build})',
-                key: const ValueKey('settings-version'),
-                semanticsLabel:
-                    'Version ${_release.version}, build ${_release.build}',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, height: 1.4, color: p.muted),
+              FutureBuilder<IosRelease>(
+                future: _release,
+                builder: (context, snapshot) {
+                  final release = snapshot.data;
+                  if (release == null) return const SizedBox(height: 18);
+                  return Text(
+                    'Version ${release.version} (${release.build})',
+                    key: const ValueKey('settings-version'),
+                    semanticsLabel:
+                        'Version ${release.version}, build ${release.build}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, height: 1.4, color: p.muted),
+                  );
+                },
               ),
             ],
           ),

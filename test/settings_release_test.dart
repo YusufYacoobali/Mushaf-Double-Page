@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -71,6 +73,25 @@ void main() {
       variant: TargetPlatformVariant.only(platform),
     );
   }
+
+  testWidgets(
+    'Settings remains usable while iOS is still returning the version',
+    (tester) async {
+      final response = Completer<String>();
+      messenger.setMockMethodCallHandler(channel, (_) => response.future);
+      await tester.pumpWidget(const MaterialApp(home: Settings()));
+      await tester.pumpAndSettle();
+      expect(find.text('Pick Mushaf'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byKey(const ValueKey('settings-version')), findsNothing);
+
+      response.complete('2.1.0+107');
+      await tester.pumpAndSettle();
+      expect(find.text('Version 2.1.0 (107)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 
   test(
     'unavailable or invalid iOS bundle metadata falls back to the release',
