@@ -8,6 +8,7 @@ import '../utils/arabic_text_manager.dart';
 import '../utils/quran_arabic_style.dart';
 import '../utils/translation_manager.dart';
 import '../utils/translation_preferences.dart';
+import 'dua_translation.dart';
 import 'quran_duas.dart';
 
 class DuaReading extends StatefulWidget {
@@ -46,6 +47,7 @@ typedef _Passage = ({
   String prayerStart,
   Map<int, String> arabic,
   Map<int, String> translation,
+  Map<int, String>? translatedExcerpt,
 });
 
 class _DuaReadingState extends State<DuaReading> {
@@ -87,6 +89,7 @@ class _DuaReadingState extends State<DuaReading> {
       prayerStart: dua.prayerStart(arabic[dua.first]!),
       arabic: arabic,
       translation: translation,
+      translatedExcerpt: dua.translatedExcerpt(source, translation),
     );
   }
 
@@ -259,10 +262,21 @@ class _DuaReadingState extends State<DuaReading> {
                       ),
                     ],
                   ),
-                  if (_excerpt) const SizedBox(height: 12),
                 ],
-                if (passage != null && !_excerpt)
+                if (passage != null) ...[
                   _sourceControls(passage.source),
+                  if (_excerpt &&
+                      _showTranslation &&
+                      passage.translatedExcerpt == null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'This source is available for the full passage only.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: p.surfaceMuted),
+                      ),
+                    ),
+                ],
               ];
               final content = snapshot.connectionState != ConnectionState.done
                   ? const Padding(
@@ -468,7 +482,8 @@ class _DuaReadingState extends State<DuaReading> {
     final dua = widget.dua;
     final reference = '${dua.surah}:$ayah';
     final urdu = passage.source.contains('Urdu');
-    final translationVisible = !_excerpt && _showTranslation;
+    final text = _excerpt ? passage.translatedExcerpt : passage.translation;
+    final translationVisible = _showTranslation && text != null;
     return Padding(
       padding: EdgeInsets.only(top: ayah == dua.first ? 12 : 0),
       child: Column(
@@ -499,7 +514,7 @@ class _DuaReadingState extends State<DuaReading> {
           if (translationVisible) ...[
             SizedBox(height: dua.first == dua.last ? 12 : 6),
             SelectableText(
-              passage.translation[ayah]!,
+              text[ayah]!,
               textDirection: urdu ? TextDirection.rtl : TextDirection.ltr,
               style: TextStyle(
                 height: urdu ? 1.9 : 1.55,

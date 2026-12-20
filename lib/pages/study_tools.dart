@@ -11,6 +11,7 @@ import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 import '../utils/surah_list.dart';
 import '../utils/surah_mapper.dart';
+import 'tasbeeh.dart';
 
 /// Returned only when the reader explicitly asks to open a verse in context.
 class StudyTarget {
@@ -96,7 +97,13 @@ class StudyTools extends StatelessWidget {
       body: Builder(
         builder: (context) {
           final p = AppPalette.of(context);
-          final compact = MediaQuery.sizeOf(context).height < 480;
+          final size = MediaQuery.sizeOf(context);
+          final compact = size.height < 480;
+          final paired =
+              compact &&
+              size.width >= 620 &&
+              MediaQuery.textScalerOf(context).scale(14) <= 17;
+          final gap = SizedBox(height: compact ? 10 : 14);
           Widget tool(
             IconData icon,
             String title,
@@ -116,6 +123,7 @@ class StudyTools extends StatelessWidget {
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
@@ -145,28 +153,52 @@ class StudyTools extends StatelessWidget {
               ),
             ),
           );
+          Widget pair(Widget first, Widget second) => paired
+              ? IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: first),
+                      const SizedBox(width: 12),
+                      Expanded(child: second),
+                    ],
+                  ),
+                )
+              : Column(children: [first, gap, second]);
           return ListView(
             padding: EdgeInsets.fromLTRB(16, compact ? 4 : 14, 16, 24),
             children: [
-              tool(
-                Icons.menu_book_rounded,
-                'Mushaf & meaning',
-                'Read any ayah alongside its translation.',
-                () => _companion(context),
+              pair(
+                tool(
+                  Icons.menu_book_rounded,
+                  'Mushaf & meaning',
+                  'Read any ayah alongside its translation.',
+                  () => _companion(context),
+                ),
+                tool(
+                  Icons.hearing_rounded,
+                  'Memorisation',
+                  'Recite from a cue or practise page turns.',
+                  () => _practice(context),
+                ),
               ),
-              SizedBox(height: compact ? 10 : 14),
-              tool(
-                Icons.hearing_rounded,
-                'Memorisation',
-                'Recite from a cue or practise page turns.',
-                () => _practice(context),
-              ),
-              SizedBox(height: compact ? 10 : 14),
-              tool(
-                Icons.auto_stories_outlined,
-                'Quranic duas',
-                'Find a prayer by topic and read it in context.',
-                () => _duas(context),
+              gap,
+              pair(
+                tool(
+                  Icons.auto_stories_outlined,
+                  'Quranic duas',
+                  'Find a prayer by topic and read it in context.',
+                  () => _duas(context),
+                ),
+                tool(
+                  Icons.touch_app_outlined,
+                  'Tasbeeh',
+                  'Choose a dhikr and continue your count.',
+                  () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(builder: (_) => const TasbeehPage()),
+                  ),
+                ),
               ),
             ],
           );

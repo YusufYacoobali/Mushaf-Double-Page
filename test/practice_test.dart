@@ -41,6 +41,11 @@ class _Audio extends QuizAudio {
     notifyListeners();
   }
 
+  void loading() {
+    isPlaying = false;
+    notifyListeners();
+  }
+
   void finish({bool interrupted = false}) {
     isPlaying = false;
     completed = !interrupted;
@@ -282,7 +287,7 @@ void main() {
   );
 
   testWidgets(
-    'look mode shows only one ayah, hides, reveals and retries exactly the missed prompt',
+    'Look keeps the cue visible and retries exactly the missed prompt',
     (t) async {
       await open(t, saved: {67});
       await press(t, 'Start 5 questions');
@@ -292,12 +297,11 @@ void main() {
       final text = verses[first.start]!;
       expect(find.text(text), findsOneWidget);
       expect(find.text(verses[first.start + 1]!), findsNothing);
-      await press(t, 'Hide prompt');
-      expect(find.text(text), findsNothing);
+      expect(find.text('Hide prompt'), findsNothing);
+      expect(find.text('Listen again'), findsNothing);
       t.view.physicalSize = const Size(844, 390);
       await t.pumpAndSettle();
-      expect(find.text(text), findsNothing);
-      await press(t, 'Show prompt');
+      expect(find.text('Show prompt'), findsNothing);
       expect(find.text(text), findsOneWidget);
       await press(t, 'Reveal ayahs');
       expect(find.text(verses[first.start + 1]!), findsOneWidget);
@@ -319,7 +323,7 @@ void main() {
   );
 
   testWidgets(
-    'one hidden clip, retry only on error, rotate without replay, stop on exit',
+    'Listen replays only the cue on request and stops on early reveal and exit',
     (t) async {
       final audio = _Audio();
       await open(t, saved: {67}, audio: audio);
@@ -331,20 +335,28 @@ void main() {
       expect(find.textContaining('Al-Mulk'), findsNothing);
       expect(find.textContaining('Fixture'), findsNothing);
       expect(find.textContaining('67:'), findsNothing);
-      await press(t, 'Reveal ayahs');
+      await press(t, 'Listen again');
+      expect(audio.played, [first, first]);
       expect(find.textContaining('Fixture'), findsNothing);
       audio.finish(interrupted: true);
       await t.pumpAndSettle();
       await press(t, 'Try again');
-      expect(audio.played, [first, first]);
+      expect(audio.played, [first, first, first]);
       audio.finish();
       await t.pumpAndSettle();
       t.view.physicalSize = const Size(844, 390);
       await t.pumpAndSettle();
-      expect(audio.played, [first, first]);
+      expect(audio.played, [first, first, first]);
       expect(find.text('Try again'), findsNothing);
+      expect(find.text('Listen again').hitTestable(), findsOneWidget);
+      await press(t, 'Listen again');
+      expect(audio.played, [first, first, first, first]);
+      expect(audio.isPlaying, isTrue);
       expect(find.textContaining('Fixture'), findsNothing);
       await press(t, 'Reveal ayahs');
+      expect(audio.stopped, isTrue);
+      expect(audio.isPlaying, isFalse);
+      expect(find.text('Listen again'), findsNothing);
       expect(find.text(quiz.verses[first.$1]![first.$2]!), findsOneWidget);
       await press(t, 'Got it');
       expect(audio.played.last, (67, quiz.prompts[1].start));
@@ -353,6 +365,39 @@ void main() {
       await t.pumpAndSettle();
       expect(audio.stopped, isTrue);
       expect(audio.closed, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Listen hints and reveal stay available during loading and after failure',
+    (t) async {
+      final audio = _Audio();
+      await open(t, saved: {67}, audio: audio);
+      await press(t, 'Listen');
+      await press(t, 'Start 5 questions');
+      final quiz = round(t);
+      for (final prompt in quiz.prompts.take(2)) {
+        if (prompt == quiz.prompts.first) {
+          audio.loading();
+          await t.pumpAndSettle();
+          expect(find.text('Loading recitation…'), findsOneWidget);
+        } else {
+          audio.finish(interrupted: true);
+          await t.pumpAndSettle();
+          expect(find.text('Interrupted'), findsOneWidget);
+        }
+        await press(t, 'Hint');
+        expect(find.text('Juz 29 · Al-Mulk'), findsOneWidget);
+        await tap(t, find.byTooltip('Close hint'));
+        expect(find.textContaining('Fixture'), findsNothing);
+        await press(t, 'Reveal ayahs');
+        expect(audio.stopped, isTrue);
+        expect(find.text(quiz.verses[67]![prompt.start]!), findsOneWidget);
+        await press(t, 'Got it');
+      }
+      expect(audio.played, [
+        for (final prompt in quiz.prompts.take(3)) (67, prompt.start),
+      ]);
     },
   );
 
@@ -441,9 +486,12 @@ void main() {
         text: (s) => fixture(s).map((key, value) => MapEntry(key, value * 20)),
       );
       await press(t, 'Start 5 questions');
-      await press(t, 'Hide prompt');
+      final quiz = round(t);
+      final text = quiz.verses[67]![quiz.prompts.first.start]!;
+      expect(find.text(text), findsOneWidget);
       t.view.physicalSize = const Size(568, 320);
       await t.pumpAndSettle();
+      expect(find.text(text), findsOneWidget);
       await press(t, 'Reveal ayahs');
       expect(find.byType(SelectableText), findsWidgets);
       await press(t, 'Got it');

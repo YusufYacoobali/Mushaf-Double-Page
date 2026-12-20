@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mushaf_two_page/duas/dua_translation.dart';
 import 'package:mushaf_two_page/duas/duas_page.dart';
 import 'package:mushaf_two_page/duas/quran_duas.dart';
 import 'package:mushaf_two_page/models/mushaf_edition.dart';
@@ -56,6 +57,87 @@ void main() {
       }
     },
   );
+
+  test(
+    'each excerpt aligns with all six named sources, including continuations',
+    () async {
+      final excerpts = DuaTopic.values
+          .expand((t) => t.duas)
+          .where((d) => d.isExcerpt);
+      expect(excerpts, hasLength(18));
+      for (final source in TranslationManager.sources.keys) {
+        await TranslationManager.loadSource(source);
+        for (final dua in excerpts) {
+          final reason = '$source ${dua.reference}';
+          final full = TranslationManager.getSurah(dua.surah, source: source);
+          final text = dua.translatedExcerpt(source, full);
+          expect(text, isNotNull, reason: reason);
+          expect(text!.keys, [
+            for (int n = dua.first; n <= dua.last; n++) n,
+          ], reason: reason);
+          for (final entry in text.entries) {
+            final verse = full[entry.key]!;
+            final words = entry.value;
+            expect(words, isNotEmpty, reason: reason);
+            expect(verse, contains(words), reason: reason);
+            final start = verse.indexOf(words);
+            // A partial first ayah starts on a word boundary. Continuations
+            // have no editorial omissions or additional wording.
+            if (entry.key == dua.first) {
+              expect(start, greaterThan(0), reason: reason);
+              expect([' ', '"'], contains(verse[start - 1]), reason: reason);
+            } else {
+              expect(
+                ['', '"'],
+                contains(verse.substring(0, start)),
+                reason: reason,
+              );
+            }
+            expect(
+              ['', '"', '" -'],
+              contains(verse.substring(start + words.length)),
+              reason: reason,
+            );
+            expect('"'.allMatches(words).length.isEven, isTrue, reason: reason);
+            expect(words.endsWith('"'), isFalse, reason: reason);
+          }
+
+          if (dua.id == '2:286' && source == 'Saheeh International') {
+            // This ayah has three 'Our Lord' invocations. All are part of the prayer.
+            expect(text[286], startsWith('Our Lord, do not impose blame'));
+            expect('Our Lord'.allMatches(text[286]!), hasLength(3));
+          }
+          if (dua.id == '21:87' && source == 'Saheeh International') {
+            expect(
+              text[87],
+              'There is no deity except You; exalted are You. Indeed, I have been of the wrongdoers.',
+            );
+          }
+        }
+      }
+    },
+  );
+
+  test('a missing or ambiguous boundary never guesses at a translation', () {
+    const dua = QuranDua.excerpt('Growth in knowledge', 20, 114, 15);
+    const source = 'Saheeh International';
+    expect(
+      dua.translatedExcerpt('New source', {114: 'My Lord, increase'}),
+      isNull,
+    );
+    expect(dua.translatedExcerpt(source, {114: 'Unknown opening'}), isNull);
+    expect(
+      dua.translatedExcerpt(source, {
+        114: 'and say, My Lord, increase... My Lord, increase',
+      }),
+      isNull,
+    );
+    const multiple = QuranDua.excerpt('Refuge from devils', 23, 97, 2, 98);
+    expect(
+      multiple.translatedExcerpt(source, {97: 'And say, "My Lord, I seek'}),
+      isNull,
+    );
+  });
 
   testWidgets(
     'topic and favourites work at large sizes and survive reopening',
@@ -260,7 +342,19 @@ void main() {
       final urduFull = TranslationManager.getSurah(20, source: urdu)[114]!;
       expect(find.text('رَّبِّ زِدْنِيْ عِلْمًا ۝١١٤'), findsOneWidget);
       expect(find.text(urduFull), findsNothing);
+      const urduExcerpt = 'میرے پروردگار مجھے اور زیادہ علم دے';
+      expect(
+        t.widget<EditableText>(find.text(urduExcerpt)).textDirection,
+        TextDirection.rtl,
+      );
+      await tap(urdu);
+      await tap(english);
+      expect(find.text('My Lord! Increase me in knowledge.'), findsOneWidget);
+      expect(find.text(urduExcerpt), findsNothing);
+      await tap(english);
+      await tap(urdu);
       await tap('Full ayah');
+      expect(find.text(urduExcerpt), findsNothing);
       expect(find.text(full), findsOneWidget);
       expect(find.text(urduFull), findsOneWidget);
       await tap('Read in context');

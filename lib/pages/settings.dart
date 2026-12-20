@@ -309,7 +309,7 @@ class _SettingsState extends State<Settings> {
             row(
               Icons.grid_view_rounded,
               'Study tools',
-              hint: 'Mushaf and meaning, memorisation and Quranic duas',
+              hint: 'Mushaf & meaning, memorisation, duas and Tasbeeh',
               onTap: _openStudyTools,
             ),
           row(

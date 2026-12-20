@@ -496,7 +496,7 @@ class _PracticePageState extends State<PracticePage> {
                 const SizedBox(width: 14),
                 Expanded(
                   child: Text(
-                    '${_listen ? 'Hear one ayah once' : 'Read one ayah'}. Recite it and $howMany from memory.',
+                    '${_listen ? 'Listen to one ayah' : 'Read one ayah'}. Recite it and $howMany from memory.',
                   ),
                 ),
               ],

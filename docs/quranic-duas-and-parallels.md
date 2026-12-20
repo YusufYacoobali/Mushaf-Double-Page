@@ -12,9 +12,14 @@ Six selections use whole ayahs. For the other 18, **Dua excerpt** begins at
 the numbered word of the first ayah, counting from one and skipping standalone
 signs. It runs through the end of the last ayah. No words are spliced together.
 Marks are retained even where they reflect recitation joined to the preceding
-word. **Full ayah** restores the complete text including any narrative, with
-the selected translation or transliteration for the complete ayah only.
-**Read in context** opens the passage in the reader.
+word. **Dua excerpt** also shows the corresponding part of the selected
+translation or transliteration. A unique opening in each named source locates
+the prayer within its first ayah. The remaining ayahs are included in full.
+No translated wording is generated. If the expected opening is missing or
+ambiguous, the reader can still use **Full ayah** to see the complete passage
+and its translation, including any narrative. **Read in context** opens the
+passage in the reader. See [Dua source checks](dua-sources.md) for the
+cross-checks and limitations.
 
 | Passage | Start | Context checked |
 | --- | --- | --- |
@@ -49,12 +54,13 @@ and generalising the reference to Pharaoh in 66:11. Their replacements
 
 ## Similar ayahs
 
-The shipped index contains only references. It suggests up to six comparisons
-per source ayah, ranked by shared wording. It is selective and makes no
-claim of equivalent meaning. The current index covers 1,733 source ayahs
-and 3,481 directed suggestions (1,796 distinct pairs). The 571 continuation
-suggestions require matching normalised words and two different next ayahs
-within the respective surahs. Five pairs have different raw text despite
+The shipped index contains only references. The reader lists all qualifying
+matches on one page. Each pair can be opened from either side, and each
+ayah's list is ranked by shared wording. The criteria are selective and
+make no claim of equivalent meaning. The index covers 1,733 source ayahs
+and 4,398 directed suggestions (2,199 distinct pairs). Of these, 1,370
+directed suggestions require matching normalised words and two different
+next ayahs within the respective surahs. Five pairs have different raw text despite
 matching words. The only differences are pause signs (2:162 and 3:88,
 11:110 and 41:45, 16:55 and 30:34) or a shadda on the opening mim when
 read in connection (15:5 and 23:43, 79:33 and 80:32). A separate check
@@ -64,6 +70,9 @@ Matching ignores vowel marks, pause signs and tatweel. It treats alif wasla
 as alif and preserves the combining hamza as a hamza. Highlighting uses a
 longest common subsequence of these words. The displayed text always uses
 the original Uthmani characters. Multiple equally short alignments are possible.
+A word in the selected ayah is highlighted if it differs in any comparison.
+Each listed ayah is compared only with the selected ayah. See the
+[Arabic text and matching checks](similar-ayah-sources.md) for details.
 
 Regression examples include the reordered phrases of 2:58 and 7:161, the
 pronoun order in 6:151 and 17:31, the spellings in 14:34 and 16:18, and the

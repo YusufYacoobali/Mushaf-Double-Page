@@ -116,6 +116,53 @@ void main() {
   );
 
   test(
+    'replay replaces a playing cue and reveal stops its replacement',
+    () async {
+      await quiz.play(36, 22);
+      final original = players.single;
+      expect(original.playing, isTrue);
+
+      final replay = quiz.play(36, 22);
+      original.complete();
+      await replay;
+      expect(original.stops, 1);
+      expect(original.states.isClosed, isTrue);
+      expect(players, hasLength(2));
+      expect(players.last.starts, 1);
+      expect(clips.requested.last, clips.requested.first);
+      expect(quiz.isPlaying, isTrue);
+      expect(quiz.completed, isFalse);
+
+      await quiz.stop();
+      expect(players.last.stops, 1);
+      expect(players.last.states.isClosed, isTrue);
+      expect(quiz.isPlaying, isFalse);
+      expect(quiz.completed, isFalse);
+      expect(focus, [true, false, true, false]);
+    },
+  );
+
+  test(
+    'reveal during rapid replay cancels pending copies of the same cue',
+    () async {
+      final gate = clips.gates['36:22'] = Completer<void>();
+      final loading = quiz.play(36, 22);
+      await flush();
+      final replay = quiz.play(36, 22);
+      await flush();
+      await quiz.stop();
+      expect(clips.cancelled, hasLength(2));
+      expect(clips.cancelled.every((token) => token.isCancelled), isTrue);
+      gate.complete();
+      await Future.wait([loading, replay]);
+      expect(players, isEmpty);
+      expect(quiz.isLoading, isFalse);
+      expect(quiz.error, isNull);
+      expect(focus, isEmpty);
+    },
+  );
+
+  test(
     'reader playback and a paused session keep their original place',
     () async {
       final passage = plan();

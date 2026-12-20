@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/components/reader_location.dart';
+import 'package:mushaf_two_page/components/tasbeeh_counter.dart';
 import 'package:mushaf_two_page/components/translation/mushaf_companion.dart';
 import 'package:mushaf_two_page/components/translation_modal.dart';
 import 'package:mushaf_two_page/duas/duas_page.dart';
@@ -85,6 +86,38 @@ void main() {
       expect(find.text('Juz 1'), findsNothing);
     }
   });
+  testWidgets('all four study tools fit landscape and stack for large text', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(844, 390);
+    addTearDown(tester.view.reset);
+    final platform = tester.binding.platformDispatcher;
+    addTearDown(platform.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppPalette.blackDark.toThemeData(),
+        home: const StudyTools(mushaf: MushafEdition.replacementId),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final title in [
+      'Mushaf & meaning',
+      'Memorisation',
+      'Quranic duas',
+      'Tasbeeh',
+    ]) {
+      expect(find.text(title).hitTestable(), findsOneWidget);
+    }
+    platform.textScaleFactorTestValue = 2;
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Tasbeeh'), 200);
+    await tester.pumpAndSettle();
+    expect(find.text('Tasbeeh').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Settings keeps the selection unless a study destination is chosen',
     (tester) async {
@@ -153,6 +186,9 @@ void main() {
       }
 
       Future<void> openTools() async {
+        // Visiting several tools can outlast the reader dock's hide timer.
+        final expand = find.byTooltip('Open navigation');
+        if (expand.evaluate().isNotEmpty) await tap(expand);
         await tap(settings);
         final screen = tester.widget<Settings>(find.byType(Settings));
         expect(screen.readerPage, initial.page);
@@ -161,6 +197,7 @@ void main() {
         expect(tools.mushaf, mushaf);
         expect(find.text('Memorisation'), findsOneWidget);
         expect(find.text('Quranic duas'), findsOneWidget);
+        expect(find.text('Tasbeeh'), findsOneWidget);
         expect(find.text('Mushaf & meaning'), findsOneWidget);
         expect(find.text('Page turns'), findsNothing);
         expect(find.text('Reflections'), findsNothing);
@@ -193,6 +230,12 @@ void main() {
       expect(find.text('Go to'), findsNothing);
       await back();
       await tap(find.text('Tools'));
+      await tap(find.text('Tasbeeh'));
+      await tap(find.bySemanticsLabel('Count dhikr'));
+      String count() =>
+          tester.widget<TasbeehCounter>(find.byType(TasbeehCounter)).value;
+      expect(count(), '00001');
+      await back();
       await tap(find.text('Memorisation'));
       expect(find.byType(PracticePage), findsOneWidget);
       expect(find.text('Choose passages'), findsOneWidget);
@@ -207,8 +250,15 @@ void main() {
       await back();
 
       await openTools();
+      await tap(find.text('Tasbeeh'));
+      expect(count(), '00001');
+      await tap(find.bySemanticsLabel('Count dhikr'));
+      await back();
       await back();
       expect(find.byType(Settings), findsOneWidget);
+      await tap(find.text('Tasbeeh'));
+      expect(count(), '00002');
+      await back();
       await back();
       expect(await StorageManager.getCurrentPage(), initial.page);
       expect(

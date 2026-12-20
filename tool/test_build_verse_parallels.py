@@ -1,6 +1,9 @@
 """Run with `python3 tool/test_build_verse_parallels.py`."""
 
+import hashlib
 import json
+import os
+from pathlib import Path
 import unittest
 
 from read_quran_passages import read
@@ -18,6 +21,42 @@ class VerseParallelsTest(unittest.TestCase):
         regenerated = build(dict(reversed(self.verses.items())))
         self.assertEqual(serialize(regenerated).encode('ascii'), OUTPUT.read_bytes())
 
+    def test_vocalised_text_against_tanzil_uthmani(self):
+        # Independent of the matching code. Retain vowels and attached signs,
+        # including the small seen in 2:245 and 7:69. Check every reference.
+        signs = set('ۖۗۘۙۚۛۜ۞۩')
+
+        def vocalised(text):
+            return ' '.join(w for w in text.replace('ـ', '').split() if w not in signs)
+
+        actual = {k: vocalised(v) for k, v in read('uthmani').items()}
+        # Optionally compare each verse to the pinned third-party snapshot.
+        # The reference-derived digest below runs offline on every invocation.
+        snapshot = os.environ.get('TANZIL_UTHMANI_JSON')
+        if snapshot:
+            raw = Path(snapshot).read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                             'adaebb377c60eba1bab6ef652959c7a0b4ccb4d0ca42145945c14ecdbeb4b761')
+            expected = {}
+            for chapter in json.loads(raw).values():
+                for row in chapter:
+                    s, a = row['chapter'], row['verse']
+                    ref = reference((s, a))
+                    self.assertNotIn(ref, expected)
+                    text = row['text']
+                    # Tanzil prefixes an unnumbered basmala to 112 first ayahs.
+                    if a == 1 and s not in (1, 9):
+                        *prefix, text = text.split(maxsplit=4)
+                        basmala = 'بِّسْمِ' if s in (95, 97) else 'بِسْمِ'
+                        self.assertEqual(prefix, [basmala, 'ٱللَّهِ', 'ٱلرَّحْمَٰنِ', 'ٱلرَّحِيمِ'])
+                    expected[ref] = vocalised(text)
+                    self.assertEqual(actual[ref], expected[ref], ref)
+            self.assertEqual(expected.keys(), actual.keys())
+        # See docs/similar-ayah-sources.md before updating this fixture.
+        data = json.dumps(actual, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+        self.assertEqual(hashlib.sha256(data.encode()).hexdigest(),
+                         '3a5f57d29542fd4763bafdb26f88f208168cd3ccea0f9589d527948ec4653ce7')
+
     def test_matching_ignores_marks_but_preserves_consonants_and_hamza(self):
         self.assertEqual(words('۞ ٱلْـبَابَ ۚ  ۩'), ('الباب',))
         self.assertEqual(words('ـَٔ'), ('ء',))
@@ -30,15 +69,25 @@ class VerseParallelsTest(unittest.TestCase):
         self.assertGreater(len(self.index), 1000)
         for source, matches in self.index.items():
             self.assertIsInstance(matches, list)
-            self.assertTrue(1 <= len(matches) <= 6)
+            self.assertTrue(matches)
             self.assertEqual(len(matches), len(set(matches)))
             self.assertNotIn(source, matches)
             s, a = by_ref[source]
             for target in matches:
+                self.assertIn(source, self.index[target])
                 t, b = by_ref[target]
                 if self.verses[s, a] == self.verses[t, b]:
                     # Neither reference can point past the end of a surah.
                     self.assertNotEqual(self.verses[s, a + 1], self.verses[t, b + 1])
+                else:
+                    # An independent minimum, even for manually reviewed links.
+                    # Some short verses have one changed word in the middle.
+                    x, y = self.verses[s, a], self.verses[t, b]
+                    if len(x) == len(y) == 4 and sum(i != j for i, j in zip(x, y)) == 1:
+                        continue
+                    triples = set(zip(x, x[1:], x[2:]))
+                    self.assertTrue(triples.intersection(zip(y, y[1:], y[2:])),
+                                    f'No shared phrase in {source} and {target}')
 
     def test_repeats_do_not_hide_a_vowel_or_inflection_change(self):
         texts = read('uthmani')
@@ -98,7 +147,8 @@ class VerseParallelsTest(unittest.TestCase):
         self.assertIn('26:33', self.index['7:108'])
         self.assertNotIn('56:96', self.index.get('56:74', []))
         self.assertEqual(self.index['109:3'], ['109:5'])
-        self.assertEqual(len(self.index['55:13']), 6)
+        # The refrain occurs 31 times. Every occurrence has 30 alternatives.
+        self.assertEqual(len(self.index['55:13']), 30)
         self.assertEqual(self.index['55:13'][0], '55:16')
         self.assertEqual(self.index['55:77'][0], '55:75')
 

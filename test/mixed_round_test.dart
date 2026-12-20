@@ -202,20 +202,16 @@ void main() {
       );
       const second = 'Start of next ayah';
       final spoilers = RegExp('Juz |Ya-Sin|36:22|$opening|$rest');
-      if (audio != null) {
-        await press(t, 'Hint');
-        expect(find.text(second), findsNothing);
-        audio.finish();
-        await t.pumpAndSettle();
-      }
       expect(find.bySemanticsLabel(spoilers), findsNothing);
       await press(t, 'Hint');
+      if (audio != null) expect(audio.isPlaying, isTrue);
       expect(find.text('Juz $juz · Ya-Sin'), findsOneWidget);
       expect(
         find.bySemanticsLabel(RegExp('36:22|$opening|$rest')),
         findsNothing,
       );
       await press(t, second);
+      audio?.finish();
       t.view.physicalSize = const Size(844, 390);
       await t.pumpAndSettle();
       expect(find.text(opening), findsOneWidget);
@@ -264,10 +260,6 @@ void main() {
     );
     expect(find.text(cue), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'[\u0660-\u0669]')), findsNothing);
-    await press(t, 'Hide prompt');
-    expect(find.text(cue), findsNothing);
-    await press(t, 'Show prompt');
-    expect(find.text(cue), findsOneWidget);
     await press(t, 'Reveal ayahs');
     expect(find.text(source), findsOneWidget);
     expect(find.text(next), findsOneWidget);

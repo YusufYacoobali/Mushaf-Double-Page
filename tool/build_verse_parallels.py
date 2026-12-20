@@ -19,7 +19,7 @@ textual similarities only. The reader must always display original scripture.
 
 Rank whole repeats first, then close variants, then shared passages. An
 opening gets twice the weight of an internal match of the same length. Ties
-favor nearby ayahs to spread out suggestions for long series of refrains.
+favor nearby ayahs, with all qualifying matches available from either side.
 This is a heuristic for recall practice.
 """
 
@@ -35,7 +35,6 @@ import sqlite3
 ASSETS = Path(__file__).resolve().parents[1] / 'assets' / 'arabic-text'
 SOURCE = ASSETS / 'uthmani.db'
 OUTPUT = ASSETS / 'verse_parallels.json'
-LIMIT = 6
 # Reviewed against both sides of each source passage. A different spelling
 # or inflection must still be visible to the reader. Do not globally merge
 # consonants, strip pronouns or suppress a difference to recover these.
@@ -182,8 +181,8 @@ def build(verses):
             strength, (s, a) = item
             return strength, -abs(s - surah), -abs(a - ayah), -s, -a
 
-        best = sorted(ranked[key], key=rank, reverse=True)[:LIMIT]
-        result[reference(key)] = [reference(other) for _, other in best]
+        matches = sorted(ranked[key], key=rank, reverse=True)
+        result[reference(key)] = [reference(other) for _, other in matches]
     return result
 
 

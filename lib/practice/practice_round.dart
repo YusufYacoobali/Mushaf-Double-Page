@@ -44,7 +44,6 @@ class _PracticeRoundState extends State<PracticeRound> {
   final _missed = <QuizPrompt>[];
   int _index = 0;
   bool _revealed = false;
-  bool _hidden = false;
   bool _left = false;
 
   QuizPrompt get _current => _prompts[_index];
@@ -67,20 +66,18 @@ class _PracticeRoundState extends State<PracticeRound> {
 
   void _play() {
     final audio = _audio;
-    if (!mounted ||
-        _left ||
-        audio == null ||
-        _complete ||
-        _revealed ||
-        audio.isPlaying ||
-        audio.isLoading) {
+    if (!mounted || _left || audio == null || _complete || _revealed) {
       return;
     }
+    // QuizAudio cancels the previous attempt, even if it is still loading.
     unawaited(audio.play(_current.surah, _current.start));
   }
 
   void _reveal() {
-    if (_complete || _revealed || (_audio != null && !_audio!.completed)) {
+    if (_complete ||
+        _revealed ||
+        _left ||
+        ModalRoute.isCurrentOf(context) != true) {
       return;
     }
     setState(() => _revealed = true);
@@ -93,7 +90,6 @@ class _PracticeRoundState extends State<PracticeRound> {
       if (!remembered) _missed.add(_current);
       _index++;
       _revealed = false;
-      _hidden = false;
     });
     _play();
   }
@@ -136,9 +132,8 @@ class _PracticeRoundState extends State<PracticeRound> {
     ),
   );
 
-  Widget _cover() {
-    final audio = _audio;
-    final ready = audio == null || audio.completed;
+  Widget _cover(QuizAudio audio) {
+    final ready = audio.completed;
     final status = ready
         ? 'Your turn'
         : audio.error ??
@@ -168,20 +163,6 @@ class _PracticeRoundState extends State<PracticeRound> {
                 ),
               ),
             ),
-            if (audio?.error != null) ...[
-              const SizedBox(height: 16),
-              Center(
-                child: OutlinedButton.icon(
-                  onPressed: _play,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: RecallCover.gold,
-                    side: const BorderSide(color: RecallCover.gold),
-                  ),
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('Try again'),
-                ),
-              ),
-            ],
           ],
         ),
       ),
@@ -207,8 +188,9 @@ class _PracticeRoundState extends State<PracticeRound> {
     final text = widget.script == 'indopak'
         ? source.replaceAll(_numberMarks, '').trimRight()
         : source;
-    final cue = _audio != null || _hidden
-        ? _cover()
+    final audio = _audio;
+    final cue = audio != null
+        ? _cover(audio)
         : GlassPanel(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
@@ -234,16 +216,15 @@ class _PracticeRoundState extends State<PracticeRound> {
             fontWeight: FontWeight.w500,
           ),
         ),
-        if (_audio == null) ...[
-          const SizedBox(height: 8),
-          TextButton.icon(
-            onPressed: () => setState(() => _hidden = !_hidden),
-            icon: Icon(
-              _hidden
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
+        if (audio != null) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _play,
+            icon: const Icon(Icons.replay_rounded),
+            label: Text(
+              audio.error == null ? 'Listen again' : 'Try again',
+              textAlign: TextAlign.center,
             ),
-            label: Text(_hidden ? 'Show prompt' : 'Hide prompt'),
           ),
         ],
       ],
@@ -267,7 +248,7 @@ class _PracticeRoundState extends State<PracticeRound> {
 
   Widget _centered(Widget Function(bool wide) child) => LayoutBuilder(
     builder: (context, bounds) => SingleChildScrollView(
-      key: ValueKey((_index, _hidden)),
+      key: ValueKey(_index),
       padding: const EdgeInsets.all(18),
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -335,8 +316,7 @@ class _PracticeRoundState extends State<PracticeRound> {
     if (_complete ||
         _revealed ||
         _left ||
-        ModalRoute.isCurrentOf(context) != true ||
-        !(_audio?.completed ?? true)) {
+        ModalRoute.isCurrentOf(context) != true) {
       return;
     }
 
@@ -440,7 +420,6 @@ class _PracticeRoundState extends State<PracticeRound> {
 
   Widget _actions() {
     if (!_revealed) {
-      final ready = _audio?.completed ?? true;
       final large = MediaQuery.textScalerOf(context).scale(16) > 22;
       return Row(
         children: [
@@ -451,7 +430,7 @@ class _PracticeRoundState extends State<PracticeRound> {
                 minimumSize: const Size(48, 50),
                 padding: const EdgeInsets.symmetric(horizontal: 6),
               ),
-              onPressed: ready ? _hint : null,
+              onPressed: _hint,
               icon: large ? null : const Icon(Icons.lightbulb_outline_rounded),
               label: const Text('Hint', textAlign: TextAlign.center),
             ),
@@ -463,7 +442,7 @@ class _PracticeRoundState extends State<PracticeRound> {
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
               ),
-              onPressed: ready ? _reveal : null,
+              onPressed: _reveal,
               icon: large ? null : const Icon(Icons.fact_check_outlined),
               label: const Text('Reveal ayahs', textAlign: TextAlign.center),
             ),
