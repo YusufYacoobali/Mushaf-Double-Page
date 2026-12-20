@@ -194,10 +194,12 @@ void main() {
         moved.origin.id,
         ReadingPosition.anchor(mushaf: madani, page: 6)!.id,
       );
-      await tap(t, find.byTooltip('Edit Evening'));
-      await tap(t, find.byTooltip('Delete position'));
-      await tap(t, find.text('Delete'));
+      await tap(t, find.byTooltip('Delete position Evening'));
       expect(await StorageManager.getReadingPositions(), isEmpty);
+      expect(find.byType(Dialog), findsNothing);
+      await tap(t, find.text('Undo'));
+      final restored = (await StorageManager.getReadingPositions()).single;
+      expect(restored.toMap(), moved.toMap());
     },
   );
 
@@ -215,11 +217,60 @@ void main() {
     await tap(t, find.text('Friday'));
     expect(jump!.id, '$indo:p6');
     await tap(t, find.text('Open'));
-    await tap(t, find.byTooltip('Edit Friday'));
-    await tap(t, find.byTooltip('Delete bookmark'));
-    await tap(t, find.text('Delete'));
+    final delete = find.byTooltip('Delete bookmark Friday');
+    final edit = find.byTooltip('Edit Friday');
+    expect(t.getCenter(delete).dy, t.getCenter(edit).dy);
+    expect(t.getCenter(delete).dx, lessThan(t.getCenter(edit).dx));
+    final button = find.byKey(ValueKey('delete-${jump!.id}'));
+    expect(t.getSize(button).shortestSide, greaterThanOrEqualTo(44));
+    await tap(t, delete);
+    expect(find.byType(Dialog), findsNothing);
     expect(await StorageManager.getBookmarks(indo), isEmpty);
+    expect(find.text('Save page'), findsOneWidget);
+    await tap(t, find.text('Undo'));
+    expect((await StorageManager.getBookmarks(indo)).single.name, 'Friday');
+    expect(find.text('Saved'), findsOneWidget);
   });
+
+  testWidgets(
+    'delete targets the tapped row and undo only restores the last deletion',
+    (t) async {
+      addTearDown(t.view.reset);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 568);
+      final page = Bookmark(pageNumber: 6, mushaf: indo, name: 'Friday');
+      final ayah = Bookmark(
+        pageNumber: 6,
+        mushaf: indo,
+        surahNumber: 2,
+        ayah: 10,
+        name: 'Revision',
+      );
+      await StorageManager.saveBookmarks([ayah, page]);
+      await openSheet(t, scale: 1.5, onJump: (_) => fail('Opened a bookmark'));
+      await t.scrollUntilVisible(
+        find.byTooltip('Delete bookmark Revision'),
+        100,
+      );
+      await t.pumpAndSettle();
+      await tap(t, find.byTooltip('Delete bookmark Revision'));
+      expect((await StorageManager.getBookmarks(indo)).single.id, page.id);
+      t.view.physicalSize = const Size(568, 320);
+      await t.pumpAndSettle();
+      await tap(t, find.byTooltip('Delete bookmark Friday'));
+      expect(await StorageManager.getBookmarks(indo), isEmpty);
+      await tap(t, find.text('Undo'));
+      expect(
+        (await StorageManager.getBookmarks(indo)).single.toMap(),
+        page.toMap(),
+      );
+      await tap(t, find.byTooltip('Delete bookmark Friday'));
+      await t.pump(const Duration(seconds: 6));
+      expect(find.text('Undo'), findsNothing);
+      expect(await StorageManager.getBookmarks(indo), isEmpty);
+      expect(t.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'compact screen and landscape keyboard keep position editing scrollable',

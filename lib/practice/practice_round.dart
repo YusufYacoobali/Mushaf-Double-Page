@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../bridges/page_bridges.dart';
 import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
 import '../models/mushaf_edition.dart';
@@ -106,7 +107,7 @@ class _PracticeRoundState extends State<PracticeRound> {
 
   String get _progressLabel {
     final count = 'Question ${_index + 1} of ${_prompts.length}';
-    if (!_revealed) return count;
+    if (!_revealed || _current.isPageTurn) return count;
     return '$count  ·  ${_current.surah}:${_current.start}–${_current.last}';
   }
 
@@ -184,6 +185,11 @@ class _PracticeRoundState extends State<PracticeRound> {
   Widget _prompt(AppPalette p) {
     final following = _current.following;
     final next = following == 1 ? 'the next ayah' : 'the next $following ayahs';
+    final instruction = !_current.isPageTurn
+        ? 'Recite this ayah and $next from memory.'
+        : _current.crossesPage
+        ? 'Recite the full ayah that continues onto the next page.'
+        : 'Recite the first ayah on the next page.';
     final source = widget.verses[_current.surah]![_current.start]!;
     final text = widget.script == 'indopak'
         ? source.replaceAll(_numberMarks, '').trimRight()
@@ -207,7 +213,7 @@ class _PracticeRoundState extends State<PracticeRound> {
     final instructions = Column(
       children: [
         Text(
-          'Recite this ayah and $next from memory.',
+          instruction,
           textAlign: TextAlign.center,
           style: TextStyle(
             color: p.text,
@@ -247,25 +253,35 @@ class _PracticeRoundState extends State<PracticeRound> {
   }
 
   Widget _centered(Widget Function(bool wide) child) => LayoutBuilder(
-    builder: (context, bounds) => SingleChildScrollView(
-      key: ValueKey(_index),
-      padding: const EdgeInsets.all(18),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minHeight: (bounds.maxHeight - 36).clamp(0, double.infinity),
-        ),
-        child: Center(
-          child: child(
-            bounds.maxWidth >= MediaQuery.textScalerOf(context).scale(640),
+    builder: (context, bounds) {
+      final padding = EdgeInsets.symmetric(
+        horizontal: 18,
+        vertical: bounds.maxHeight < 320 ? 8 : 18,
+      );
+      return SingleChildScrollView(
+        key: ValueKey((_index, _revealed)),
+        padding: padding,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: (bounds.maxHeight - padding.vertical).clamp(
+              0,
+              double.infinity,
+            ),
+          ),
+          child: Center(
+            child: child(
+              bounds.maxWidth >= MediaQuery.textScalerOf(context).scale(640),
+            ),
           ),
         ),
-      ),
-    ),
+      );
+    },
   );
 
   Widget _answer(AppPalette p) {
     // Capture this question for lazy rows, including the context link.
     final prompt = _current;
+    if (prompt.isPageTurn) return _turnAnswer(p, prompt);
     final surah = prompt.surah;
     final page = widget.scansAvailable
         ? PageAyahIndex.pageOfAyah(surah, prompt.start, mushaf: widget.mushaf)
@@ -284,31 +300,130 @@ class _PracticeRoundState extends State<PracticeRound> {
             label: const Text('Read in context'),
           );
         }
-        return GlassPanel(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+        return _ayahCard(
+          p,
+          i == 0 ? 'Starting ayah  ·  $surah:$n' : '$surah:$n',
+          surah,
+          n,
+        );
+      },
+    );
+  }
+
+  Widget _ayahCard(
+    AppPalette p,
+    String label,
+    int surah,
+    int ayah, {
+    bool showReference = false,
+  }) => GlassPanel(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: p.accent,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (showReference)
                 Text(
-                  i == 0 ? 'Starting ayah  ·  $surah:$n' : '$surah:$n',
+                  '${widget.surahName(surah)} $surah:$ayah',
                   style: TextStyle(
-                    color: p.accent,
+                    color: p.surfaceText.withValues(alpha: .78),
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 4),
-                SelectableText(
-                  widget.verses[surah]![n]!,
-                  textDirection: TextDirection.rtl,
-                  style: _style(p),
+            ],
+          ),
+          const SizedBox(height: 4),
+          SelectableText(
+            widget.verses[surah]![ayah]!,
+            textDirection: TextDirection.rtl,
+            style: _style(p),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _turnAnswer(AppPalette p, QuizPrompt prompt) {
+    final edition = MushafEdition.of(widget.mushaf);
+    final page = edition.printedNumber(prompt.page!);
+    final nextPage = edition.printedNumber(prompt.nextPage!);
+    final (surah, ayah) = prompt.next;
+    final cue = _ayahCard(
+      p,
+      prompt.crossesPage ? 'Page $page' : 'End of page $page',
+      prompt.surah,
+      prompt.start,
+      showReference: true,
+    );
+    final answer = _ayahCard(
+      p,
+      prompt.crossesPage
+          ? 'Across pages $page–$nextPage'
+          : 'Start of page $nextPage',
+      surah,
+      ayah,
+      showReference: true,
+    );
+    // Keep the continuation visible immediately, even after a long cue.
+    // In landscape, the cue sits on the right like the open Mushaf.
+    return _centered(
+      (wide) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (wide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              textDirection: TextDirection.rtl,
+              children: [
+                Expanded(child: cue),
+                const SizedBox(width: 12),
+                Expanded(child: answer),
+              ],
+            )
+          else ...[
+            answer,
+            const SizedBox(height: 10),
+            cue,
+          ],
+          if (widget.scansAvailable) ...[
+            SizedBox(height: wide ? 4 : 10),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  onPressed: () => showPageTurn(
+                    context,
+                    mushaf: widget.mushaf,
+                    page: prompt.page!,
+                  ),
+                  icon: const Icon(Icons.menu_book_rounded),
+                  label: const Text('View page turn'),
+                ),
+                TextButton.icon(
+                  onPressed: () =>
+                      Navigator.pop(context, (surah, ayah, prompt.nextPage!)),
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                  label: const Text('Read in context'),
                 ),
               ],
             ),
-          ),
-        );
-      },
+          ],
+        ],
+      ),
     );
   }
 
@@ -321,9 +436,8 @@ class _PracticeRoundState extends State<PracticeRound> {
     }
 
     final prompt = _current;
-    final juz = prompt.juzNumber(
-      madani: MushafEdition.of(widget.mushaf).isMadani,
-    );
+    final edition = MushafEdition.of(widget.mushaf);
+    final juz = prompt.juzNumber(madani: edition.isMadani);
     final surah = widget.surahName(prompt.surah);
     final p = AppPalette.of(context);
     // The hint lasts only as long as the sheet. Do not put the next words in
@@ -351,16 +465,28 @@ class _PracticeRoundState extends State<PracticeRound> {
                       Icon(Icons.lightbulb_outline_rounded, color: p.accent),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            'Juz $juz · $surah',
-                            style: TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              color: p.surfaceText,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                'Juz $juz · $surah',
+                                style: TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.surfaceText,
+                                ),
+                              ),
                             ),
-                          ),
+                            if (prompt.page case final page?) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Page ${edition.printedNumber(page)} · ${edition.title}',
+                                style: TextStyle(color: p.surfaceMuted),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                       IconButton(
@@ -391,7 +517,8 @@ class _PracticeRoundState extends State<PracticeRound> {
   }
 
   Widget _nextHint(AppPalette p, QuizPrompt prompt) {
-    final verse = widget.verses[prompt.surah]![prompt.start + 1]!;
+    final (surah, ayah) = prompt.next;
+    final verse = widget.verses[surah]![ayah]!;
     final opening = prompt.openingWords(verse);
     return Semantics(
       liveRegion: true,
@@ -558,18 +685,17 @@ class _PracticeRoundState extends State<PracticeRound> {
 
   Widget _scaffold(BuildContext context) {
     final p = AppPalette.of(context);
-    // A two-line progress label can otherwise leave almost no room for an
-    // answer on a short landscape screen with large accessibility text.
-    final height = MediaQuery.sizeOf(context).height;
-    final compact =
-        height < 360 ||
-        (height < 500 && MediaQuery.textScalerOf(context).scale(14) > 20);
+    // Combine the count with the title on landscape phones to leave room
+    // for the ayahs and their actions.
+    final compact = MediaQuery.sizeOf(context).height < 500;
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: glassAppBar(
         context,
         _complete
             ? 'Round complete'
+            : _current.isPageTurn
+            ? 'Page turn'
             : _revealed
             ? widget.surahName(_current.surah)
             : 'Memorisation',

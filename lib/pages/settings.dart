@@ -45,7 +45,7 @@ class _SettingsState extends State<Settings> {
   final _appearanceKey = GlobalKey();
   final _glassKey = GlobalKey();
   final _readerKey = GlobalKey();
-  final _helpKey = GlobalKey();
+  final _supportKey = GlobalKey();
   GlobalKey? _section;
   bool? _wide;
 
@@ -56,7 +56,7 @@ class _SettingsState extends State<Settings> {
     final pixels = notification.metrics.pixels;
     var nearest = pixels;
     _section = null;
-    for (final key in [_appearanceKey, _glassKey, _readerKey, _helpKey]) {
+    for (final key in [_supportKey, _appearanceKey, _glassKey, _readerKey]) {
       final box = key.currentContext?.findRenderObject();
       if (box == null || !box.attached) continue;
       final viewport = RenderAbstractViewport.of(box);
@@ -303,6 +303,15 @@ class _SettingsState extends State<Settings> {
           ),
         ),
         _editionCard(p, compact: compact, showPreview: !largeText),
+        group('Support', [
+          row(
+            Icons.star_rounded,
+            'Rate the app',
+            hint:
+                'Your rating helps others find the app. Your feedback helps me improve it.',
+            onTap: AppReview.requestFromUser,
+          ),
+        ], key: _supportKey),
         SizedBox(height: compact ? 8 : 14),
         group(null, [
           if (widget.onStudyTools != null)
@@ -403,13 +412,6 @@ class _SettingsState extends State<Settings> {
         ),
       ),
     ], key: _readerKey);
-    final help = group('Help', [
-      row(
-        Icons.star_rounded,
-        'Rate the app',
-        onTap: () => AppReview.requestFromUser(),
-      ),
-    ], key: _helpKey);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -428,12 +430,12 @@ class _SettingsState extends State<Settings> {
                   children: [
                     Expanded(child: Column(children: [shortcuts, reader])),
                     const SizedBox(width: 18),
-                    Expanded(child: Column(children: [appearance, help])),
+                    Expanded(child: appearance),
                   ],
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [shortcuts, appearance, reader, help],
+                  children: [shortcuts, appearance, reader],
                 ),
         ),
       ),

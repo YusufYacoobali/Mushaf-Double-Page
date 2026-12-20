@@ -100,6 +100,8 @@ void main() {
   for (final (edition, start, surahPage, verse, quarterPage, file) in [
     ('madani_1441h_15', 45, 2, '2:272', 46, 49),
     ('indopak_classic_11', 89, 3, '2:274', 90, 98),
+    ('indopak_tajweed', 59, 5, '2:274', 65, 65),
+    ('indopak_tajweed_16', 43, 3, '2:274', 43, 47),
   ]) {
     testWidgets(
       'printed pages and Juz subdivisions match $edition, taps use file pages',

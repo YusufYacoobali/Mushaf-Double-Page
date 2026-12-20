@@ -7,12 +7,7 @@ import '../utils/app_motion.dart';
 import '../utils/app_palette.dart';
 import 'glass.dart';
 
-typedef BookmarkEdit = ({
-  String name,
-  PositionColour? colour,
-  bool move,
-  bool delete,
-});
+typedef BookmarkEdit = ({String name, PositionColour? colour, bool move});
 
 /// All changes are drafts until Save. Ordinary bookmarks keep their location.
 class BookmarkEditor extends StatefulWidget {
@@ -53,41 +48,13 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
     super.dispose();
   }
 
-  void _finish({bool delete = false}) {
-    if (!delete && _position && _name.text.trim().isEmpty) return;
+  void _finish() {
+    if (_position && _name.text.trim().isEmpty) return;
     Navigator.pop(context, (
       name: _name.text.trim(),
       colour: _colour,
       move: _move,
-      delete: delete,
     ));
-  }
-
-  Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      animationStyle: AppMotion.style(context),
-      builder: (context) => AlertDialog(
-        title: Text(_position ? 'Delete position?' : 'Delete bookmark?'),
-        content: Text(
-          'Remove “${widget.name ?? widget.location.location}” from Saved?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(
-              'Delete',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (mounted && confirmed == true) _finish(delete: true);
   }
 
   @override
@@ -254,34 +221,17 @@ class _BookmarkEditorState extends State<BookmarkEditor> {
                     onChanged: (value) => setState(() => _move = value),
                   ),
                 const SizedBox(height: 17),
-                Row(
-                  children: [
-                    if (!widget.creating) ...[
-                      IconButton(
-                        tooltip: _position
-                            ? 'Delete position'
-                            : 'Delete bookmark',
-                        color: Theme.of(context).colorScheme.error,
-                        onPressed: _delete,
-                        icon: const Icon(Icons.delete_outline_rounded),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: _position && _name.text.trim().isEmpty
-                            ? null
-                            : () => _finish(),
-                        child: Text(
-                          widget.creating
-                              ? 'Save position'
-                              : _move
-                              ? 'Move and save'
-                              : 'Save changes',
-                        ),
-                      ),
-                    ),
-                  ],
+                FilledButton(
+                  onPressed: _position && _name.text.trim().isEmpty
+                      ? null
+                      : _finish,
+                  child: Text(
+                    widget.creating
+                        ? 'Save position'
+                        : _move
+                        ? 'Move and save'
+                        : 'Save changes',
+                  ),
                 ),
               ],
             ),

@@ -178,7 +178,7 @@ class StudyTools extends StatelessWidget {
                 tool(
                   Icons.hearing_rounded,
                   'Memorisation',
-                  'Recite from a cue or practise page turns.',
+                  'Practise ayahs, page turns or a mix of both.',
                   () => _practice(context),
                 ),
               ),

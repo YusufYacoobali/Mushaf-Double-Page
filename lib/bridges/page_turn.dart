@@ -1,11 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:shared_preferences/shared_preferences.dart';
-
 import '../models/mushaf_edition.dart';
 import '../utils/ayah_rect_index.dart';
 import '../utils/page_ayah_index.dart';
-import '../utils/preference_write.dart';
 
 /// File pages are the identity of a turn. A verse alone isn't sufficient
 /// when a long ayah continues across more than one scan.
@@ -38,7 +35,7 @@ class PageTurn {
       if (rects.isNotEmpty) {
         final start = rects.map((r) => r.top).reduce(math.min);
         final end = rects.map((r) => r.bottom).reduce(math.max);
-        if (start > .25 && end < .85) {
+        if (start > .25 && end < .93) {
           return (top: start - .12, bottom: end + .07);
         }
       }
@@ -90,28 +87,4 @@ class PageTurn {
     }
     return 1;
   }
-}
-
-/// Only difficult joins are saved. Reading positions and progress are separate.
-class TurnReview {
-  TurnReview(this.edition, this._prefs);
-  final MushafEdition edition;
-  final SharedPreferences _prefs;
-  String get _key => 'page_turns.${edition.id}';
-
-  List<int> read() {
-    final stored = _prefs.get(_key);
-    if (stored is! List) return [];
-    final pages = stored.whereType<String>().map(int.tryParse).whereType<int>();
-    return pages
-        .where((p) => p >= edition.firstAyahPage && p < edition.lastAyahPage)
-        .toSet()
-        .toList()
-      ..sort();
-  }
-
-  Future<bool> save(List<int> pages) => writePreference(
-    _prefs,
-    () => _prefs.setStringList(_key, pages.map((n) => '$n').toList()),
-  );
 }

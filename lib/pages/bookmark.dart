@@ -21,12 +21,13 @@ class BookmarkWidget extends StatelessWidget {
     required this.bookmark,
     required this.onOpen,
     required this.onEdit,
+    required this.onDelete,
     this.position,
   });
 
   final Bookmark bookmark;
   final ReadingPosition? position;
-  final VoidCallback onOpen, onEdit;
+  final VoidCallback onOpen, onEdit, onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +35,17 @@ class BookmarkWidget extends StatelessWidget {
     final tint = position?.colour.tint(p.isDark) ?? p.accent;
     final label = position?.name ?? bookmark.name;
     final title = label ?? bookmark.surah ?? 'Page ${bookmark.printedPage}';
+    final compact =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(14) > 17;
+    final pageLabel = Text(
+      'p. ${bookmark.printedPage}',
+      style: TextStyle(
+        fontSize: 12,
+        color: p.surfaceMuted,
+        fontWeight: FontWeight.w500,
+      ),
+    );
     final detail = switch ((bookmark.isAyah, label != null)) {
       (true, true) => bookmark.location,
       (true, false) => 'Ayah ${bookmark.ayah}',
@@ -54,32 +66,37 @@ class BookmarkWidget extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 7, 2, 7),
           child: Row(
             children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: tint.withValues(alpha: p.isDark ? .18 : .105),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: SizedBox.square(
-                  dimension: 40,
-                  child: Icon(
-                    position != null
-                        ? Icons.bookmark_rounded
-                        : bookmark.isAyah
-                        ? Icons.format_quote_rounded
-                        : Icons.menu_book_rounded,
-                    size: 23,
-                    color: tint,
+              if (!compact) ...[
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: tint.withValues(alpha: p.isDark ? .18 : .105),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: SizedBox.square(
+                    dimension: 40,
+                    child: Icon(
+                      position != null
+                          ? Icons.bookmark_rounded
+                          : bookmark.isAyah
+                          ? Icons.format_quote_rounded
+                          : Icons.menu_book_rounded,
+                      size: 23,
+                      color: tint,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
+                const SizedBox(width: 12),
+              ] else if (position != null) ...[
+                Icon(Icons.bookmark_rounded, color: tint, size: 18),
+                const SizedBox(width: 7),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       title,
-                      maxLines: 1,
+                      maxLines: compact ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 15,
@@ -94,19 +111,26 @@ class BookmarkWidget extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12.5, color: p.surfaceMuted),
                     ),
+                    if (compact) pageLabel,
                   ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Text(
-                  'p. ${bookmark.printedPage}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: p.surfaceMuted,
-                    fontWeight: FontWeight.w500,
-                  ),
+              if (!compact)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: pageLabel,
                 ),
+              IconButton(
+                key: ValueKey('delete-${position?.id ?? bookmark.id}'),
+                tooltip: position != null
+                    ? 'Delete position $title'
+                    : 'Delete bookmark ${label ?? bookmark.location}',
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  color: p.surfaceMuted,
+                  size: 21,
+                ),
+                onPressed: onDelete,
               ),
               IconButton(
                 tooltip: 'Edit $title',

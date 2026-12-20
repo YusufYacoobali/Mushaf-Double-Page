@@ -5,9 +5,11 @@ import 'package:mushaf_two_page/utils/page_ayah_index.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('all four printed quarter destinations in every edition', () async {
+  test('all four quarter destinations in the two original layouts', () async {
     await PageAyahIndex.load();
-    final printed = {
+    // The reference tables count Quran pages from Al-Fatihah. The original
+    // 13-line colour print also counts three leaves before Al-Fatihah.
+    final reference = {
       'madani': [
         1,
         7,
@@ -254,14 +256,15 @@ void main() {
       ],
     };
     for (final edition in ['madani', 'indopak', 'indopak_tajweed']) {
-      final expected = printed[edition == 'madani' ? edition : 'indopak']!;
+      final expected = reference[edition == 'madani' ? edition : 'indopak']!;
+      final frontMatter = edition == 'madani' ? 0 : 3;
       expect(expected.length, 120);
       for (var i = 0; i < expected.length; i++) {
         final juz = 1 + i ~/ 4, quarter = 1 + i % 4;
         final dest = juzDestination(juz, quarter, edition);
         expect(
-          PageAyahIndex.printedPage(dest.page),
-          expected[i],
+          PageAyahIndex.printedPage(dest.page, mushaf: edition),
+          expected[i] + frontMatter,
           reason: '$edition $juz/$quarter',
         );
         if (quarter == 1) expect(pageFromJuz(juz, edition), dest.page);
@@ -302,7 +305,9 @@ void main() {
     expect(PageAyahIndex.firstContentPage, 4);
     expect(PageAyahIndex.lastContentPage, 850);
     expect(PageAyahIndex.totalPrintedPages, 847);
-    expect(PageAyahIndex.printedPage(4), 1);
+    expect(PageAyahIndex.printedPage(4), 4);
+    expect(PageAyahIndex.printedPage(5), 5);
+    expect(PageAyahIndex.lastPrintedNumber('indopak_tajweed'), 850);
 
     // Page 4 == Al-Fatiha 1:1–1:7.
     expect(PageAyahIndex.segmentsForPage(4), [

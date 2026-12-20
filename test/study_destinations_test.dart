@@ -130,6 +130,40 @@ void main() {
   });
 
   testWidgets(
+    'Study labels whole-surah groups with their actual printed span',
+    (tester) async {
+      const id = 'indopak_tajweed';
+      SharedPreferences.setMockInitialValues({
+        'show_arabic': false,
+        'tafseer_selected': <String>[],
+      });
+      await tester.runAsync(() async {
+        await PageAyahIndex.ensureLoaded(id);
+        await TranslationManager.load();
+        await ParallelIndex.load();
+      });
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        const MaterialApp(home: TranslationModal(logicalPage: 5, mushaf: id)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Page 5 of 850'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Al-Baqarah').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Ayahs 1–20 of 286'), findsOneWidget);
+      // Ayah 20 starts on 7 but finishes on the following page.
+      expect(find.text('Pages 5–8'), findsOneWidget);
+      tester.view.physicalSize = const Size(844, 390);
+      await tester.pumpAndSettle();
+      expect(find.text('Pages 5–8'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'Settings keeps the selection unless a study destination is chosen',
     (tester) async {
       const mushaf = 'indopak_tajweed';

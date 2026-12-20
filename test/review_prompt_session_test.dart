@@ -236,6 +236,17 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.text('Enjoying the Quran app?'), findsOneWidget);
+      expect(find.textContaining('your Mushaf at home'), findsOneWidget);
+      expect(find.textContaining('what I could improve'), findsOneWidget);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      for (final size in [const Size(320, 568), const Size(568, 320)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(find.text('Not now').hitTestable(), findsOneWidget);
+        expect(find.text('Rate on Play Store').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
       await tester.tap(find.text('Rate on Play Store'));
       await tester.pumpAndSettle();
       expect(

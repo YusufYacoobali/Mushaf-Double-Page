@@ -1,5 +1,5 @@
-import '../utils/page_ayah_index.dart';
 import '../utils/surah_mapper.dart';
+import 'mushaf_edition.dart';
 
 /// A saved location. Two kinds:
 ///  - page bookmark: [ayah] is null; identified by [pageNumber].
@@ -31,9 +31,8 @@ class Bookmark {
   String get id =>
       isAyah ? '$mushaf:$surahNumber:$ayah' : '$mushaf:p$pageNumber';
 
-  int get printedPage => PageAyahIndex.hasPage(mushaf, pageNumber)
-      ? PageAyahIndex.printedPage(pageNumber, mushaf: mushaf)
-      : pageNumber;
+  int get printedPage =>
+      MushafEdition.find(mushaf)?.printedNumber(pageNumber) ?? pageNumber;
 
   String get location =>
       isAyah ? '$surah · $surahNumber:$ayah' : '$surah · Page $printedPage';

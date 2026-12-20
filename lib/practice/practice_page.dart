@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../bridges/page_bridges.dart';
 import '../components/adaptive_surface.dart';
 import '../components/glass.dart';
 import '../models/mushaf_edition.dart';
@@ -42,6 +41,8 @@ class PracticePage extends StatefulWidget {
 class _PracticePageState extends State<PracticePage> {
   MemorisationSelection _selection = MemorisationSelection();
   bool _ready = false;
+  bool _hasPageMap = false;
+  QuizMode _mode = QuizMode.ayahs;
   bool _editing = false;
   int _questions = 5;
   int _following = 5;
@@ -50,6 +51,8 @@ class _PracticePageState extends State<PracticePage> {
 
   String _name(int surah) => surahNameFromNumber(surah, widget.mushaf);
   QuizScope get _scope => QuizScope(
+    mode: _mode,
+    mushaf: widget.mushaf,
     surahs: _selection.surahs,
     juz: _selection.juz,
     madani: MushafEdition.of(widget.mushaf).isMadani,
@@ -70,9 +73,19 @@ class _PracticePageState extends State<PracticePage> {
       if (mounted) {
         _notice('Could not load saved passages. Choose passages to practise.');
       }
-    } finally {
-      if (mounted) setState(() => _ready = true);
     }
+    if (!mounted) return;
+    if (widget.scansAvailable) {
+      // The reader normally already has the active map. Opening practice
+      // independently must use that same edition, even before the first quiz.
+      try {
+        await PageAyahIndex.ensureLoaded(widget.mushaf);
+        _hasPageMap = PageAyahIndex.supportsMushaf(widget.mushaf);
+      } catch (_) {
+        if (mounted) _notice('Page turns are unavailable for this Mushaf.');
+      }
+    }
+    if (mounted) setState(() => _ready = true);
   }
 
   void _notice(String message) {
@@ -122,14 +135,13 @@ class _PracticePageState extends State<PracticePage> {
     if (result != null && mounted) Navigator.pop(context, result);
   }
 
-  Future<void> _start() async {
+  Future<void> _start(QuizScope scope) async {
     if (_opening ||
-        _selection.isEmpty ||
+        scope.count == 0 ||
         ModalRoute.isCurrentOf(context) == false) {
       return;
     }
     setState(() => _opening = true);
-    final scope = _scope;
     final listen = _listen;
     try {
       final prefs = await QuranArabicStyle.loadPrefs();
@@ -142,9 +154,6 @@ class _PracticePageState extends State<PracticePage> {
       if (!mounted) return;
       final verses = Map.fromEntries(loaded);
       final prompts = scope.prompts(verses);
-      if (widget.scansAvailable) {
-        await PageAyahIndex.ensureLoaded(widget.mushaf);
-      }
       if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
       if (prompts.length < scope.count) {
         final accept = await showDialog<bool>(
@@ -153,7 +162,7 @@ class _PracticePageState extends State<PracticePage> {
             title: const Text('Repeated ayahs'),
             content: Text(
               prompts.isEmpty
-                  ? 'These passages have no distinct starting ayahs. Try adding another surah or Juz.'
+                  ? 'There aren’t enough distinct starting ayahs for this quiz. Try adding another surah or Juz.'
                   : 'Some starting ayahs repeat. Skip them and practise ${prompts.length} unique ${prompts.length == 1 ? 'prompt' : 'prompts'}?',
             ),
             actions: [
@@ -182,7 +191,7 @@ class _PracticePageState extends State<PracticePage> {
           fontSize: prefs.fontSize,
           audio: listen ? widget.createAudio() : null,
           mushaf: widget.mushaf,
-          scansAvailable: widget.scansAvailable,
+          scansAvailable: _hasPageMap,
         ),
       );
     } catch (_) {
@@ -249,6 +258,10 @@ class _PracticePageState extends State<PracticePage> {
       RegExp(r'^(\d)(\d{3})$'),
       (m) => '${m[1]},${m[2]}',
     );
+    final turns = scope.availableTurns;
+    final detail = turns == 0
+        ? '$count ayahs selected'
+        : '$count ayahs · $turns ${turns == 1 ? 'page turn' : 'page turns'}';
     return GlassPanel(
       child: InkWell(
         key: const ValueKey('practice-selection'),
@@ -278,7 +291,7 @@ class _PracticePageState extends State<PracticePage> {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      '$count ayahs selected',
+                      detail,
                       style: TextStyle(
                         color: p.accent,
                         fontSize: 14,
@@ -301,8 +314,9 @@ class _PracticePageState extends State<PracticePage> {
     String label,
     int value,
     int max,
-    ValueChanged<int> onChanged,
-  ) {
+    ValueChanged<int> onChanged, {
+    int min = 1,
+  }) {
     final p = AppPalette.of(context);
     final title = Text(
       label,
@@ -313,15 +327,15 @@ class _PracticePageState extends State<PracticePage> {
       children: [
         IconButton(
           tooltip: 'Decrease $label',
-          onPressed: value == 1
+          onPressed: value == min
               ? null
               : () => setState(() => onChanged(value - 1)),
           icon: const Icon(Icons.remove_circle_outline_rounded),
         ),
         TextButton(
-          onPressed: max == 1
+          onPressed: max == min
               ? null
-              : () => _pick(label, value, 1, max, onChanged),
+              : () => _pick(label, value, min, max, onChanged),
           style: TextButton.styleFrom(
             minimumSize: const Size(46, 48),
             padding: EdgeInsets.zero,
@@ -363,114 +377,179 @@ class _PracticePageState extends State<PracticePage> {
     );
   }
 
-  Widget _setup(bool compact) {
-    final gap = SizedBox(height: compact ? 10 : 16);
+  Widget _modePicker() => GlassSegments(
+    key: const ValueKey('practice-mode'),
+    labels: const ['Ayah recall', 'Page turns', 'Mixed'],
+    index: _mode.index,
+    onChanged: (index) => setState(() => _mode = QuizMode.values[index]),
+  );
+
+  Widget _welcome() {
     final p = AppPalette.of(context);
-    final turns = GlassPanel(
-      child: ListTile(
-        leading: const GlassIcon(Icons.auto_stories_outlined),
-        title: const Text(
-          'Page turns',
-          style: TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: const Text('Recall the start of the next page'),
-        trailing: Icon(Icons.chevron_right_rounded, color: p.accent),
-        onTap: () => _open(
-          PageBridges(
-            mushaf: widget.mushaf,
-            page: MushafEdition.of(widget.mushaf).firstAyahPage,
-          ),
+    final (icon, detail) = switch (_mode) {
+      QuizMode.ayahs => (
+        Icons.collections_bookmark_outlined,
+        'Choose surahs and Juz. Read or listen to one ayah, then continue from memory.',
+      ),
+      QuizMode.pageTurns => (
+        Icons.auto_stories_outlined,
+        'Choose surahs and Juz. Practise recalling the ayah at the top of the next page.',
+      ),
+      QuizMode.mixed => (
+        Icons.shuffle_rounded,
+        'Choose surahs and Juz. Practise both ayah recall and page turns in one quiz.',
+      ),
+    };
+    return GlassPanel(
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          children: [
+            GlassIcon(icon, color: p.accent, size: 48),
+            const SizedBox(height: 14),
+            const Text(
+              'What have you memorised?',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              detail,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: p.surfaceMuted,
+                fontSize: 15,
+                height: 1.45,
+              ),
+            ),
+          ],
         ),
       ),
     );
-    if (_selection.isEmpty) {
-      final welcome = GlassPanel(
-        child: Padding(
-          padding: const EdgeInsets.all(22),
-          child: Column(
+  }
+
+  String _instructions(QuizScope scope) {
+    final cue = _listen ? 'Listen to one ayah' : 'Read one ayah';
+    final next = scope.following == 1
+        ? 'the next ayah'
+        : 'the next ${scope.following} ayahs';
+    return switch (_mode) {
+      QuizMode.ayahs => '$cue. Recite it and $next from memory.',
+      QuizMode.pageTurns =>
+        '$cue. Recite the full ayah at the top of the next page.',
+      QuizMode.mixed =>
+        '$cue. Continue with $next or recall the ayah at the top of the next page.',
+    };
+  }
+
+  Widget _setup(bool compact) {
+    final gap = SizedBox(height: compact ? 10 : 16);
+    final p = AppPalette.of(context);
+    Widget layout(Widget left, Widget right) => compact
+        ? Row(
+            crossAxisAlignment: _selection.isEmpty
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
             children: [
-              GlassIcon(
-                Icons.collections_bookmark_outlined,
-                color: p.accent,
-                size: 48,
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'What have you memorised?',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Mix surahs and Juz in one quiz. Read or listen to the first ayah, then continue from memory.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: p.surfaceMuted,
-                  fontSize: 15,
-                  height: 1.45,
-                ),
-              ),
+              Expanded(child: left),
+              const SizedBox(width: 18),
+              Expanded(child: right),
             ],
-          ),
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [left, gap, right],
+          );
+
+    if (_selection.isEmpty) {
+      return layout(
+        _welcome(),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_hasPageMap) ...[_modePicker(), gap],
+            FilledButton.icon(
+              key: const ValueKey('practice-selection'),
+              onPressed: _edit,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Choose passages'),
+            ),
+          ],
         ),
       );
-      final actions = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FilledButton.icon(
-            key: const ValueKey('practice-selection'),
-            onPressed: _edit,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Choose passages'),
-          ),
-          if (widget.scansAvailable) ...[gap, turns],
-        ],
-      );
-      return compact
-          ? Row(
-              children: [
-                Expanded(child: welcome),
-                const SizedBox(width: 18),
-                Expanded(child: actions),
-              ],
-            )
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [welcome, gap, actions],
-            );
     }
     final scope = _scope;
     final count = scope.count;
-    final following = scope.following;
-    final howMany = following == 1
-        ? 'the next ayah'
-        : 'the next $following ayahs';
+    final recall = _mode != QuizMode.pageTurns;
+    // A short selection may have one shared cue. Reducing the continuation
+    // length can make a second starting ayah available for a mixed quiz.
+    final canShorten =
+        _mode == QuizMode.mixed &&
+        scope.availableTurns > 0 &&
+        scope.maxFollowing > 1;
     final selection = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _passages(scope),
-        gap,
-        GlassPanel(
-          child: Column(
-            children: [
-              _counter(
-                'Questions',
-                count,
-                scope.available,
-                (n) => _questions = n,
-              ),
-              const Divider(),
-              _counter(
-                'Next ayahs',
-                following,
-                scope.maxFollowing,
-                (n) => _following = n,
-              ),
-            ],
+        if (_hasPageMap) ...[gap, _modePicker()],
+        if (count > 0 || canShorten) ...[
+          gap,
+          GlassPanel(
+            child: Column(
+              children: [
+                if (count > 0)
+                  _counter(
+                    'Questions',
+                    count,
+                    scope.available,
+                    (n) => _questions = n,
+                    min: _mode == QuizMode.mixed ? 2 : 1,
+                  ),
+                if (recall) ...[
+                  if (count > 0) const Divider(),
+                  _counter(
+                    'Next ayahs',
+                    scope.following,
+                    scope.maxFollowing,
+                    (n) => _following = n,
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
+        ],
       ],
     );
+
+    if (count == 0) {
+      return layout(
+        selection,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              scope.availableTurns == 0
+                  ? 'No page turns in these passages. Choose a longer passage or switch to Ayah recall.'
+                  : canShorten && scope.following > 1
+                  ? 'A mixed quiz needs two different prompts. Reduce Next ayahs or add another passage.'
+                  : 'A mixed quiz needs two different prompts. Add another passage or switch to Page turns.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: p.text, fontSize: 15, height: 1.4),
+            ),
+            gap,
+            FilledButton.icon(
+              onPressed: _edit,
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Change passages'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final adjusted =
+        count < _questions || (recall && scope.following < _following);
     final actions = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -494,18 +573,14 @@ class _PracticePageState extends State<PracticePage> {
                   size: 30,
                 ),
                 const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    '${_listen ? 'Listen to one ayah' : 'Read one ayah'}. Recite it and $howMany from memory.',
-                  ),
-                ),
+                Expanded(child: Text(_instructions(scope))),
               ],
             ),
           ),
         ),
         gap,
         FilledButton.icon(
-          onPressed: _opening ? null : _start,
+          onPressed: _opening ? null : () => _start(scope),
           icon: const Icon(Icons.play_arrow_rounded),
           label: Text(
             _opening
@@ -516,47 +591,20 @@ class _PracticePageState extends State<PracticePage> {
             textAlign: TextAlign.center,
           ),
         ),
-      ],
-    );
-    final adjusted = count < _questions || following < _following;
-    final note = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Text(
-        adjusted
-            ? 'Counts adjusted to fit your passages.'
-            : scope.hasShorter
-            ? 'Shorter passages use fewer ayahs.'
-            : 'Each question stays within one surah.',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: p.muted, fontSize: 13),
-      ),
-    );
-    if (compact) {
-      return Row(
-        children: [
-          Expanded(child: Column(children: [selection, note])),
-          const SizedBox(width: 18),
-          Expanded(
-            child: Column(
-              children: [
-                actions,
-                if (widget.scansAvailable) ...[gap, turns],
-              ],
+        if (adjusted || (recall && scope.hasShorter))
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              adjusted
+                  ? 'Counts adjusted to fit your passages.'
+                  : 'Shorter passages use fewer ayahs.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: p.muted, fontSize: 13),
             ),
           ),
-        ],
-      );
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        selection,
-        gap,
-        actions,
-        note,
-        if (widget.scansAvailable) turns,
       ],
     );
+    return layout(selection, actions);
   }
 
   @override
@@ -572,18 +620,25 @@ class _PracticePageState extends State<PracticePage> {
                 final wide =
                     bounds.maxWidth >=
                     MediaQuery.textScalerOf(context).scale(690);
+                // Keep the mode selector steady when a row appears or
+                // disappears. Larger text can grow and scroll as usual.
+                final height = (bounds.maxHeight - 24).clamp(
+                  0.0,
+                  double.infinity,
+                );
+                final setupHeight = _selection.isEmpty
+                    ? 0.0
+                    : height.clamp(0.0, wide ? 270.0 : 570.0);
                 return SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: (bounds.maxHeight - 24).clamp(
-                        0,
-                        double.infinity,
-                      ),
-                    ),
+                    constraints: BoxConstraints(minHeight: height),
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: wide ? 860 : 510),
+                        constraints: BoxConstraints(
+                          maxWidth: wide ? 860 : 510,
+                          minHeight: setupHeight,
+                        ),
                         child: AbsorbPointer(
                           absorbing: _opening,
                           child: _setup(wide),

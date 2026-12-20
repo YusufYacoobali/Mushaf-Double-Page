@@ -96,10 +96,12 @@ class AppReview {
       animationStyle: AppMotion.style(context),
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         title: const Text('Enjoying the Quran app?'),
-        content: Text(
-          'Would you like to rate it on ${isIos ? 'the App Store' : 'Google Play'}? '
-          'It only takes a moment.',
+        content: const Text(
+          'I’ve put my heart into making this feel like opening your Mushaf at home.\n\n'
+          'Your rating helps others find the app. I’d love to hear what I could improve.',
         ),
         actions: [
           TextButton(

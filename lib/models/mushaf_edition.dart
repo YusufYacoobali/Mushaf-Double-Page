@@ -10,7 +10,7 @@ class MushafEdition {
     required this.firstAyahPage,
     required this.lastAyahPage,
     required this.aspectRatio,
-    this.firstPrintedNumber = 1,
+    required this.firstPrintedNumber,
     this.version = 1,
     required this.sha256,
     this.includeCovers = false,
@@ -41,7 +41,12 @@ class MushafEdition {
   bool get recommended => id == 'indopak_tajweed' || id == 'madani_1441h_15';
   int get firstPage => includeCovers ? 1 : firstAyahPage;
   int get lastPage => includeCovers ? fileCount : lastAyahPage;
-  int printedNumber(int page) => page - firstAyahPage + firstPrintedNumber;
+
+  /// Convert a stored file number only for display. Front matter and
+  /// appendices have no numbered ayah page, so keep their file labels.
+  int printedNumber(int page) => page < firstAyahPage || page > lastAyahPage
+      ? page
+      : page - firstAyahPage + firstPrintedNumber;
 
   // The two 15-line maps have identical verse segments on files 4–607.
   // The Classic cover and appendix pages have no 1441H reader equivalents.
@@ -72,6 +77,9 @@ class MushafEdition {
       fileCount: 851,
       firstAyahPage: 4,
       lastAyahPage: 850,
+      // This print counts the front matter. Al-Baqarah starts on 5 and
+      // the bundled preview (file 6) shows both ۶ and 6 in its header.
+      firstPrintedNumber: 4,
       aspectRatio: 721 / 1058,
       includeCovers: true,
     ),
@@ -85,6 +93,7 @@ class MushafEdition {
       fileCount: 624,
       firstAyahPage: 4,
       lastAyahPage: 607,
+      firstPrintedNumber: 1,
       aspectRatio: 2096 / 3008,
       version: 2,
       includeCovers: true,
@@ -162,7 +171,8 @@ class MushafEdition {
       fileCount: 568,
       firstAyahPage: 6,
       lastAyahPage: 553,
-      firstPrintedNumber: 1,
+      // The heading on the bundled preview (file 8) reads ۴.
+      firstPrintedNumber: 2,
       aspectRatio: 0.62248,
       sha256:
           '71ad7c932308aa0c50adb253341baeb91ddbea4e2048e4f312a287d74270783b',

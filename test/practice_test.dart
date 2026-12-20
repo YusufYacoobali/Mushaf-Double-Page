@@ -70,12 +70,16 @@ class _Audio extends QuizAudio {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const mushaf = 'madani_1441h_15';
-  setUpAll(() => PageAyahIndex.ensureLoaded(mushaf));
+  setUpAll(() async {
+    await PageAyahIndex.ensureLoaded(mushaf);
+    await PageAyahIndex.ensureLoaded('indopak_tajweed');
+  });
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Future<void> open(
     WidgetTester tester, {
     bool scans = false,
+    String edition = mushaf,
     Set<int> saved = const {},
     _Audio? audio,
     double scale = 1,
@@ -106,7 +110,7 @@ void main() {
                   context,
                   MaterialPageRoute(
                     builder: (_) => PracticePage(
-                      mushaf: mushaf,
+                      mushaf: edition,
                       scansAvailable: scans,
                       createAudio: () => audio!,
                       loadSurah: (s, {required source}) async => text(s),
@@ -215,6 +219,129 @@ void main() {
         await press(t, 'Got it');
       }
       expect(find.text('5 of 5'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Page turns uses saved passages, question count and Listen in the same quiz',
+    (t) async {
+      final audio = _Audio();
+      await open(t, scans: true, audio: audio);
+      await press(t, 'Page turns');
+      await press(t, 'Choose passages');
+      await chooseSurah(t, 2, 'baqarah');
+      await press(t, 'Juz');
+      await tap(t, find.byKey(const ValueKey('juz-30')));
+      await press(t, 'Save');
+      expect(find.textContaining('Al-Baqarah'), findsOneWidget);
+      expect(find.textContaining('Juz 30'), findsOneWidget);
+      expect(find.text('Choose page'), findsNothing);
+      expect(find.text('Save for review'), findsNothing);
+      expect(find.text('Next ayahs'), findsNothing);
+      await tap(t, find.byTooltip('Decrease Questions'));
+      await press(t, 'Listen');
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      expect(find.text('Start 4 questions').hitTestable(), findsOneWidget);
+      await press(t, 'Start 4 questions');
+      final prompts = round(t).prompts;
+      expect(prompts, hasLength(4));
+      for (final prompt in prompts) {
+        expect(prompt.isPageTurn, isTrue);
+        expect(prompt.surah == 2 || prompt.surah >= 78, isTrue);
+        final first = PageAyahIndex.ayahsForPage(
+          prompt.nextPage!,
+          mushaf: mushaf,
+        ).first;
+        expect(prompt.next, (first.surah, first.ayah));
+      }
+      expect(audio.played, [(prompts.first.surah, prompts.first.start)]);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.text('Start 4 questions'), findsOneWidget);
+      expect(find.text('Next ayahs'), findsNothing);
+      expect(audio.closed, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Mixed requires two questions and preserves recall length across mode changes',
+    (t) async {
+      await open(t, scans: true, saved: {2, 36});
+      final modes = find.byKey(const ValueKey('practice-mode'));
+      final modeTarget = t.getCenter(modes);
+      await tap(t, find.byTooltip('Decrease Next ayahs'));
+      await press(t, 'Page turns');
+      // Even with the wider test font the selector stays under the finger.
+      expect(t.getRect(modes).contains(modeTarget), isTrue);
+      for (int i = 0; i < 4; i++) {
+        await tap(t, find.byTooltip('Decrease Questions'));
+      }
+      expect(find.text('Start 1 question'), findsOneWidget);
+      await press(t, 'Mixed');
+      expect(find.textContaining('next 4 ayahs'), findsOneWidget);
+      expect(find.text('Start 2 questions'), findsOneWidget);
+      expect(
+        t
+            .widget<IconButton>(
+              find.ancestor(
+                of: find.byTooltip('Decrease Questions'),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      await press(t, 'Start 2 questions');
+      final prompts = round(t).prompts;
+      expect(prompts, hasLength(2));
+      expect(prompts.where((q) => q.isPageTurn), hasLength(1));
+      expect(prompts.singleWhere((q) => !q.isPageTurn).following, 4);
+    },
+  );
+
+  testWidgets(
+    'a selection within one page offers an edit or a switch to Ayah recall',
+    (t) async {
+      await open(
+        t,
+        scans: true,
+        saved: {112},
+        size: const Size(320, 568),
+        scale: 1.8,
+      );
+      for (final mode in ['Page turns', 'Mixed']) {
+        await press(t, mode);
+        expect(find.textContaining('No page turns'), findsOneWidget);
+        expect(find.textContaining('Start '), findsNothing);
+        expect(find.text('Questions'), findsNothing);
+      }
+      await press(t, 'Change passages');
+      expect(find.byType(MemorisationPicker), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await press(t, 'Ayah recall');
+      await press(t, 'Start 1 question');
+      expect(round(t).prompts.single.isPageTurn, isFalse);
+      expect(round(t).prompts.single.surah, 112);
+    },
+  );
+
+  testWidgets(
+    'a one-cue mixed selection recovers by reducing the recall length',
+    (t) async {
+      await open(t, scans: true, edition: 'indopak_tajweed', saved: {99});
+      await press(t, 'Mixed');
+      await tap(t, find.byTooltip('Increase Next ayahs'));
+      await tap(t, find.byTooltip('Increase Next ayahs'));
+      expect(find.textContaining('two different prompts'), findsOneWidget);
+      expect(find.text('Questions'), findsNothing);
+      await tap(t, find.byTooltip('Decrease Next ayahs'));
+      await press(t, 'Start 2 questions');
+      final prompts = round(t).prompts;
+      expect(prompts.map((q) => q.surah).toSet(), {99});
+      expect(prompts.singleWhere((q) => q.isPageTurn).start, 1);
+      expect(prompts.singleWhere((q) => !q.isPageTurn).start, 2);
     },
   );
 

@@ -18,6 +18,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Support stays just below Pick Mushaf when rotated', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final size in [const Size(390, 844), const Size(844, 390)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        MaterialApp(home: Settings(onStudyTools: () async {})),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Help'), findsNothing);
+      expect(find.text('Rate the app').hitTestable(), findsOneWidget);
+      expect(find.textContaining('Your feedback'), findsOneWidget);
+      final pick = tester.getCenter(find.text('Pick Mushaf'));
+      final support = tester.getCenter(find.text('Support'));
+      final rate = tester.getCenter(find.text('Rate the app'));
+      final tools = tester.getCenter(find.text('Study tools'));
+      expect(pick.dy, lessThan(support.dy));
+      expect(support.dy, lessThan(rate.dy));
+      expect(rate.dy, lessThan(tools.dy));
+      expect(rate.dx, lessThan(size.width / 2));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('Appearance explains three independent switches with no preset', (
     tester,
   ) async {

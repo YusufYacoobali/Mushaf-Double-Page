@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../logic/storage_manager.dart';
@@ -53,6 +55,14 @@ class _BookmarksModalState extends State<BookmarksModal> {
   String get _mushaf => widget.page.mushaf;
   bool _saving = false;
   bool _failed = false;
+  ({String message, VoidCallback undo})? _deletion;
+  Timer? _undoTimer;
+
+  @override
+  void dispose() {
+    _undoTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> _save({
     List<Bookmark>? bookmarks,
@@ -83,11 +93,34 @@ class _BookmarksModalState extends State<BookmarksModal> {
     }
     publish(nextBookmarks, nextPositions);
     if (!mounted) return;
+    // Keep only the last deletion undoable. A later successful write
+    // must never be overwritten by restoring an older list.
+    final oldBookmarks = _bookmarks;
+    final oldPositions = _positions;
+    _undoTimer?.cancel();
     setState(() {
+      _deletion = null;
+      if (nextBookmarks.length < oldBookmarks.length) {
+        _deletion = (
+          message: 'Bookmark deleted',
+          undo: () => _save(bookmarks: oldBookmarks),
+        );
+      } else if (nextPositions.length < oldPositions.length) {
+        _deletion = (
+          message: 'Position deleted',
+          undo: () => _save(positions: oldPositions),
+        );
+      }
       _bookmarks = nextBookmarks;
       _positions = nextPositions;
       _saving = false;
     });
+    if (_deletion != null && !MediaQuery.accessibleNavigationOf(context)) {
+      _undoTimer = Timer(
+        const Duration(seconds: 5),
+        () => setState(() => _deletion = null),
+      );
+    }
   }
 
   Future<void> _editPosition([ReadingPosition? position]) async {
@@ -104,20 +137,16 @@ class _BookmarksModalState extends State<BookmarksModal> {
     ).open(context);
     if (!mounted || edit == null) return;
     final next = [..._positions];
-    if (edit.delete) {
-      next.removeWhere((p) => p.id == position!.id);
+    final updated = ReadingPosition(
+      id: position?.id,
+      name: edit.name,
+      colour: edit.colour!,
+      origin: position == null || edit.move ? here! : position.origin,
+    );
+    if (position == null) {
+      next.insert(0, updated);
     } else {
-      final updated = ReadingPosition(
-        id: position?.id,
-        name: edit.name,
-        colour: edit.colour!,
-        origin: position == null || edit.move ? here! : position.origin,
-      );
-      if (position == null) {
-        next.insert(0, updated);
-      } else {
-        next[next.indexWhere((p) => p.id == position.id)] = updated;
-      }
+      next[next.indexWhere((p) => p.id == position.id)] = updated;
     }
     await _save(positions: next);
   }
@@ -130,8 +159,7 @@ class _BookmarksModalState extends State<BookmarksModal> {
     if (!mounted || edit == null) return;
     await _save(
       bookmarks: [
-        for (final b in _bookmarks)
-          if (b != bookmark) b else if (!edit.delete) b.renamed(edit.name),
+        for (final b in _bookmarks) b == bookmark ? b.renamed(edit.name) : b,
       ],
     );
   }
@@ -324,6 +352,8 @@ class _BookmarksModalState extends State<BookmarksModal> {
                         position: position,
                         onOpen: () => _open(mark),
                         onEdit: () => _editPosition(position),
+                        onDelete: () =>
+                            _save(positions: [..._positions]..remove(position)),
                       );
                     }),
                     SliverToBoxAdapter(
@@ -349,12 +379,39 @@ class _BookmarksModalState extends State<BookmarksModal> {
                         bookmark: mark,
                         onOpen: () => _open(mark),
                         onEdit: () => _editBookmark(mark),
+                        onDelete: () =>
+                            _save(bookmarks: [..._bookmarks]..remove(mark)),
                       );
                     }),
                     const SliverToBoxAdapter(child: SizedBox(height: 14)),
                   ],
                 ),
               ),
+              if (_deletion case final deletion?)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                  child: Material(
+                    color: p.surfaceRaised,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(deletion.message),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: deletion.undo,
+                            child: const Text('Undo'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

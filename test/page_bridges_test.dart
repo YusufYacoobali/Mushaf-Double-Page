@@ -7,11 +7,9 @@ import 'package:mushaf_two_page/bridges/page_bridges.dart';
 import 'package:mushaf_two_page/bridges/page_turn.dart';
 import 'package:mushaf_two_page/models/mushaf_edition.dart';
 import 'package:mushaf_two_page/utils/app_palette.dart';
-import 'package:mushaf_two_page/utils/arabic_text_manager.dart';
 import 'package:mushaf_two_page/utils/ayah_rect_index.dart';
 import 'package:mushaf_two_page/utils/page_ayah_index.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite/sqflite.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -103,27 +101,11 @@ void main() {
     },
   );
 
-  test(
-    'saved turns ignore corrupt or out of range pages and stay per edition',
-    () async {
-      SharedPreferences.setMockInitialValues({
-        'page_turns.$id': <String>['847', 'x', '11', '0', '3', '11', '4'],
-      });
-      final prefs = await SharedPreferences.getInstance();
-      final saved = TurnReview(edition, prefs);
-      expect(saved.read(), [3, 4, 11]);
-      await saved.save([3, 11]);
-      expect(TurnReview(edition, prefs).read(), [3, 11]);
-      expect(TurnReview(MushafEdition.of('madani'), prefs).read(), isEmpty);
-    },
-  );
-
   Future<void> open(
     WidgetTester tester, {
     int page = 3,
     double scale = 1,
     AppPalette palette = AppPalette.emerald,
-    void Function((int, int, int)?)? onResult,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -137,15 +119,7 @@ void main() {
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
-              onPressed: () async {
-                final result = await Navigator.push<(int, int, int)>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => PageBridges(mushaf: id, page: page),
-                  ),
-                );
-                onResult?.call(result);
-              },
+              onPressed: () => showPageTurn(context, mushaf: id, page: page),
               child: const Text('Open'),
             ),
           ),
@@ -159,6 +133,12 @@ void main() {
       }
     });
     await tester.tap(find.text('Open'));
+    if (page == 6) {
+      // The intentionally missing scan needs real I/O before the loading
+      // indicator can settle.
+      await tester.pump();
+      return;
+    }
     await tester.pumpAndSettle();
   }
 
@@ -181,7 +161,6 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         await open(tester, page: page);
-        await tap(tester, find.text('Reveal next page'));
 
         final viewport = tester.getRect(find.byType(SingleChildScrollView));
         final image = tester.getRect(
@@ -207,123 +186,47 @@ void main() {
   }
 
   testWidgets(
-    'hides the next scan, zooms original, then opens the correct side of a split ayah',
-    (tester) async {
-      (int, int, int)? target;
-      await open(tester, onResult: (result) => target = result);
-      expect(find.text('Split ayah · 2:13'), findsOneWidget);
-      expect(find.byKey(ValueKey(scan(3).path)), findsOneWidget);
-      expect(find.byKey(ValueKey(scan(4).path)), findsNothing);
-      expect(find.text('Continues 2:13'), findsNothing);
-      await tap(tester, find.byTooltip('Zoom page 4'));
-      expect(find.byType(InteractiveViewer), findsOneWidget);
-      await tap(tester, find.byTooltip('Zoom in'));
-      await tap(tester, find.byTooltip('Fit page'));
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await tap(tester, find.text('Reveal next page'));
-      expect(find.byKey(ValueKey(scan(4).path)), findsOneWidget);
-      expect(find.text('Continues 2:13'), findsOneWidget);
-      await tap(tester, find.text('Read in context'));
-      expect(target, (2, 13, 4));
-    },
-  );
-
-  testWidgets(
-    'only reveals the complete accessible text after recall, once per split ayah',
+    'page preview shows the split verse across both printed pages without an extra quiz',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
       addTearDown(tester.view.reset);
-      final longVerse = 'Complete verse fixture ' * 30;
-      const channel = MethodChannel('com.tekartik.sqflite');
-      databaseFactory = databaseFactorySqflitePlugin;
-      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
-        call,
-      ) async {
-        if (call.method == 'openDatabase') return {'id': 1};
-        if (call.method == 'query') {
-          return {
-            'columns': ['ayah', 'text'],
-            'rows': [
-              [13, longVerse],
-            ],
-          };
-        }
-        return null;
-      });
-      addTearDown(
-        () => binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          channel,
-          null,
-        ),
-      );
-      await tester.runAsync(() => ArabicTextManager.getSurah(2));
-
       await open(tester);
-      final read = find.byTooltip('Read full ayahs');
-      expect(read, findsNothing);
-      await tap(tester, find.text('Reveal next page'));
-      await tap(tester, read);
-      expect(find.text('Across both pages · 2:13'), findsOneWidget);
-      final text = tester.widget<SelectableText>(find.byType(SelectableText));
-      expect(text.data, longVerse);
-      expect(text.textDirection, TextDirection.rtl);
+      expect(find.text('Pages 4–5'), findsOneWidget);
+      expect(find.text('Split ayah · 2:13'), findsOneWidget);
+      expect(find.text('Continues 2:13'), findsOneWidget);
+      expect(find.text('Save for review'), findsNothing);
+      expect(find.text('Choose page'), findsNothing);
+      final first = find.byKey(ValueKey(scan(3).path));
+      final second = find.byKey(ValueKey(scan(4).path));
+      expect(tester.getCenter(first).dy, lessThan(tester.getCenter(second).dy));
       tester.view.physicalSize = const Size(844, 390);
       await tester.pumpAndSettle();
-      final close = find.byTooltip('Close text').hitTestable();
-      final pinned = tester.getCenter(close);
-      final label = find.text('Across both pages · 2:13');
-      final before = tester.getTopLeft(label).dy;
-      await tester.drag(label, const Offset(0, -120));
-      await tester.pumpAndSettle();
-      expect(tester.getTopLeft(label).dy, lessThan(before));
-      expect(tester.getCenter(close), pinned);
-      await tap(tester, close);
-      await tap(tester, find.text('Hide next page'));
-      expect(read, findsNothing);
+      expect(
+        tester.getCenter(first).dx,
+        greaterThan(tester.getCenter(second).dx),
+      );
+      await tap(tester, find.byType(CloseButton));
+      expect(find.byType(CloseButton), findsNothing);
     },
   );
 
-  testWidgets(
-    'saved review skips unflagged joins and resets the answer when moving',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(320, 568);
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await open(tester, scale: 1.7, palette: AppPalette.blackDark);
-      await tap(tester, find.text('Save for review'));
-      await tap(tester, find.byTooltip('Next turn'));
-      await tap(tester, find.byTooltip('Next turn'));
-      await tap(tester, find.text('Save for review'));
-      await tap(tester, find.byTooltip('Saved turns'));
-      await tap(tester, find.text('Pages 4–5'));
-      expect(find.text('Saved turn 1 of 2'), findsOneWidget);
-      await tap(tester, find.text('Reveal next page'));
-      tester.view.physicalSize = const Size(812, 375);
-      await tester.pumpAndSettle();
-      await tap(tester, find.byTooltip('Next turn'));
-      expect(find.byKey(ValueKey(scan(5).path)), findsOneWidget);
-      expect(find.byKey(ValueKey(scan(6).path)), findsNothing);
-      await tap(tester, find.text('Saved for review'));
-      expect(
-        TurnReview(edition, await SharedPreferences.getInstance()).read(),
-        [3],
-      );
-      expect(find.text('Saved turn 1 of 1'), findsOneWidget);
-      expect(find.byKey(ValueKey(scan(3).path)), findsOneWidget);
-      expect(find.byKey(ValueKey(scan(4).path)), findsNothing);
-      await tap(tester, find.text('Saved for review'));
-      expect(find.textContaining('Saved turn '), findsNothing);
-    },
-  );
+  testWidgets('large text keeps both scan controls reachable', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+    await open(tester, scale: 1.7, palette: AppPalette.blackDark);
+    await tap(tester, find.byTooltip('Zoom page 5'));
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(CloseButton).hitTestable(), findsOneWidget);
+  });
 
   testWidgets(
     'missing scan offers recovery guidance without revealing another page',
     (tester) async {
       await open(tester, page: 6);
-      await tester.tap(find.text('Reveal next page'));
       final missing = find.textContaining('could not open');
       for (var i = 0; i < 100 && missing.evaluate().isEmpty; i++) {
         await tester.runAsync(
@@ -337,60 +240,10 @@ void main() {
     },
   );
 
-  testWidgets(
-    'printed page picker respects edition offset and enters saved review',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 844);
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await open(tester);
-      await tap(tester, find.text('Choose page'));
-      await tester.enterText(find.byType(TextField), '848');
-      await tap(tester, find.text('Practise'));
-      expect(find.text('Enter a page in this range.'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '\u200f٦');
-      await tester.pumpAndSettle();
-      expect(find.text('Enter a page in this range.'), findsNothing);
-      tester.view.physicalSize = const Size(844, 390);
-      await tester.pumpAndSettle();
-      await tap(tester, find.text('Practise'));
-      expect(find.byKey(ValueKey(scan(5).path)), findsOneWidget);
-      expect(find.byKey(ValueKey(scan(6).path)), findsNothing);
-      await tap(tester, find.text('Save for review'));
-      await tap(tester, find.byTooltip('Saved turns'));
-      await tap(tester, find.text('Review 1 turn'));
-      expect(find.text('Saved turn 1 of 1'), findsOneWidget);
-      await tap(tester, find.text('Reveal next page'));
-      final cue = tester.getCenter(find.byKey(ValueKey(scan(5).path)));
-      final answer = tester.getCenter(find.byKey(ValueKey(scan(6).path)));
-      expect(cue.dx, greaterThan(answer.dx));
-      tester.view.physicalSize = const Size(390, 844);
-      await tester.pumpAndSettle();
-      expect(find.text('Hide next page'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
   test('Indo-Pak cue leaves its catchword outside the viewport', () {
     final window = PageTurn(edition, 3).viewport(reveal: false);
     expect(window.bottom, greaterThan(.939));
     expect(window.bottom, lessThan(.96));
-  });
-
-  testWidgets('empty saved view starts a normal turn from a printed number', (
-    tester,
-  ) async {
-    await open(tester);
-    expect(find.text('Choose page').hitTestable(), findsOneWidget);
-    await tap(tester, find.byTooltip('Saved turns'));
-    await tap(tester, find.text('Choose page'));
-    await tester.enterText(find.byType(TextField), '۶');
-    await tap(tester, find.text('Practise'));
-    expect(find.byKey(ValueKey(scan(5).path)), findsOneWidget);
-    expect(find.textContaining('Saved turn '), findsNothing);
-    await tap(tester, find.text('Reveal next page'));
-    expect(find.text('Read in context').hitTestable(), findsOneWidget);
   });
 
   testWidgets('zoom follows the same part of the scan across rotation', (
@@ -400,7 +253,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
     await open(tester);
-    expect(find.text('Continue ayah 2:13 from memory.'), findsOneWidget);
+    expect(find.text('Split ayah · 2:13'), findsOneWidget);
     await tap(tester, find.byTooltip('Zoom page 4'));
     final viewer = find.byType(InteractiveViewer);
     final scan = find.descendant(
@@ -431,7 +284,7 @@ void main() {
     expect(tester.getRect(scan).contains(tester.getCenter(viewer)), isTrue);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Reveal next page'), findsOneWidget);
-    expect(find.text('Continues 2:13'), findsNothing);
+    expect(find.text('Pages 4–5'), findsOneWidget);
+    expect(find.text('Continues 2:13'), findsOneWidget);
   });
 }

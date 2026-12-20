@@ -126,7 +126,7 @@ class _TranslationModalState extends State<TranslationModal> {
   late int _logicalPage;
   late int _pagesPerView;
 
-  // Surah mode (fallback for mushafs without a layout map): paginate one surah.
+  // Choosing a surah groups its translation in batches, independent of print.
   int _currentPage = 0;
   static const int _pageSize = 20;
   late SurahRange _activeSurah;
@@ -139,8 +139,6 @@ class _TranslationModalState extends State<TranslationModal> {
 
   List<TranslationAyah> get _allAyahs =>
       _items.whereType<TranslationAyah>().toList();
-
-  int get _totalPages => (_allAyahs.length / _pageSize).ceil().clamp(1, 99999);
 
   /// The list rendered by the builder (headers + ayahs), honouring collapsed
   /// surahs. In page mode `_items` already holds just the current page.
@@ -509,6 +507,12 @@ class _TranslationModalState extends State<TranslationModal> {
     );
   }
 
+  String _printedRange(int first, int last) {
+    final from = PageAyahIndex.printedPage(first, mushaf: _mushaf);
+    final to = PageAyahIndex.printedPage(last, mushaf: _mushaf);
+    return from == to ? 'Page $from' : 'Pages $from–$to';
+  }
+
   Widget _buildPageNav(AppPalette palette, {bool toolbar = false}) {
     final String title;
     final String subtitle;
@@ -516,16 +520,10 @@ class _TranslationModalState extends State<TranslationModal> {
     final bool onLast;
     if (_pageMode) {
       final view = _viewPages;
-      final firstPrinted = PageAyahIndex.printedPage(
-        view.first,
-        mushaf: _mushaf,
-      );
-      final lastPrinted = PageAyahIndex.printedPage(view.last, mushaf: _mushaf);
       onFirst = _logicalPage <= PageAyahIndex.firstContentPageFor(_mushaf);
       onLast = view.last >= PageAyahIndex.lastContentPageFor(_mushaf);
-      title = firstPrinted == lastPrinted
-          ? 'Page $firstPrinted of ${PageAyahIndex.lastPrintedNumber(_mushaf)}'
-          : 'Pages $firstPrinted–$lastPrinted of ${PageAyahIndex.lastPrintedNumber(_mushaf)}';
+      title =
+          '${_printedRange(view.first, view.last)} of ${PageAyahIndex.lastPrintedNumber(_mushaf)}';
       subtitle = _pageSubtitle();
     } else {
       final ayahCount = _allAyahs.length;
@@ -533,8 +531,27 @@ class _TranslationModalState extends State<TranslationModal> {
       onLast = (_currentPage + 1) * _pageSize >= ayahCount;
       final displayStart = _currentPage * _pageSize + 1;
       final displayEnd = ((_currentPage + 1) * _pageSize).clamp(0, ayahCount);
-      title = 'Page ${_currentPage + 1} of $_totalPages';
-      subtitle = '$displayStart-$displayEnd of $ayahCount ayahs';
+      final surah = _activeSurah.surah;
+      final first = _pageFor(surah, displayStart);
+      final last = _pageFor(surah, displayEnd);
+      title = displayStart == displayEnd
+          ? 'Ayah $displayStart of $ayahCount'
+          : 'Ayahs $displayStart–$displayEnd of $ayahCount';
+      if (first != null && last != null) {
+        // The last ayah in a batch may continue onto another printed page.
+        var end = last;
+        while (PageAyahIndex.containsAyah(
+          end + 1,
+          surah,
+          displayEnd,
+          mushaf: _mushaf,
+        )) {
+          end++;
+        }
+        subtitle = _printedRange(first, end);
+      } else {
+        subtitle = _activeSurah.name;
+      }
     }
     return Container(
       padding: toolbar

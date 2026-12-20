@@ -54,7 +54,7 @@ void main() {
           rect.right,
           lessThanOrEqualTo(tester.view.physicalSize.width - safe.right),
         );
-        expect(find.text('p. 23'), findsOneWidget);
+        expect(find.text('p. 26'), findsOneWidget);
         await tester.tap(shortcut);
         await tester.pumpAndSettle();
         expect(visited!.surah, 2);

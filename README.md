@@ -40,11 +40,16 @@ The app is live and actively maintained.
 - Automatic page navigation as recitation advances. Scrollable two-page views
   bring the current page's ayah into view; fitted single-page views stay fixed.
 - **Study** opens translations, tafsir and surah summaries.
-- **Saved** keeps optional names on page and ayah bookmarks in their edition.
+- **Study tools → Memorisation** uses one selection of surahs and Juz for
+  ayah recall, page turns or a mixed quiz. Choose Look or Listen and the
+  number of questions. After revealing a page turn, you can check the
+  printed pages. Retry missed questions at the end of the round.
+- **Bookmarks** keeps optional names on page and ayah bookmarks in their edition.
   Choose **New** to keep separate, colour-coded reading positions across
   editions. Each starts at the selected ayah or the first ayah on the page.
-  Tap to resume. Long-press or use the menu to rename, recolour, delete or
-  explicitly move a position. Turning pages never changes it.
+  Tap to resume. Long-press or use the menu to rename, recolour or move a
+  position. Turning pages never changes it. The bin removes a bookmark or
+  position immediately. Tap **Undo** to restore the most recent deletion.
 - Reading progress and Quran Journey, reminders and a Tasbeeh counter.
 - Offline reading and playback after the required content has been downloaded.
 
