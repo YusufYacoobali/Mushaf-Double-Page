@@ -126,7 +126,7 @@ class _DuasPageState extends State<DuasPage> {
     var index = session.indexOf(dua);
     var showTranslation = true;
     if (index < 0) return;
-    final read = await Navigator.push<bool>(
+    final read = await Navigator.push<int>(
       context,
       MaterialPageRoute(
         builder: (_) => StatefulBuilder(
@@ -137,7 +137,7 @@ class _DuasPageState extends State<DuasPage> {
             return DuaReading(
               key: ValueKey(current.id),
               dua: current,
-              citation: _citation(current),
+              surahName: surahNameFromNumber(current.surah, widget.mushaf),
               favourite: _heart(current),
               source: _source,
               showTranslation: showTranslation,
@@ -156,9 +156,8 @@ class _DuasPageState extends State<DuasPage> {
         ),
       ),
     );
-    if (mounted && read == true) {
-      final current = session[index];
-      Navigator.pop(context, (current.surah, current.first));
+    if (mounted && read != null) {
+      Navigator.pop(context, (session[index].surah, read));
     }
   }
 
@@ -285,6 +284,9 @@ class _DuasPageState extends State<DuasPage> {
     DuaTopic.forgiveness => Icons.wb_twilight_rounded,
     DuaTopic.protection => Icons.shield_outlined,
     DuaTopic.goodness => Icons.volunteer_activism_outlined,
+    DuaTopic.prophets => Icons.history_edu_outlined,
+    DuaTopic.worship => Icons.mosque_outlined,
+    DuaTopic.reflection => Icons.nights_stay_outlined,
   };
 
   Widget _categories(BuildContext context, int favourites) {

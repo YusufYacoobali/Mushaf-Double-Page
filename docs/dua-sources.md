@@ -1,16 +1,19 @@
 # Quranic dua source checks
 
-The [passage list](quranic-duas-and-parallels.md#dua-selection) records the
-speaker, context and first word for all 24 selections. Six use complete ayahs.
-The remaining 18 start within an ayah. Each excerpt is a continuous quotation.
-The topic headings and titles are navigation aids.
+The [passage notes](quranic-duas-and-parallels.md#dua-selection) describe
+the selection and the [audit fixture](../tool/dua_passages.csv) records each
+range and its excerpt. The list was checked against the reference fragments
+in the three 13 October 2026 imports (004a, 004b, 004c) at commit
+`0d7cf9bca5f140366617c752d82bc3cc4df576e6` of `saifulkhaliq/doa-ai`.
+These are a third-party snapshot. Later changes to the live collection and
+the site's exact word highlights are unverified. The app uses its own titles,
+grouping, excerpt choices and bundled editions. It makes no external request.
 
 ## Arabic
 
-The app displays text from the reader’s own Arabic databases. All 40 referenced
-ayahs matched the following public snapshots after the comparisons described
-below. These are independent copies for verification. The app does not download
-them or display text modified by the comparison.
+The app displays text from the reader’s own Arabic databases. The checks below
+compare the 256 referenced ayahs to public snapshots. They leave the
+displayed text unchanged.
 
 - **Uthmani** uses the same [Tanzil check](similar-ayah-sources.md) as Similar
   ayahs. It covers all 6,236 ayahs, including both complete refuge surahs.
@@ -20,13 +23,20 @@ them or display text modified by the comparison.
   markers, pause signs, joining controls, spacing and different encodings of
   madd, the small mim and the hamza in 28:21. The Al-Fatiha reference numbers
   count the Bismillah as 1:1 even when the printed numbers differ.
+  After accounting for signs and character encodings, 253 ayahs matched.
+  Three differences are checked explicitly. In 37:125 the app uses a full
+  alif where the snapshot uses a superscript alif. In 37:130 the app joins
+  the two printed parts of the name. In 97:4 the app marks a pause after
+  **رَبِّهِمْ** and has no shadda on the next mim. A separate copy of QUL
+  IndoPak Nastaleeq (resource 89) also uses the full alif and the pause
+  without shadda, and prints the name in 37:130 with a space.
 
 ## Translations and transliteration
 
-The file headers credit [Tanzil](https://tanzil.net/trans/). The 40 complete
+The file headers credit [Tanzil](https://tanzil.net/trans/). The 256 complete
 source records in each of the six bundled files exactly matched the corresponding
 rows in a [fixed copy of those editions](https://github.com/app-furqan/quran_translations/tree/5a5ba89e550a95f1ca94585b90398e5165346bb4/translations).
-The check covers these 240 records before any markup or quotation delimiters are
+The check covers these 1,536 records before any markup or quotation delimiters are
 removed for display.
 
 | Source | File ID | Edition date in header |
@@ -38,11 +48,12 @@ removed for display.
 | Fateh Muhammad Jalandhry | `ur.jalandhry` | 24 Dec 2010 |
 | English transliteration | `en.transliteration` | 6 Sep 2010 |
 
-Each of the 108 excerpt openings was checked in its own source. For example,
+The 66 excerpts were checked against all six sources. For example,
 2:286 begins at the first request after two opening statements. In 7:126 the
 prayer starts after the speakers address Pharaoh. In 21:87 it starts at the
-declaration of Allah’s oneness. The app keeps the rest of the selected passage,
-including all the continuation ayahs of 20:25–28 and 23:97–98.
+declaration of Allah’s oneness. Five excerpts finish within a verse.
+For these, each edition has its own closing marker. The reader checks
+both endpoints and includes all intervening ayahs.
 
 ### Limits of the comparison
 
@@ -61,7 +72,9 @@ including all the continuation ayahs of 20:25–28 and 23:97–98.
 ## Repeat the comparison
 
 With Python 3.9+ and the GitHub CLI, run these commands from the repository root.
-The snapshots stay outside the app.
+The snapshots stay outside the app. To verify the list as well, pass the three
+plain-text imports named above after `--catalogue` on the first Python command.
+The script reads the passage references without executing the files.
 
 ```sh
 folder=$(mktemp -d)
@@ -76,5 +89,5 @@ do
 done
 python3 -B tool/verify_dua_sources.py "$folder"
 python3 -B tool/test_build_verse_parallels.py
-flutter test --no-pub test/duas_test.dart tool/quran_passages_test.dart
+flutter test --no-pub test/duas_test.dart tool/quran_passages_test.dart tool/dua_reader_test.dart
 ```

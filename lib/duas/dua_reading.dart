@@ -15,7 +15,7 @@ class DuaReading extends StatefulWidget {
   const DuaReading({
     super.key,
     required this.dua,
-    required this.citation,
+    required this.surahName,
     required this.favourite,
     required this.source,
     required this.onSourceChanged,
@@ -32,7 +32,7 @@ class DuaReading extends StatefulWidget {
   final ValueChanged<bool>? onVisibilityChanged;
   final VoidCallback? previous, next;
   final QuranDua dua;
-  final String citation;
+  final String surahName;
   final Widget favourite;
   final String? source;
   final ValueChanged<String> onSourceChanged;
@@ -44,7 +44,7 @@ class DuaReading extends StatefulWidget {
 typedef _Passage = ({
   TranslationPreferencesData prefs,
   String source,
-  String prayerStart,
+  Map<int, String> arabicExcerpt,
   Map<int, String> arabic,
   Map<int, String> translation,
   Map<int, String>? translatedExcerpt,
@@ -55,6 +55,8 @@ class _DuaReadingState extends State<DuaReading> {
   late Future<_Passage> _passage = _load();
   bool _full = false;
   bool get _excerpt => widget.dua.isExcerpt && !_full;
+  int get _first => _excerpt ? widget.dua.excerptFirst : widget.dua.first;
+  int get _last => _excerpt ? widget.dua.excerptLast : widget.dua.last;
   late bool _showTranslation = widget.showTranslation;
 
   void _toggleTranslation() {
@@ -86,7 +88,11 @@ class _DuaReadingState extends State<DuaReading> {
     return (
       prefs: prefs,
       source: source,
-      prayerStart: dua.prayerStart(arabic[dua.first]!),
+      arabicExcerpt: {
+        if (dua.isExcerpt)
+          for (var n = dua.excerptFirst; n <= dua.excerptLast; n++)
+            n: dua.excerptAyah(n, arabic[n]!),
+      },
       arabic: arabic,
       translation: translation,
       translatedExcerpt: dua.translatedExcerpt(source, translation),
@@ -221,7 +227,7 @@ class _DuaReadingState extends State<DuaReading> {
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          widget.citation,
+                          '${widget.surahName} · ${_excerpt ? widget.dua.excerptReference : widget.dua.reference}',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -405,7 +411,7 @@ class _DuaReadingState extends State<DuaReading> {
   // Keep sequence controls reachable at the end of a long passage.
   Widget _navigation(BuildContext context) {
     final read = FilledButton.icon(
-      onPressed: () => Navigator.pop(context, true),
+      onPressed: () => Navigator.pop(context, _first),
       icon: const Icon(Icons.menu_book_rounded, size: 20),
       label: const Text('Read in context', textAlign: TextAlign.center),
     );
@@ -469,8 +475,8 @@ class _DuaReadingState extends State<DuaReading> {
                 ),
               ),
             ),
-          for (var n = widget.dua.first; n <= widget.dua.last; n++) ...[
-            if (n != widget.dua.first) const Divider(height: 16),
+          for (var n = _first; n <= _last; n++) ...[
+            if (n != _first) const Divider(height: 16),
             _verse(palette, passage, n),
           ],
         ],
@@ -485,11 +491,11 @@ class _DuaReadingState extends State<DuaReading> {
     final text = _excerpt ? passage.translatedExcerpt : passage.translation;
     final translationVisible = _showTranslation && text != null;
     return Padding(
-      padding: EdgeInsets.only(top: ayah == dua.first ? 12 : 0),
+      padding: EdgeInsets.only(top: ayah == _first ? 12 : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (dua.first != dua.last)
+          if (_first != _last)
             Text(
               reference,
               style: TextStyle(
@@ -499,9 +505,7 @@ class _DuaReadingState extends State<DuaReading> {
               ),
             ),
           Text(
-            _excerpt && ayah == dua.first
-                ? passage.prayerStart
-                : passage.arabic[ayah]!,
+            _excerpt ? passage.arabicExcerpt[ayah]! : passage.arabic[ayah]!,
             textDirection: TextDirection.rtl,
             textAlign: translationVisible ? TextAlign.right : TextAlign.center,
             style: QuranArabicStyle.ayah(
@@ -512,7 +516,7 @@ class _DuaReadingState extends State<DuaReading> {
             ),
           ),
           if (translationVisible) ...[
-            SizedBox(height: dua.first == dua.last ? 12 : 6),
+            SizedBox(height: _first == _last ? 12 : 6),
             SelectableText(
               text[ayah]!,
               textDirection: urdu ? TextDirection.rtl : TextDirection.ltr,

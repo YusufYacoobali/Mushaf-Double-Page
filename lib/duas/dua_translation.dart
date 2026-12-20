@@ -1,162 +1,480 @@
 import 'quran_duas.dart';
 
 extension DuaTranslation on QuranDua {
-  /// Match an exact, unique opening in this source. Arabic word offsets do
-  /// not transfer across languages. Leave Full ayah available on a mismatch.
+  /// Word positions do not transfer between scripts and languages. Require
+  /// every partial ayah to have unique markers in this edition. The reader
+  /// still offers the complete passage if a source changes.
   Map<int, String>? translatedExcerpt(
     String source,
     Map<int, String> surahText,
   ) {
-    final opening = _openings[source]?[id];
-    final verse = surahText[first];
-    if (!isExcerpt || opening == null || verse == null) return null;
-    final offset = verse.indexOf(opening);
-
-    if (offset <= 0 ||
-        offset != verse.lastIndexOf(opening) ||
-        (verse[offset - 1] != ' ' && verse[offset - 1] != '"')) {
-      return null;
-    }
-
+    if (!isExcerpt) return null;
     final result = <int, String>{};
-    for (int n = first; n <= last; n++) {
-      // Only remove outer speech delimiters, including the trailing
-      // dialogue dash at 23:98 in Farooq Khan. Keep translator notes.
-      final text = n == first
-          ? verse.substring(offset)
-          : surahText[n]?.replaceFirst(RegExp(r'^"'), '');
-      if (text == null) return null;
-      final excerpt = text.replaceFirst(RegExp(r'"(?: -)?$'), '');
-      if (excerpt.trim().isEmpty) return null;
-      result[n] = excerpt;
+    for (int n = excerptFirst; n <= excerptLast; n++) {
+      final verse = surahText[n];
+      if (verse == null || verse.trim().isEmpty) return null;
+      final key = '$surah:$n';
+      var from = 0, through = verse.length;
+      if (n == excerptFirst && start != null) {
+        final opening = _openings[source]?[key];
+        if (opening == null) return null;
+        from = verse.indexOf(opening);
+        if (from <= 0 ||
+            from != verse.lastIndexOf(opening) ||
+            !const [' ', '"', "'"].contains(verse[from - 1])) {
+          return null;
+        }
+      }
+      if (n == excerptLast && stop != null) {
+        final ending = _endings[source]?[key];
+        if (ending == null) return null;
+        final index = verse.indexOf(ending);
+        if (index < from || index != verse.lastIndexOf(ending)) return null;
+        through = index + ending.length;
+        if (through == verse.length ||
+            !const [' ', ',', '"', '،'].contains(verse[through])) {
+          return null;
+        }
+      }
+      var text = verse.substring(from, through);
+      // Drop only outer dialogue marks. Preserve quoted phrases and
+      // translator notes within a verse, such as Hilali's wording at 40:9.
+      if (start != null) {
+        if (n != excerptFirst &&
+            text.startsWith('"') &&
+            ('"'.allMatches(text).length == 1 || text.endsWith('"'))) {
+          text = text.substring(1);
+        }
+        text = text.replaceFirst(RegExp(r'"(?: -)?$'), '').trimRight();
+        if (key == '23:29' && source == 'Saheeh International') {
+          text = text.replaceFirst(RegExp(r"'$"), '');
+        }
+      }
+      if (text.trim().isEmpty) return null;
+      result[n] = text;
     }
     return result;
   }
 }
 
-// Boundary markers only. All displayed wording comes from the named asset
-// loaded by TranslationManager, including the remaining ayahs of 20:25–28
-// and 23:97–98. Longer markers distinguish repeated invocations (e.g. 2:286).
+// These are lookup markers only. Displayed wording always comes from the
+// translation file, with complete intervening ayahs in their original order.
 const _openings = {
   'Saheeh International': {
+    '2:32': 'Exalted are You;',
+    '2:126': 'My Lord, make',
     '2:127': 'Our Lord, accept',
+    '2:156': 'Indeed we belong',
     '2:201': 'Our Lord, give',
+    '2:250': 'Our Lord, pour',
+    '2:285': 'We hear and',
     '2:286': 'Our Lord, do not impose',
+    '3:16': 'Our Lord, indeed',
+    '3:26': 'O Allah, Owner',
     '3:38': 'My Lord, grant',
+    '3:191': 'Our Lord, You',
+    '5:25': 'My Lord, indeed',
+    '5:83': 'Our Lord, we',
+    '5:114': 'O Allah, our',
+    '6:162': 'Indeed, my prayer,',
     '7:23': 'Our Lord, we have',
+    '7:43': 'Praise to Allah,',
+    '7:89': 'Our Lord, decide',
     '7:126': 'Our Lord, pour',
+    '7:151': 'My Lord, forgive',
+    '7:155': 'My Lord, if',
+    '10:85': 'Our Lord, make',
+    '11:47': 'My Lord, I',
+    '11:88': 'And my success',
+    '12:83': 'Perhaps Allah will',
+    '12:86': 'I only complain',
+    '14:35': 'My Lord, make',
     '17:24': 'My Lord, have mercy',
+    '17:80': 'My Lord, cause',
     '18:10': 'Our Lord, grant',
+    '18:24': 'Perhaps my Lord',
+    '19:4': 'My Lord, indeed',
     '20:25': 'My Lord, expand',
     '20:114': 'My Lord, increase',
     '21:87': 'There is no deity',
+    '21:89': 'My Lord, do',
+    '21:112': 'My Lord, judge',
+    '23:29': 'My Lord, let',
+    '23:93': 'My Lord, if',
     '23:97': 'My Lord, I seek',
     '23:118': 'My Lord, forgive',
+    '25:65': 'Our Lord, avert',
     '25:74': 'Our Lord, grant',
+    '27:15': 'Praise [is due]',
     '27:19': 'My Lord, enable',
+    '27:40': 'This is from',
+    '28:16': 'My Lord, indeed',
+    '28:17': 'My Lord, for',
     '28:21': 'My Lord, save',
+    '28:22': 'Perhaps my Lord',
     '28:24': 'My Lord, indeed',
+    '29:30': 'My Lord, support',
+    '40:7': 'Our Lord, You',
+    '43:13': 'Exalted is He',
+    '46:15': 'My Lord, enable',
     '59:10': 'Our Lord, forgive',
+    '60:4': 'Our Lord, upon',
+    '66:8': 'Our Lord, perfect',
+    '66:11': 'My Lord, build',
   },
   'Muhammad M. Pickthall': {
+    '2:32': 'Be glorified! We',
+    '2:126': 'My Lord! Make',
     '2:127': 'Our Lord! Accept',
+    '2:156': 'Lo! we are',
     '2:201': 'Our Lord! Give',
+    '2:250': 'Our Lord! Bestow',
+    '2:285': 'We hear, and',
     '2:286': 'Our Lord! Condemn',
+    '3:16': 'Our Lord! Lo!',
+    '3:26': 'O Allah! Owner',
     '3:38': 'My Lord! Bestow',
+    '3:191': 'Our Lord! Thou',
+    '5:25': 'My Lord! I',
+    '5:83': 'Our Lord, we',
+    '5:114': 'O Allah, Lord',
+    '6:162': 'Lo! my worship',
     '7:23': 'Our Lord! We have',
+    '7:43': 'The praise to',
+    '7:89': 'Our Lord! Decide',
     '7:126': 'Our Lord! Vouchsafe',
+    '7:151': 'My Lord! Have',
+    '7:155': 'My Lord! If',
+    '10:85': 'Our Lord! Oh,',
+    '11:47': 'My Lord! Lo!',
+    '11:88': 'My welfare is',
+    '12:83': 'It may be',
+    '12:86': 'I expose my',
+    '14:35': 'My Lord! Make',
     '17:24': 'My Lord! Have mercy',
+    '17:80': 'My Lord! Cause',
     '18:10': 'Our Lord! Give',
+    '18:24': 'It may be',
+    '19:4': 'My Lord! Lo!',
     '20:25': 'My Lord! relieve',
     '20:114': 'My Lord! Increase',
     '21:87': 'There is no Allah',
+    '21:89': 'My Lord! Leave',
+    '21:112': 'My Lord! Judge',
+    '23:29': 'My Lord! Cause',
+    '23:93': 'My Lord! If',
     '23:97': 'My Lord! I seek',
     '23:118': 'My Lord! Forgive',
+    '25:65': 'Our Lord! Avert',
     '25:74': 'Our Lord! Vouchsafe',
+    '27:15': 'Praise be to',
     '27:19': 'My Lord, arouse',
+    '27:40': 'This is of',
+    '28:16': 'My Lord! Lo!',
+    '28:17': 'My Lord! Forasmuch',
     '28:21': 'My Lord! Deliver',
+    '28:22': 'Peradventure my Lord',
     '28:24': 'My Lord! I am',
+    '29:30': 'My Lord! Give',
+    '40:7': 'Our Lord! Thou',
+    '43:13': 'Glorified be He',
+    '46:15': 'My Lord! Arouse',
     '59:10': 'Our Lord! Forgive',
+    '60:4': 'Our Lord! In',
+    '66:8': 'Our Lord! Perfect',
+    '66:11': 'My Lord! Build',
   },
   'Hilali & Muhsin Khan': {
+    '2:32': 'Glory be to',
+    '2:126': 'My Lord, make',
     '2:127': 'Our Lord! Accept',
+    '2:156': 'Truly! To Allah',
     '2:201': 'Our Lord! Give',
+    '2:250': 'Our Lord! Pour',
+    '2:285': 'We hear, and',
     '2:286': 'Our Lord! Punish',
+    '3:16': 'Our Lord! We',
+    '3:26': 'O Allah! Possessor',
     '3:38': 'O my Lord! Grant',
+    '3:191': 'Our Lord! You',
+    '5:25': 'O my Lord!',
+    '5:83': 'Our Lord! We',
+    '5:114': 'O Allah, our',
+    '6:162': 'Verily, my Salat',
     '7:23': 'Our Lord! We have',
+    '7:43': 'All the praises',
+    '7:89': 'Our Lord! Judge',
     '7:126': 'Our Lord! pour',
+    '7:151': 'O my Lord!',
+    '7:155': 'O my Lord,',
+    '10:85': 'Our Lord! Make',
+    '11:47': 'O my Lord!',
+    '11:88': 'And my guidance',
+    '12:83': 'May be Allah',
+    '12:86': 'I only complain',
+    '14:35': 'O my Lord!',
     '17:24': 'My Lord! Bestow',
+    '17:80': 'My Lord! Let',
     '18:10': 'Our Lord! Bestow',
+    '18:24': 'It may be',
+    '19:4': 'My Lord! Indeed',
     '20:25': 'O my Lord! Open',
     '20:114': 'My Lord! Increase',
     '21:87': 'La ilaha illa Anta',
+    '21:89': 'O My Lord!',
+    '21:112': 'My Lord! Judge',
+    '23:29': 'My Lord! Cause',
+    '23:93': 'My Lord! If',
     '23:97': 'My Lord! I seek',
     '23:118': 'My Lord! Forgive',
-    // The quote closes before a parenthetical note in this edition.
+    '25:65': 'Our Lord! Avert',
     '25:74': '"Our Lord! Bestow',
+    '27:15': 'All the praises',
     '27:19': 'My Lord! Inspire',
+    '27:40': 'This is by',
+    '28:16': 'My Lord! Verily,',
+    '28:17': 'My Lord! For',
     '28:21': 'My Lord! Save',
+    '28:22': 'It may be',
     '28:24': 'My Lord! Truly',
+    '29:30': 'My Lord! Give',
+    '40:7': 'Our Lord! You',
+    '43:13': 'Glory to Him',
+    '46:15': 'My Lord! Grant',
     '59:10': 'Our Lord! Forgive',
+    '60:4': 'Our Lord! In',
+    '66:8': 'Our Lord! Keep',
+    '66:11': 'My Lord! Build',
   },
   'English Transliteration': {
+    '2:32': 'subhanaka la AAilma',
+    '2:126': 'rabbi ijAAal hatha',
     '2:127': 'rabbana taqabbal',
+    '2:156': 'inna lillahi wainna',
     '2:201': 'rabbana atina',
+    '2:250': 'rabbana afrigh AAalayna',
+    '2:285': 'samiAAna waataAAna ghufranaka',
     '2:286': 'rabbana la tuakhithna',
+    '3:16': 'rabbana innana amanna',
+    '3:26': 'allahumma malika almulki',
     '3:38': 'rabbi hab',
+    '3:191': 'rabbana ma khalaqta',
+    '5:25': 'rabbi innee la',
+    '5:83': 'rabbana amanna faoktubna',
+    '5:114': 'allahumma rabbana anzil',
+    '6:162': 'inna salatee wanusukee',
     '7:23': 'rabbana thalamna',
+    '7:43': 'alhamdu lillahi allathee',
+    '7:89': 'rabbana iftah baynana',
     '7:126': 'rabbana afrigh',
+    '7:151': 'rabbi ighfir lee',
+    '7:155': 'rabbi law shita',
+    '10:85': 'rabbana la tajAAalna',
+    '11:47': 'rabbi innee aAAoothu',
+    '11:88': 'wama tawfeeqee illa',
+    '12:83': 'AAasa Allahu an',
+    '12:86': 'innama ashkoo baththee',
+    '14:35': 'rabbi ijAAal hatha',
     '17:24': 'rabbi irhamhuma',
+    '17:80': 'rabbi adkhilnee mudkhala',
     '18:10': 'rabbana atina',
+    '18:24': 'AAasa an yahdiyani',
+    '19:4': 'rabbi innee wahana',
     '20:25': 'rabbi ishrah',
     '20:114': 'rabbi zidnee',
     '21:87': 'la ilaha illa',
+    '21:89': 'rabbi la tatharnee',
+    '21:112': 'rabbi ohkum bialhaqqi',
+    '23:29': 'rabbi anzilnee munzalan',
+    '23:93': 'rabbi imma turiyannee',
     '23:97': 'rabbi aAAoothu',
     '23:118': 'rabbi ighfir',
+    '25:65': 'rabbana isrif AAanna',
     '25:74': 'rabbana hab',
+    '27:15': 'alhamdu lillahi allathee',
     '27:19': 'rabbi awziAAnee',
+    '27:40': 'hatha min fadli',
+    '28:16': 'rabbi innee thalamtu',
+    '28:17': 'rabbi bima anAAamta',
     '28:21': 'rabbi najjinee',
+    '28:22': 'AAasa rabbee an',
     '28:24': 'rabbi innee',
+    '29:30': 'rabbi onsurnee AAala',
+    '40:7': 'rabbana wasiAAta kulla',
+    '43:13': 'subhana allathee sakhkhara',
+    '46:15': 'rabbi awziAAnee an',
     '59:10': 'rabbana ighfir',
+    '60:4': 'rabbana AAalayka tawakkalna',
+    '66:8': 'rabbana atmim lana',
+    '66:11': 'rabbi ibni lee',
   },
   'Farooq Khan (Hindi)': {
+    '2:32': 'पाक और महिमावान',
+    '2:126': 'ऐ मेरे रब!',
     '2:127': 'ऐ हमारे रब! हमारी',
+    '2:156': 'निस्संदेह हम अल्लाह',
     '2:201': 'हमारे रब! हमें',
+    '2:250': 'ऐ हमारे रब!',
+    '2:285': 'हमने सुना और',
     '2:286': 'हमारे रब! यदि',
+    '3:16': 'हमारे रब हम',
+    '3:26': 'ऐ अल्लाह, राज्य',
     '3:38': 'मेरे रब! मुझे',
+    '3:191': 'हमारे रब! तूने',
+    '5:25': 'मेरे रब! मेरा',
+    '5:83': 'हमारे रब! हम',
+    '5:114': 'ऐ अल्लाह, हमारे',
+    '6:162': 'मेरी नमाज़ और',
     '7:23': 'हमारे रब! हमने',
+    '7:43': 'प्रशंसा अल्लाह के',
+    '7:89': 'हमारे रब, हमारे',
     '7:126': 'हमारे रब! हमपर',
+    '7:151': 'मेरे रब! मुझे',
+    '7:155': 'मेर रब! यदि',
+    '10:85': 'ऐ हमारे रब!',
+    '11:47': 'मेरे रब! मैं',
+    '11:88': 'मेरा काम बनना',
+    '12:83': 'बहुत सम्भव है',
+    '12:86': 'मैं तो अपनी',
+    '14:35': 'मेरे रब! इस',
     '17:24': 'मेरे रब! जिस',
+    '17:80': 'मेरे रब! तू',
     '18:10': 'हमारे रब! हमें',
+    '18:24': 'आशा है कि',
+    '19:4': 'मेरे रब! मेरी',
     '20:25': 'मेरे रब! मेरा',
     '20:114': 'मेरे रब, मुझे',
     '21:87': 'तेरे सिवा कोई',
+    '21:89': 'ऐ मेरे रब!',
+    '21:112': 'ऐ मेरे रब,',
+    '23:29': 'ऐ मेरे रब!',
+    '23:93': 'ऐ मेरे रब!',
     '23:97': 'ऐ मेरे रब! मैं',
     '23:118': 'मेरे रब! मुझे',
+    '25:65': '"ऐ हमारे रब!',
     '25:74': 'ऐ हमारे रब! हमें',
+    '27:15': 'सारी प्रशंसा अल्लाह',
     '27:19': 'मेरे रब! मुझे',
+    '27:40': 'यह मेरे रब',
+    '28:16': 'ऐ मेरे रब,',
+    '28:17': 'ऐ मेरे रब!',
     '28:21': 'ऐ मेरे रब! मुझे',
+    '28:22': 'आशा है, मेरा',
     '28:24': 'ऐ मेरे रब, जो',
+    '29:30': 'ऐ मेरे रब!',
+    '40:7': 'ऐ हमारे रब!',
+    '43:13': 'कितना महिमावान है',
+    '46:15': 'ऐ मेरे रब!',
     '59:10': 'ऐ हमारे रब! हमें',
+    '60:4': 'ऐ हमारे रब!',
+    '66:8': 'ऐ हमारे रब!',
+    '66:11': 'ऐ मेरे रब!',
   },
   'Fateh Jalandhry (Urdu)': {
+    '2:32': 'تو پاک ہے۔',
+    '2:126': 'اے پروردگار، اس',
     '2:127': 'اے پروردگار، ہم',
+    '2:156': 'ہم خدا ہی',
     '2:201': 'پروردگار ہم کو',
+    '2:250': 'اے پروردگار ہم',
+    '2:285': 'ہم نے (تیرا',
     '2:286': 'اے پروردگار اگر',
+    '3:16': 'اے پروردگار ہم',
+    '3:26': 'اے خدا (اے)',
     '3:38': 'پروردگار مجھے',
+    '3:191': 'اے پروردگار! تو',
+    '5:25': 'پروردگار میں اپنے',
+    '5:83': 'اے پروردگار ہم',
+    '5:114': 'اے ہمارے پروردگار!',
+    '6:162': 'میری نماز اور',
     '7:23': 'پروردگار ہم نے',
+    '7:43': 'خدا کا شکر',
+    '7:89': 'اے پروردگار ہم',
     '7:126': 'اے پروردگار ہم پر',
+    '7:151': 'اے میرے پروردگار',
+    '7:155': 'اے پروردگار تو',
+    '10:85': 'اے ہمارے پروردگار',
+    '11:47': 'پروردگار میں تجھ',
+    '11:88': 'اور (اس بارے میں)',
+    '12:83': 'عجب نہیں کہ',
+    '12:86': 'میں اپنے غم',
+    '14:35': 'میرے پروردگار اس',
     '17:24': 'اے پروردگار جیسا',
+    '17:80': 'اے پروردگار مجھے',
     '18:10': 'اے ہمارے پروردگار',
+    '18:24': 'امید ہے کہ میرا',
+    '19:4': 'اے میرے پروردگار میری',
     '20:25': 'میرے پروردگار (اس',
     '20:114': 'میرے پروردگار مجھے',
     '21:87': 'تیرے سوا کوئی',
+    '21:89': 'پروردگار مجھے اکیلا',
+    '21:112': 'اے میرے پروردگار',
+    '23:29': 'اے پروردگار ہم',
+    '23:93': 'اے پروردگار جس',
     '23:97': 'اے پروردگار! میں',
     '23:118': 'میرے پروردگار مجھے',
+    '25:65': 'اے پروردگار دوزخ',
     '25:74': 'اے پروردگار ہم کو',
+    '27:15': 'خدا کا شکر',
     '27:19': 'اے پروردگار! مجھے',
+    '27:40': 'یہ میرے پروردگار',
+    '28:16': 'اے پروردگار میں',
+    '28:17': 'اے پروردگار تو',
     '28:21': 'اے پروردگار مجھے',
+    '28:22': 'اُمید ہے کہ میرا',
     '28:24': 'پروردگار میں',
+    '29:30': 'اے میرے پروردگار',
+    '40:7': 'اے ہمارے پروردگار',
+    '43:13': 'وہ (ذات) پاک',
+    '46:15': 'اے میرے پروردگار',
     '59:10': 'اے پروردگار ہمارے',
+    '60:4': 'اے ہمارے پروردگار',
+    '66:8': 'اے پروردگار ہمارا',
+    '66:11': 'اے میرے پروردگار',
+  },
+};
+
+const _endings = {
+  'Saheeh International': {
+    '2:126': 'the Last Day.',
+    '7:43': 'with the truth.',
+    '7:156': 'back to You.',
+    '21:112': 'in truth.',
+    '28:16': 'forgive me',
+  },
+  'Muhammad M. Pickthall': {
+    '2:126': 'the Last Day',
+    '7:43': 'the Truth.',
+    '7:156': 'turned unto Thee.',
+    '21:112': 'with truth.',
+    '28:16': 'forgive me.',
+  },
+  'Hilali & Muhsin Khan': {
+    '2:126': 'the Last Day.',
+    '7:43': 'with the truth.',
+    '7:156': 'turned unto You.',
+    '21:112': 'in truth!',
+    '28:16': 'forgive me.',
+  },
+  'English Transliteration': {
+    '2:126': 'waalyawmi alakhiri',
+    '7:43': 'rabbina bialhaqqi',
+    '7:156': 'hudna ilayka',
+    '21:112': 'ohkum bialhaqqi',
+    '28:16': 'faighfir lee',
+  },
+  'Farooq Khan (Hindi)': {
+    '2:126': 'ईमान लाएँ।',
+    '7:43': 'लेकर आए थे।',
+    '7:156': 'उन्मुख हुए।',
+    '21:112': 'कर दे!',
+    '28:16': 'क्षमा कर दे।',
+  },
+  'Fateh Jalandhry (Urdu)': {
+    '2:126': 'میوے عطا کر',
+    '7:43': 'لے کر آئے تھے',
+    '7:156': 'رجوع ہوچکے۔',
+    '21:112': 'فیصلہ کردے۔',
+    '28:16': 'مجھے بخش دے',
   },
 };

@@ -27,12 +27,18 @@ void main() {
         await TranslationManager.loadSource(source);
       }
       final ids = <String>{};
+      final ranges = <String>{};
+      final titles = <String>{};
+      final ayahs = <(int, int)>{};
       for (final topic in DuaTopic.values) {
         for (final dua in topic.duas) {
           expect(ids.add(dua.id), isTrue, reason: dua.id);
+          expect(ranges.add(dua.reference), isTrue, reason: dua.reference);
+          expect(titles.add(dua.title), isTrue, reason: dua.title);
           expect(dua.first, inInclusiveRange(1, dua.last));
           expect(dua.last, lessThanOrEqualTo(quranAyahCounts[dua.surah - 1]));
           for (var n = dua.first; n <= dua.last; n++) {
+            ayahs.add((dua.surah, n));
             for (final edition in MushafEdition.all) {
               final page = PageAyahIndex.pageOfAyah(
                 dua.surah,
@@ -55,6 +61,37 @@ void main() {
           }
         }
       }
+      expect(ranges, hasLength(139));
+      expect(ayahs, hasLength(256));
+      expect(
+        ids,
+        containsAll([
+          '1:5',
+          '3:8',
+          '18:10',
+          '20:114',
+          '20:25',
+          '2:286',
+          '28:24',
+          '7:126',
+          '17:24',
+          '25:74',
+          '3:38',
+          '14:40',
+          '7:23',
+          '21:87',
+          '23:118',
+          '59:10',
+          '113:1',
+          '114:1',
+          '23:97',
+          '28:21',
+          '2:201',
+          '27:19',
+          '2:127',
+          '26:83',
+        ]),
+      );
     },
   );
 
@@ -64,7 +101,7 @@ void main() {
       final excerpts = DuaTopic.values
           .expand((t) => t.duas)
           .where((d) => d.isExcerpt);
-      expect(excerpts, hasLength(18));
+      expect(excerpts, hasLength(66));
       for (final source in TranslationManager.sources.keys) {
         await TranslationManager.loadSource(source);
         for (final dua in excerpts) {
@@ -73,7 +110,7 @@ void main() {
           final text = dua.translatedExcerpt(source, full);
           expect(text, isNotNull, reason: reason);
           expect(text!.keys, [
-            for (int n = dua.first; n <= dua.last; n++) n,
+            for (int n = dua.excerptFirst; n <= dua.excerptLast; n++) n,
           ], reason: reason);
           for (final entry in text.entries) {
             final verse = full[entry.key]!;
@@ -81,11 +118,17 @@ void main() {
             expect(words, isNotEmpty, reason: reason);
             expect(verse, contains(words), reason: reason);
             final start = verse.indexOf(words);
-            // A partial first ayah starts on a word boundary. Continuations
-            // have no editorial omissions or additional wording.
-            if (entry.key == dua.first) {
+            if (dua.start == null) {
+              expect(words, verse, reason: reason);
+              continue;
+            }
+            if (entry.key == dua.excerptFirst) {
               expect(start, greaterThan(0), reason: reason);
-              expect([' ', '"'], contains(verse[start - 1]), reason: reason);
+              expect(
+                [' ', '"', "'"],
+                contains(verse[start - 1]),
+                reason: reason,
+              );
             } else {
               expect(
                 ['', '"'],
@@ -93,13 +136,14 @@ void main() {
                 reason: reason,
               );
             }
-            expect(
-              ['', '"', '" -'],
-              contains(verse.substring(start + words.length)),
-              reason: reason,
-            );
+            final tail = verse.substring(start + words.length);
+            if (entry.key == dua.excerptLast && dua.stop != null) {
+              expect(tail, isNotEmpty, reason: reason);
+              expect(tail, matches(RegExp(r'^[ ,"،]')), reason: reason);
+            } else {
+              expect(['', '"', '" -', "' \""], contains(tail), reason: reason);
+            }
             expect('"'.allMatches(words).length.isEven, isTrue, reason: reason);
-            expect(words.endsWith('"'), isFalse, reason: reason);
           }
 
           if (dua.id == '2:286' && source == 'Saheeh International') {
@@ -119,7 +163,7 @@ void main() {
   );
 
   test('a missing or ambiguous boundary never guesses at a translation', () {
-    const dua = QuranDua.excerpt('Growth in knowledge', 20, 114, 15);
+    const dua = QuranDua('Growth in knowledge', 20, 114, start: (15, 'رب'));
     const source = 'Saheeh International';
     expect(
       dua.translatedExcerpt('New source', {114: 'My Lord, increase'}),
@@ -132,11 +176,87 @@ void main() {
       }),
       isNull,
     );
-    const multiple = QuranDua.excerpt('Refuge from devils', 23, 97, 2, 98);
+    const multiple = QuranDua(
+      'Refuge from devils',
+      23,
+      97,
+      last: 98,
+      start: (2, 'رب'),
+    );
     expect(
       multiple.translatedExcerpt(source, {97: 'And say, "My Lord, I seek'}),
       isNull,
     );
+    final prayer = DuaTopic.forgiveness.duas.singleWhere(
+      (d) => d.id == '28:16',
+    );
+    for (final tail in [
+      'truncated',
+      'forgive me, forgive me.',
+      'forgive men.',
+    ]) {
+      expect(
+        prayer.translatedExcerpt(source, {
+          16: 'He said, "My Lord, indeed $tail',
+        }),
+        isNull,
+      );
+    }
+    expect(() => prayer.excerptAyah(16, 'قَالَ رَبِّ'), throwsFormatException);
+  });
+
+  test('requests end before the response in the same ayah', () async {
+    const source = 'Saheeh International';
+    await TranslationManager.loadSource(source);
+    final all = DuaTopic.values.expand((t) => t.duas);
+    for (final (id, end) in [
+      ('2:126', 'and the Last Day.'),
+      ('7:43', 'with the truth.'),
+      ('7:155', 'we have turned back to You.'),
+      ('21:112', 'in truth.'),
+      ('28:16', 'so forgive me'),
+    ]) {
+      final prayer = all.singleWhere((d) => d.id == id);
+      final full = TranslationManager.getSurah(prayer.surah, source: source);
+      final last = prayer.excerptLast;
+      final excerpt = prayer.translatedExcerpt(source, full)!;
+      expect(excerpt[last], endsWith(end), reason: id);
+      expect(full[last], isNot(endsWith(end)), reason: id);
+    }
+  });
+
+  testWidgets('favourites sharing a starting ayah are independent', (t) async {
+    SharedPreferences.setMockInitialValues({
+      'quran_duas.favourite.2:127': true,
+    });
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppPalette.emerald.toThemeData(),
+        home: const DuasPage(mushaf: 'madani'),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> tap(Finder finder) async {
+      await t.ensureVisible(finder);
+      await t.pumpAndSettle();
+      await t.tap(finder);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.text('Goodness').first);
+    final original = find.byTooltip(
+      'Remove Acceptance of our efforts from favourites',
+    );
+    expect(original, findsOneWidget);
+    final longer = DuaTopic.goodness.duas.singleWhere((d) => d.last == 129);
+    await tap(find.byTooltip('Add ${longer.title} to favourites'));
+    await tap(original);
+    await tap(find.text('Favourites').first);
+    expect(find.text(longer.title), findsOneWidget);
+    expect(find.text('Acceptance of our efforts'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('quran_duas.favourite.2:127-129'), isTrue);
+    expect(prefs.containsKey('quran_duas.favourite.2:127'), isFalse);
   });
 
   testWidgets(
@@ -196,7 +316,7 @@ void main() {
   );
 
   testWidgets(
-    'the dua list keeps its place and the last topic stays reachable on rotation',
+    'the dua list keeps its place and topics stay reachable on rotation',
     (t) async {
       SharedPreferences.setMockInitialValues({
         'quran_duas.favourite.1:5': 'damaged entry',
@@ -231,15 +351,17 @@ void main() {
       t.view.physicalSize = const Size(844, 390);
       await t.pumpAndSettle();
       expect(position().pixels, closeTo(oldPosition, 1));
-      final topic = find.text('Goodness').first;
+      final topic = find.text('Reflection').first;
+      await t.ensureVisible(topic);
+      await t.pumpAndSettle();
       expect(topic.hitTestable(), findsOneWidget);
       await t.tap(topic);
       await t.pumpAndSettle();
       expect(position().pixels, 0);
-      expect(find.text('Good in this life and the next'), findsOneWidget);
+      expect(find.text('Reflecting on the Quran'), findsOneWidget);
       t.view.physicalSize = const Size(390, 844);
       await t.pumpAndSettle();
-      expect(find.text('Good in this life and the next'), findsOneWidget);
+      expect(find.text('Reflecting on the Quran'), findsOneWidget);
       expect(find.text('The straight path'), findsNothing);
       expect(t.takeException(), isNull);
     },
@@ -277,7 +399,7 @@ void main() {
               if (call.arguments['arguments'][0] == 20)
                 [114, full]
               else
-                for (var i = 5; i <= 8; i++) [i, 'Arabic fixture $i'],
+                for (var i = 1; i <= 9; i++) [i, 'Arabic fixture $i'],
             ],
           };
         }
@@ -362,6 +484,15 @@ void main() {
       await tap('Open');
       await tap('The straight path');
       expect(find.textContaining('References count Bismillah'), findsOneWidget);
+      expect(find.textContaining('· 1:5–7'), findsOneWidget);
+      expect(find.text('Arabic fixture 1'), findsNothing);
+      await tap('Full ayahs');
+      expect(find.textContaining('· 1:1–7'), findsOneWidget);
+      expect(find.text('Arabic fixture 1'), findsOneWidget);
+      await tap('Read in context');
+      expect(result, (1, 1));
+      await tap('Open');
+      await tap('The straight path');
       for (var i = 5; i <= 7; i++) {
         final arabic = t.widget<Text>(find.text('Arabic fixture $i'));
         expect(arabic.style!.fontFamily, 'IndoPak');

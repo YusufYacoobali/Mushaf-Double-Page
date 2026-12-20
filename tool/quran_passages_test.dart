@@ -38,17 +38,24 @@ void main() {
 
   test('each prayer is the exact reviewed span in both Arabic scripts', () {
     final duas = DuaTopic.values.expand((t) => t.duas).toList();
-    expect(duas, hasLength(24));
+    expect(duas, hasLength(139));
     final scripts = data['duas'] as List;
     expect(scripts, hasLength(2));
     for (final expected in scripts.cast<Map<String, dynamic>>()) {
-      expect(expected.keys.toSet(), duas.map((d) => d.id).toSet());
+      expect(expected.keys.toSet(), duas.map((d) => d.reference).toSet());
       for (final d in duas) {
-        final record = expected[d.id] as List;
+        final record = expected[d.reference] as List;
         final full = (record[1] as List).cast<String>();
-        expect(d.firstWord, record.first, reason: d.id);
+        expect(d.excerptFirst, record.first, reason: d.id);
         expect(d.last - d.first + 1, full.length, reason: d.id);
-        expect(d.prayerStart(full.first), record[2], reason: d.id);
+        expect(
+          [
+            for (var n = d.excerptFirst; n <= d.excerptLast; n++)
+              d.excerptAyah(n, full[n - d.first]),
+          ],
+          record[2],
+          reason: d.reference,
+        );
       }
     }
   });

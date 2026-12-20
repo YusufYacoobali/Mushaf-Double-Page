@@ -2,24 +2,31 @@
 
 ## Dua selection
 
-The 24 selections span 40 ayahs. The review used both bundled Arabic databases
-(`assets/arabic-text/uthmani.db` and `indopak.db`) with the surrounding passage
-in Saheeh International (`assets/translations/en.sahih.txt`). The table records
-who is praying or what is being asked. Its descriptions are editorial notes.
-This source check carries no independent scholarly endorsement.
+The catalogue has 139 distinct ranges across 256 ayahs. The 101 topic
+cards in the October 2026 Quran.com collection can each point to several
+passages and can share passages. The app lists each range once, grouped under
+nine local headings. Titles describe the reading. Some passages are stories,
+praise, instructions or reflections. They are included in context and carry
+no claim of a particular devotional benefit or scholarly endorsement.
 
-Six selections use whole ayahs. For the other 18, **Dua excerpt** begins at
-the numbered word of the first ayah, counting from one and skipping standalone
-signs. It runs through the end of the last ayah. No words are spliced together.
-Marks are retained even where they reflect recitation joined to the preceding
-word. **Dua excerpt** also shows the corresponding part of the selected
-translation or transliteration. A unique opening in each named source locates
-the prayer within its first ayah. The remaining ayahs are included in full.
-No translated wording is generated. If the expected opening is missing or
-ambiguous, the reader can still use **Full ayah** to see the complete passage
-and its translation, including any narrative. **Read in context** opens the
-passage in the reader. See [Dua source checks](dua-sources.md) for the
-cross-checks and limitations.
+The [review table](../tool/dua_passages.csv) covers all 139 ranges. Its
+first three columns describe **Full ayah** or **Full ayahs**. The remaining
+columns specify the first and last ayahs and words for **Dua excerpt**.
+Positions start at one and skip standalone signs. An empty last word means
+to read to the end of that ayah. All intermediate ayahs stay intact.
+
+There are 66 excerpts and 73 readings shown in full. The reader quotes the
+original Arabic continuously in either script. Translation markers locate
+the corresponding text separately in each edition. If a marker is missing or
+ambiguous the complete translation remains available in the full view.
+**Read in context** opens the first ayah of the visible selection.
+
+### Original selections
+
+The original 24 readings keep their existing favourite IDs. Four now open
+as the shorter selection inside a wider passage. The full ranges for 1:5–7,
+3:8, 2:127 and 26:83 are 1:1–7, 3:8–9, 2:127–128 and 26:78–85 respectively.
+2:127–129 also has its own entry including the prayer for a messenger.
 
 | Passage | Start | Context checked |
 | --- | --- | --- |
@@ -48,9 +55,20 @@ cross-checks and limitations.
 | 2:127 | 8 | Ibrahim and Ismail ask for acceptance. The next ayah introduces dual forms specific to the two speakers. |
 | 26:83 | Whole | Ibrahim asks for judgment and to join the righteous. |
 
-The selection avoids detaching the dependent clause about Ayyub in 21:83
-and generalising the reference to Pharaoh in 66:11. Their replacements
-28:21 and 26:83 use their own reference IDs for favourites.
+### Additional context checks
+
+- 2:126, 7:43, 7:156 and 28:16 end the excerpt before a response or
+  change of speaker. In 21:112 the excerpt stops after the request for judgement.
+- 21:83 and 54:10 keep the introductory wording with the dependent clause.
+  21:83–84 separately includes the answer. 38:41 stays whole within 38:41–44.
+- 66:11 identifies the speaker as Pharaoh’s wife. 23:28–29 opens at the
+  request for a blessed landing in 23:29. 3:52–53 opens at the prayer of
+  the disciples in 3:53.
+- The separate readings 2:285 and 2:285–286, 21:83 and 21:83–84, 21:85 and
+  21:85–86 each have independent favourites. The same applies to the two
+  ranges starting at 2:127.
+
+See [Dua source checks](dua-sources.md) for the comparisons and limitations.
 
 ## Similar ayahs
 
