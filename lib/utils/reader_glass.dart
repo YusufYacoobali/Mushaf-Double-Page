@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'preference_write.dart';
+
 /// Only the tint of glass displayed over a Quran page is adjustable.
 /// Increase Contrast remembers its own adjustment.
 abstract final class ReaderGlass {
@@ -26,9 +28,8 @@ abstract final class ReaderGlass {
   }
 
   static Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    _opacity.value = _validated(prefs.get(key));
-    _contrast.value = _validated(prefs.get(_contrastKey));
+    _opacity.value = _validated(await readReaderPreference(key));
+    _contrast.value = _validated(await readReaderPreference(_contrastKey));
   }
 
   static Future<void> setOpacity(
@@ -37,10 +38,14 @@ abstract final class ReaderGlass {
   }) async {
     final next = _validated(value);
     final setting = highContrast ? _contrast : _opacity;
-    setting.value = next;
     final prefs = await SharedPreferences.getInstance();
-    if (setting.value == next) {
-      await prefs.setDouble(highContrast ? _contrastKey : key, next);
+    final name = highContrast ? _contrastKey : key;
+    setting.value = next;
+    try {
+      await saveReaderPreference(prefs, name, next, prefs.setDouble);
+    } catch (_) {
+      if (setting.value == next) setting.value = _validated(prefs.get(name));
+      rethrow;
     }
   }
 }

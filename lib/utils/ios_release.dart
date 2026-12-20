@@ -11,7 +11,7 @@ class IosRelease {
   static const _channel = MethodChannel('mushaf_two_page/device');
   // Android's Play versionCode can differ. Supply --dart-define=IOS_RELEASE=2.0.0+38
   // if rebuilding this revision against another App Store build.
-  static const _source = IosRelease._('2.0.0', '37');
+  static const _source = IosRelease._('2.0.0', '38');
   static final _format = RegExp(r'^(\d+(?:\.\d+){0,2})\+(\d+(?:\.\d+){0,2})$');
 
   static IosRelease? _parse(String? value) {

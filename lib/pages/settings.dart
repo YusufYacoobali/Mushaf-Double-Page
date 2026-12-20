@@ -467,15 +467,21 @@ class _SettingsState extends State<Settings> {
     );
   }
 
-  Future<void> _saveSetting(Future<void> write, VoidCallback apply) async {
+  bool _showingSaveError = false;
+
+  Future<void> _saveSetting(Future<void> write, [VoidCallback? apply]) async {
     try {
       await write;
-      if (mounted) setState(apply);
+      if (mounted && apply != null) setState(apply);
     } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save that setting.')),
-      );
+      if (!mounted || _showingSaveError) return;
+      _showingSaveError = true;
+      await ScaffoldMessenger.of(context)
+          .showSnackBar(
+            const SnackBar(content: Text('Could not save that setting.')),
+          )
+          .closed;
+      _showingSaveError = false;
     }
   }
 
@@ -486,7 +492,7 @@ class _SettingsState extends State<Settings> {
   }) {
     final contrast = MediaQuery.highContrastOf(context);
     void setOpacity(double value) =>
-        ReaderGlass.setOpacity(value, highContrast: contrast);
+        _saveSetting(ReaderGlass.setOpacity(value, highContrast: contrast));
     Widget image = Image.asset(
       MushafEdition.of(selectedMushaf).preview,
       fit: BoxFit.cover,

@@ -14,7 +14,7 @@ void main() {
   const channel = MethodChannel('mushaf_two_page/device');
   const source = String.fromEnvironment(
     'IOS_RELEASE',
-    defaultValue: '2.0.0+37',
+    defaultValue: '2.0.0+38',
   );
 
   setUp(() => SharedPreferences.setMockInitialValues({}));

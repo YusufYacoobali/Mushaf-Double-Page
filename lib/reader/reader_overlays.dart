@@ -2,8 +2,11 @@ part of 'reader_screen.dart';
 
 extension _ReaderOverlays on _MyPDFViewerState {
   Future<void> _playAyah(int surah, int ayah) async {
-    final activePlan = _audio.plan;
+    // A stopped or completed plan remains available for replay, but the
+    // reader should follow the latest reciter choice for a new selection.
+    final activePlan = _audio.hasActivePlayback ? _audio.plan : null;
     final saved = activePlan == null ? await AudioPreferences.load() : null;
+    if (!mounted) return;
     final reciter =
         activePlan?.reciter ??
         quranReciters.firstWhere(

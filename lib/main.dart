@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app.dart';
+import 'logic/mushaf_installer.dart';
 import 'logic/quran_audio_handler.dart';
 import 'utils/deferred_reminders.dart';
 import 'utils/reminder_notifications.dart';
@@ -19,6 +20,7 @@ void main() {
   // On iOS 27 its plugin initialization can wait indefinitely for a scene or
   // permissions; previously this trapped the app on the launch storyboard.
   runApp(const MyApp());
+  unawaited(MushafInstaller.cleanupInterruptedDownloads());
   unawaited(_initBackgroundAudio());
   scheduleDeferredReminders(ReminderNotifications.initialize);
 }

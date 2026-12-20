@@ -98,6 +98,15 @@ enum LocalMushaf { missing, damaged, ready }
 
 /// Downloads an edition into staging, then swaps it into the reader's document directory.
 abstract final class MushafInstaller {
+  // The picker and startup recovery can inspect an edition concurrently.
+  // Never classify a ZIP or staging folder in use as an abandoned download.
+  static final _installs = <String, Future<void>>{};
+
+  static Future<Directory> _pages(MushafEdition edition) async {
+    final root = await getApplicationDocumentsDirectory();
+    return Directory('${root.path}/${edition.id}');
+  }
+
   static Future<void> ensureMushafDownloaded(
     String mushaf,
     int version, {
@@ -105,8 +114,27 @@ abstract final class MushafInstaller {
     bool repair = false,
   }) async {
     final edition = MushafEdition.of(mushaf);
+    final pages = await _pages(edition);
+    return _installs.putIfAbsent(
+      pages.path,
+      () =>
+          _ensure(edition, pages, version, onProgress, repair).whenComplete(() {
+            _installs.remove(pages.path);
+          }),
+    );
+  }
+
+  static Future<void> _ensure(
+    MushafEdition edition,
+    Directory pages,
+    int version,
+    MushafProgressCallback? onProgress,
+    bool repair,
+  ) async {
+    final mushaf = edition.id;
     onProgress?.call(const MushafDownloadProgress('Checking local Mushaf'));
-    if (!repair && await localState(edition) == LocalMushaf.ready) return;
+    final state = await _check(edition, pages);
+    if (!repair && state == LocalMushaf.ready) return;
 
     onProgress?.call(const MushafDownloadProgress('Downloading Mushaf', 0));
     final zipFile = await downloadMushafZip(mushaf, onProgress: onProgress);
@@ -114,7 +142,7 @@ abstract final class MushafInstaller {
 
     try {
       onProgress?.call(const MushafDownloadProgress('Checking download'));
-      await verifyDownload(zipFile, MushafEdition.of(mushaf));
+      await verifyDownload(zipFile, edition);
       onProgress?.call(const MushafDownloadProgress('Preparing pages', 0));
       pending = await unzipMushaf(zipFile, mushaf, onProgress: onProgress);
 
@@ -125,10 +153,8 @@ abstract final class MushafInstaller {
 
       onProgress?.call(const MushafDownloadProgress('Opening Mushaf', 1));
     } finally {
-      if (await zipFile.exists()) await zipFile.delete();
-      if (pending != null && await pending.exists()) {
-        await pending.delete(recursive: true);
-      }
+      await _discard(zipFile);
+      if (pending != null) await _discard(pending);
     }
   }
 
@@ -167,28 +193,75 @@ abstract final class MushafInstaller {
 
   static Future<bool> isMushafAvailable(String mushaf) async {
     final edition = MushafEdition.of(mushaf);
-    final dir = await getApplicationDocumentsDirectory();
-    return _valid(Directory('${dir.path}/${edition.id}'), edition.fileCount);
+    return _valid(await _pages(edition), edition.fileCount);
   }
 
-  // A picker refresh and a tap can overlap. Only one check may move a backup.
-  static final _checks = <String, Future<LocalMushaf>>{};
-  static Future<LocalMushaf> localState(MushafEdition edition) async {
-    final root = await getApplicationDocumentsDirectory();
-    final pages = Directory('${root.path}/${edition.id}');
-    return _checks.putIfAbsent(
-      pages.path,
-      () => _inspect(edition, pages).whenComplete(() {
-        _checks.remove(pages.path);
-      }),
-    );
+  static Future<void> _discard(FileSystemEntity item) async {
+    try {
+      if (await item.exists()) await item.delete(recursive: item is Directory);
+    } on FileSystemException {
+      // Cleanup must not block opening a good copy. Retry on the next launch.
+    }
   }
+
+  /// An interrupted download may belong to an edition the reader never opens.
+  /// Check only known leftovers, without walking every installed book.
+  static Future<void> cleanupInterruptedDownloads() async {
+    try {
+      final root = await getApplicationDocumentsDirectory();
+      final paths = await root
+          .list(followLinks: false)
+          .map((e) => e.path)
+          .toSet();
+      for (final edition in MushafEdition.all) {
+        final id = edition.id;
+        final pages = '${root.path}/$id';
+        if (_installs.containsKey(pages)) continue;
+        if (paths.contains('${root.path}/quran_$id.zip') ||
+            paths.contains('${pages}_pending') ||
+            paths.contains('${pages}_backup')) {
+          try {
+            await _check(edition, Directory(pages));
+          } catch (_) {
+            // An inaccessible edition should not prevent cleaning the others.
+          }
+        }
+      }
+    } catch (_) {
+      // Documents may be temporarily inaccessible during startup.
+    }
+  }
+
+  static Future<LocalMushaf> localState(MushafEdition edition) async {
+    final pages = await _pages(edition);
+    final install = _installs[pages.path];
+    if (install != null) {
+      try {
+        await install;
+        return LocalMushaf.ready;
+      } catch (_) {
+        // A failed repair can leave a usable previous copy.
+      }
+    }
+    return _check(edition, pages);
+  }
+
+  // Only one check may move a backup. Repairs also join any pending check.
+  static final _checks = <String, Future<LocalMushaf>>{};
+  static Future<LocalMushaf> _check(MushafEdition edition, Directory pages) =>
+      _checks.putIfAbsent(
+        pages.path,
+        () => _inspect(edition, pages).whenComplete(() {
+          _checks.remove(pages.path);
+        }),
+      );
 
   static Future<LocalMushaf> _inspect(
     MushafEdition edition,
     Directory pages,
   ) async {
     final id = edition.id;
+    await _discard(File('${pages.parent.path}/quran_$id.zip'));
     final backup = Directory('${pages.path}_backup');
     final pending = Directory('${pages.path}_pending');
     final current = await isMushafUpToDate(id, edition.version);
@@ -203,13 +276,23 @@ abstract final class MushafInstaller {
     // covers process death after the swap but before updating preferences.
     Future<bool> stamped(Directory d) async {
       final marker = File('${d.path}/.edition');
-      return await marker.exists() &&
-          await marker.readAsString() == edition.sha256;
+      try {
+        return await marker.exists() &&
+            await marker.length() == edition.sha256.length &&
+            await marker.readAsString() == edition.sha256;
+      } on FileSystemException {
+        // An unreadable marker cannot prove a complete installation.
+        return false;
+      } on FormatException {
+        return false;
+      }
     }
 
     if (live &&
         (current || await stamped(pages)) &&
         await _valid(pages, count)) {
+      if (hasPending) await _discard(pending);
+      if (hasBackup) await _discard(backup);
       if (!current) await markMushafDownloaded(id, edition.version);
       return LocalMushaf.ready;
     }
@@ -218,6 +301,7 @@ abstract final class MushafInstaller {
       await markMushafDownloaded(id, edition.version);
       return LocalMushaf.ready;
     }
+    if (hasPending) await _discard(pending);
     if (hasBackup &&
         (current || await stamped(backup)) &&
         await _valid(backup, count)) {
@@ -228,7 +312,7 @@ abstract final class MushafInstaller {
       await markMushafDownloaded(id, edition.version);
       return LocalMushaf.ready;
     }
-    return live || hasBackup || hasPending || current
+    return live || hasBackup || current
         ? LocalMushaf.damaged
         : LocalMushaf.missing;
   }
@@ -285,7 +369,7 @@ abstract final class MushafInstaller {
     try {
       await task;
     } catch (_) {
-      if (await file.exists()) await file.delete();
+      await _discard(file);
       rethrow;
     } finally {
       await subscription.cancel();
@@ -488,10 +572,6 @@ abstract final class MushafInstaller {
     }
     QuranPageCache.evictDirectory(mushafDir);
     // Cleanup failure must never roll back a complete installation.
-    try {
-      if (await backupDir.exists()) await backupDir.delete(recursive: true);
-    } on FileSystemException {
-      // A later repair or explicit removal will clean up the backup.
-    }
+    await _discard(backupDir);
   }
 }

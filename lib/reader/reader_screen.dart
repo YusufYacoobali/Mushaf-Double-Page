@@ -73,6 +73,7 @@ class _MyPDFViewerState extends State<MyPDFViewer>
   ReaderPaging? _paging;
 
   bool _ready = false;
+  bool _showingSaveError = false;
   int _pageRevision = 0;
   bool _isIPad = false;
   StreamSubscription<dynamic>? _displayRegionSubscription;
@@ -287,14 +288,35 @@ class _MyPDFViewerState extends State<MyPDFViewer>
       }
       _recordSurahVisit(surah: surah);
     });
-    unawaited(
+    _saveReaderPreference(
       StorageManager.saveCurrentPage(
         page,
         maxPage: maxFilePage,
         mushaf: _mushaf,
       ),
+      'Could not save your reading position.',
     );
     if (recordActivity) unawaited(_recordProgress());
+  }
+
+  // Keep page turns and zoom responsive. Repeated taps must not queue warnings.
+  Future<void> _saveReaderPreference(Future<void> write, String message) async {
+    try {
+      await write;
+    } catch (_) {
+      if (!mounted || !_readerVisible || _showingSaveError) return;
+      _showingSaveError = true;
+      await ScaffoldMessenger.of(context)
+          .showSnackBar(
+            SnackBar(
+              content: Text(message),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 3),
+            ),
+          )
+          .closed;
+      _showingSaveError = false;
+    }
   }
 
   void _increaseScale() => _adjustScale(0.05);
@@ -308,15 +330,19 @@ class _MyPDFViewerState extends State<MyPDFViewer>
           QuranPageView.minPageScalePortrait,
           QuranPageView.maxPageScalePortrait,
         );
-        StorageManager.savePageScalePortrait(_pageScalePortrait);
       } else {
         _pageScaleLandscape = (_pageScaleLandscape + delta).clamp(
           QuranPageView.minPageScaleLandscape,
           QuranPageView.maxPageScaleLandscape,
         );
-        StorageManager.savePageScaleLandscape(_pageScaleLandscape);
       }
     });
+    _saveReaderPreference(
+      _singlePage
+          ? StorageManager.savePageScalePortrait(_pageScalePortrait)
+          : StorageManager.savePageScaleLandscape(_pageScaleLandscape),
+      'Could not save your zoom.',
+    );
   }
 
   MushafEdition get _edition => MushafEdition.of(_mushaf);

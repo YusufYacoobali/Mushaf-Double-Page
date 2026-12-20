@@ -11,6 +11,7 @@ import '../models/mushaf_edition.dart';
 import '../models/quran_audio.dart' show quranAyahCounts;
 import '../utils/cache.dart';
 import '../utils/page_ayah_index.dart';
+import '../utils/preference_write.dart';
 import '../utils/reader_glass.dart';
 import 'mushaf_installer.dart';
 
@@ -67,7 +68,7 @@ class StorageManager {
     final id = MushafEdition.of(mushaf ?? await getMushaf()).id;
     final prefs = await SharedPreferences.getInstance();
     final moved = prefs.get(_pageKey(id)) != page;
-    await prefs.setInt(_pageKey(id), page);
+    await saveReaderPreference(prefs, _pageKey(id), page, prefs.setInt);
     if (moved && prefs.containsKey(_originKey(id))) {
       await prefs.remove(_originKey(id));
     }
@@ -78,7 +79,7 @@ class StorageManager {
     final edition = MushafEdition.of(await getMushaf());
     // Only older builds saved a single file number for the original scans.
     final legacy = edition.includeCovers ? prefs.get(_kCurrentPageKey) : null;
-    final saved = prefs.get(_pageKey(edition.id));
+    final saved = await readReaderPreference(_pageKey(edition.id));
     final page = saved is int
         ? saved
         : legacy is int
@@ -423,79 +424,70 @@ class StorageManager {
   }
 
   static Future<bool> getDarkMode() async {
-    final prefs = await SharedPreferences.getInstance();
-    final value = prefs.get(_darkModeKey);
+    final value = await readReaderPreference(_darkModeKey);
     return value is bool ? value : false;
   }
 
-  static Future<void> saveDarkMode(bool value) async {
+  static Future<void> _saveBool(String key, bool value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_darkModeKey, value);
+    await saveReaderPreference(prefs, key, value, prefs.setBool);
   }
+
+  static Future<void> saveDarkMode(bool value) =>
+      _saveBool(_darkModeKey, value);
 
   static Future<bool> getAppDarkMode() async {
-    final prefs = await SharedPreferences.getInstance();
-    final value = prefs.get(_appDarkModeKey);
+    final value = await readReaderPreference(_appDarkModeKey);
     return value is bool ? value : false;
   }
 
-  static Future<void> saveAppDarkMode(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_appDarkModeKey, value);
-  }
+  static Future<void> saveAppDarkMode(bool value) =>
+      _saveBool(_appDarkModeKey, value);
 
   static Future<bool> getAyahHighlightingEnabled() async {
-    final prefs = await SharedPreferences.getInstance();
-    final value = prefs.get(_ayahHighlightingKey);
+    final value = await readReaderPreference(_ayahHighlightingKey);
     return value is bool ? value : true;
   }
 
-  static Future<void> saveAyahHighlightingEnabled(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_ayahHighlightingKey, value);
-  }
+  static Future<void> saveAyahHighlightingEnabled(bool value) =>
+      _saveBool(_ayahHighlightingKey, value);
 
   static Future<bool> getFitPortraitText() async {
-    final prefs = await SharedPreferences.getInstance();
-    final value = prefs.get('reader_fit_portrait_text');
+    final value = await readReaderPreference('reader_fit_portrait_text');
     return value is bool ? value : true;
   }
 
-  static Future<void> saveFitPortraitText(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('reader_fit_portrait_text', value);
-  }
+  static Future<void> saveFitPortraitText(bool value) =>
+      _saveBool('reader_fit_portrait_text', value);
 
   static Future<bool> getControlsArrowOnly() async {
-    final prefs = await SharedPreferences.getInstance();
-    final value = prefs.get('reader_controls_arrow_only');
+    final value = await readReaderPreference('reader_controls_arrow_only');
     return value is bool ? value : false;
   }
 
-  static Future<void> saveControlsArrowOnly(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('reader_controls_arrow_only', value);
-  }
+  static Future<void> saveControlsArrowOnly(bool value) =>
+      _saveBool('reader_controls_arrow_only', value);
 
   static Future<bool> getReaderWhiteBackground() async {
-    final prefs = await SharedPreferences.getInstance();
-    final value = prefs.get('reader_white_background');
+    final value = await readReaderPreference('reader_white_background');
     return value is bool ? value : false;
   }
 
-  static Future<void> saveReaderWhiteBackground(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('reader_white_background', value);
-  }
+  static Future<void> saveReaderWhiteBackground(bool value) =>
+      _saveBool('reader_white_background', value);
 
   static Future<void> savePageScalePortrait(double value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(_pageScalePortraitKey, value.clamp(0.7, 1.0));
+    await saveReaderPreference(
+      prefs,
+      _pageScalePortraitKey,
+      value.clamp(0.7, 1.0),
+      prefs.setDouble,
+    );
   }
 
   static Future<double> getPageScalePortrait() async {
-    final prefs = await SharedPreferences.getInstance();
-    final value = prefs.get(_pageScalePortraitKey);
+    final value = await readReaderPreference(_pageScalePortraitKey);
     return value is num && value.isFinite
         ? value.toDouble().clamp(0.7, 1.0)
         : defaultPageScale;
@@ -503,12 +495,16 @@ class StorageManager {
 
   static Future<void> savePageScaleLandscape(double value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(_pageScaleLandscapeKey, value.clamp(0.6, 1.0));
+    await saveReaderPreference(
+      prefs,
+      _pageScaleLandscapeKey,
+      value.clamp(0.6, 1.0),
+      prefs.setDouble,
+    );
   }
 
   static Future<double> getPageScaleLandscape() async {
-    final prefs = await SharedPreferences.getInstance();
-    final value = prefs.get(_pageScaleLandscapeKey);
+    final value = await readReaderPreference(_pageScaleLandscapeKey);
     return value is num && value.isFinite
         ? value.toDouble().clamp(0.6, 1.0)
         : defaultPageScale;

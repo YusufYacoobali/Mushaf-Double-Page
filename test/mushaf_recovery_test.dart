@@ -7,6 +7,7 @@ import 'package:mushaf_two_page/pages/settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mushaf_two_page/logic/mushaf_installer.dart';
 import 'package:mushaf_two_page/logic/storage_manager.dart';
 import 'package:mushaf_two_page/models/mushaf_edition.dart';
 import 'package:mushaf_two_page/pages/loading.dart';
@@ -51,10 +52,42 @@ void main() {
   });
 
   test(
+    'launch removes abandoned transfers even for inactive editions',
+    () async {
+      const inactive = 'indopak_tajweed';
+      writeTestMushaf(docs, id);
+      final zip = await File(
+        '${docs.path}/quran_$inactive.zip',
+      ).writeAsBytes([1]);
+      final partial = await Directory(
+        '${docs.path}/${inactive}_pending',
+      ).create();
+      await File('${partial.path}/1.webp').writeAsBytes(webpPixel);
+      final zipOnly = await File(
+        '${docs.path}/quran_madani_tajweed_15.zip',
+      ).create();
+      final unrelated = await File('${docs.path}/quran_notes.zip').create();
+
+      await MushafInstaller.cleanupInterruptedDownloads();
+      expect(await zip.exists(), isFalse);
+      expect(await zipOnly.exists(), isFalse);
+      expect(await partial.exists(), isFalse);
+      expect(await unrelated.exists(), isTrue);
+      expect(await StorageManager.localState(edition), LocalMushaf.ready);
+      expect(
+        await StorageManager.localState(MushafEdition.of(inactive)),
+        LocalMushaf.missing,
+      );
+    },
+  );
+
+  test(
     'a valid backup after an interrupted swap opens without a download',
     () async {
       final folder = writeTestMushaf(docs, id);
       await folder.rename('${folder.path}_backup');
+      final partial = await Directory('${folder.path}_pending').create();
+      await File('${partial.path}/.edition').writeAsBytes([0xff]);
       final messages = <String>[];
       await StorageManager.ensureMushafDownloaded(
         id,
@@ -63,6 +96,7 @@ void main() {
       );
       expect(messages, ['Checking local Mushaf']);
       expect(await StorageManager.isMushafAvailable(id), isTrue);
+      expect(await partial.exists(), isFalse);
     },
   );
 
@@ -71,13 +105,51 @@ void main() {
     () async {
       final folder = writeTestMushaf(docs, id);
       final pending = await folder.rename('${folder.path}_pending');
+      final archive = await File('${docs.path}/quran_$id.zip').create();
       await File('${pending.path}/.edition').writeAsString(edition.sha256);
       await folder.create();
+      await File('${folder.path}/.edition').writeAsBytes([0xff]);
       await File('${folder.path}/1.webp').writeAsBytes([1]);
       SharedPreferences.setMockInitialValues({});
+      final cleanup = MushafInstaller.cleanupInterruptedDownloads();
       expect(await StorageManager.localState(edition), LocalMushaf.ready);
+      await cleanup;
       expect(await StorageManager.isMushafUpToDate(id, 1), isTrue);
       expect(await pending.exists(), isFalse);
+      expect(await archive.exists(), isFalse);
+    },
+  );
+
+  test(
+    'a corrupt marker without a saved version still allows repair',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final folder = writeTestMushaf(docs, id);
+      final marker = await File(
+        '${folder.path}/.edition',
+      ).writeAsBytes(List.filled(edition.sha256.length, 0xff));
+      expect(await StorageManager.localState(edition), LocalMushaf.damaged);
+
+      // Stop before Firebase and supply the replacement locally.
+      final downloading = StateError('download started');
+      await expectLater(
+        StorageManager.ensureMushafDownloaded(
+          id,
+          edition.version,
+          onProgress: (status) {
+            if (status.message == 'Downloading Mushaf') throw downloading;
+          },
+        ),
+        throwsA(same(downloading)),
+      );
+      final staging = await Directory('${docs.path}/staging').create();
+      await StorageManager.installMushafDirectory(
+        writeTestMushaf(staging, id),
+        id,
+      );
+      expect(await marker.readAsString(), edition.sha256);
+      expect(await StorageManager.localState(edition), LocalMushaf.ready);
+      expect(await Directory('${folder.path}_backup').exists(), isFalse);
     },
   );
 
@@ -673,7 +745,10 @@ void main() {
   });
 
   testWidgets('damaged inactive copies are removable', (t) async {
-    await t.runAsync(() => Directory('${docs.path}/indopak_tajweed').create());
+    await t.runAsync(() async {
+      final folder = await Directory('${docs.path}/indopak_tajweed').create();
+      await File('${folder.path}/.edition').writeAsBytes([0xff]);
+    });
     await t.pumpWidget(const MaterialApp(home: MushafPicker(selected: id)));
     final first = find.byKey(const ValueKey('mushaf-indopak_tajweed'));
     await waitForWidget(
