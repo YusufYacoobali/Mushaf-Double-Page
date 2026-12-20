@@ -67,7 +67,6 @@ class ReaderLocation extends StatelessWidget {
         : 'Ayahs $first–$last';
     final ink = onWhite ? const Color(0xff302b26) : const Color(0xfff8f2e6);
     final gold = onWhite ? const Color(0xff765629) : const Color(0xffd5b886);
-    final number = edition.printedNumber(page);
 
     Widget side(String title, String caption, {bool right = false}) => Expanded(
       child: FittedBox(
@@ -109,7 +108,7 @@ class ReaderLocation extends StatelessWidget {
       child: Semantics(
         container: true,
         excludeSemantics: true,
-        label: '$name, $range, page $number, Juz $juz, quarter $quarter',
+        label: '$name, $range, Juz $juz, quarter $quarter',
         child: IgnorePointer(
           child: Center(
             child: ConstrainedBox(
@@ -119,26 +118,7 @@ class ReaderLocation extends StatelessWidget {
                   side(name, range),
                   CustomPaint(
                     painter: _PageMedallion(gold),
-                    child: SizedBox(
-                      width: 90,
-                      height: 58,
-                      child: Center(
-                        child: SizedBox(
-                          width: 32,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              '$number',
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                    size: const Size(90, 58),
                   ),
                   side('Juz $juz', 'Quarter $quarter of 4', right: true),
                 ],

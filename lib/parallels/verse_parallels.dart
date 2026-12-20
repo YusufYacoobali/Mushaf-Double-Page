@@ -236,7 +236,6 @@ class _VerseParallelsState extends State<VerseParallels> {
   );
 
   Widget _list(BuildContext context, List<_Entry> entries, double size) {
-    final palette = AppPalette.of(context);
     final compact = MediaQuery.sizeOf(context).height < 440;
     final width = MediaQuery.sizeOf(context).width - 32;
     final wide =
@@ -246,7 +245,7 @@ class _VerseParallelsState extends State<VerseParallels> {
     final lead = wide && entries.length > 2 ? 1 : 0;
     final columns = wide ? 2 : 1;
     final rows = lead + ((entries.length - lead) / columns).ceil();
-    final variants = entries.where((e) => e.next == null).length;
+    final hasVariants = entries.any((e) => e.next == null);
     Widget card(int i) {
       final entry = entries[i];
       return _card(
@@ -255,26 +254,16 @@ class _VerseParallelsState extends State<VerseParallels> {
         entry.next,
         size,
         _prompt ? entry.opening : null,
-        labelRepeat: variants > 0 && entry.spans.isEmpty,
+        labelRepeat: hasVariants && entry.spans.isEmpty,
       );
     }
 
     return ListView.builder(
       controller: _scroll,
       padding: EdgeInsets.fromLTRB(16, compact ? 0 : 8, 16, 32),
-      itemCount: rows + 2,
+      itemCount: rows + 1,
       itemBuilder: (_, i) {
         if (i == 0) return _instructions(context, entries, wide);
-        if (i == rows + 1) {
-          return Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Text(
-              '${variants > 2 ? 'Gold on ${reference(widget.start)} marks words that change in at least one match. Each match is compared with this ayah.\n' : ''}'
-              'Uthmani text checked against Tanzil. The app compares wording, ignoring vowel marks and pause signs. Meanings can differ.',
-              style: TextStyle(fontSize: 13, height: 1.5, color: palette.text),
-            ),
-          );
-        }
         final row = i - 1;
         final first = row < lead ? row : lead + (row - lead) * columns;
         return Padding(

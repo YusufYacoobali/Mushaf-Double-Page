@@ -70,6 +70,17 @@ void main() {
     for (final white in [false, true]) {
       await show(.70, white: white);
       expect(find.text('Juz 1'), findsOneWidget);
+      expect(find.text('1'), findsNothing);
+      expect(
+        find.bySemanticsLabel('Al-Fatiha, Ayahs 1–7, Juz 1, quarter 1'),
+        findsOneWidget,
+      );
+      final ornament = find.descendant(
+        of: find.byType(ReaderLocation),
+        matching: find.byType(CustomPaint),
+      );
+      expect(tester.getSize(ornament), const Size(90, 58));
+      expect(tester.getCenter(ornament).dx, 195);
       expect(find.text('Ayahs 1–7'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('Al-Fatiha')).dy,
