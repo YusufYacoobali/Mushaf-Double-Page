@@ -45,18 +45,12 @@ void main() {
         );
         final prompts = _draw(scope);
         final pages = {
-          for (var p = edition.firstAyahPage; p < edition.lastAyahPage; p++)
-            // Only 2:282 appears on this page and it continues, so there
-            // is no previous cue here that would keep the answer hidden.
-            if (edition.id != 'indopak_classic_11' || p != 101) p,
+          for (var p = edition.firstAyahPage; p < edition.lastAyahPage; p++) p,
         };
         expect(scope.availableTurns, pages.length);
         expect(scope.turnCount, pages.length);
         expect(prompts.map((p) => p.page), unorderedEquals(pages));
-        expect(
-          prompts.map((p) => p.verseAt(0)).toSet(),
-          hasLength(pages.length),
-        );
+        expect(scope.neededSurahs, isEmpty);
         for (final prompt in prompts) {
           final from = PageAyahIndex.ayahsForPage(
             prompt.page!,
@@ -67,7 +61,7 @@ void main() {
             mushaf: edition.id,
           ).first;
           final split = from.last == opening;
-          final cue = from[from.length - (split ? 2 : 1)];
+          final cue = from.last;
           if (prompt.nextPage != prompt.page! + 1 ||
               prompt.crossesPage != split ||
               prompt.verseAt(0) != (cue.surah, cue.ayah) ||
@@ -96,16 +90,14 @@ void main() {
     expect(pages(_scope(juz: {1}, surahs: {2})), pages(_scope(surahs: {1, 2})));
   });
 
-  test('a split turn gives only the previous complete ayah as cue', () {
+  test('a split turn continues the same ayah without any text database', () {
     final scope = _scope(mushaf: 'indopak_tajweed', surahs: {2});
     final turn = _draw(scope).singleWhere((q) => q.page == 6);
     expect(turn.crossesPage, isTrue);
-    expect(turn.verseAt(0), (2, 12));
+    expect(turn.verseAt(0), (2, 13));
     expect(turn.next, (2, 13));
     expect(turn.nextPage, 7);
-    final text = _text(scope);
-    text[2]!.remove(13);
-    expect(() => scope.prompts(text), throwsStateError);
+    expect(scope.prompts({}), hasLength(scope.count));
   });
 
   test('mixed rounds balance eligible types without duplicate starts', () {
@@ -138,18 +130,18 @@ void main() {
     );
     expect(scope.availableAyahs, 1);
     expect(scope.availableTurns, 3);
-    expect(scope.count, 3);
+    expect(scope.count, 4);
     for (var seed = 0; seed < 12; seed++) {
       final prompts = _draw(scope, seed);
       expect(prompts.singleWhere((p) => !p.isPageTurn).start, 1);
       expect(
         prompts.where((p) => p.isPageTurn).map((p) => p.start),
-        unorderedEquals([5, 10]),
+        unorderedEquals([2, 6, 11]),
       );
     }
     final onlyOne = _scope(
       mushaf: 'indopak_tajweed',
-      surahs: {99},
+      surahs: {98},
       following: 7,
       mode: QuizMode.mixed,
     );
@@ -159,19 +151,22 @@ void main() {
     expect(_draw(onlyOne), isEmpty);
   });
 
-  test('identical wording cannot give ambiguous cues or a one-mode mix', () {
+  test('repeated ayahs exclude audio prompts but never a printed turn', () {
     final scope = _scope(surahs: {2}, mode: QuizMode.mixed);
     final turns = _draw(_scope(surahs: {2}));
     final words = _text(scope);
     for (final turn in turns) {
       words[2]![turn.start] = 'لَا رَيْبَ';
     }
-    expect(scope.prompts(words), isEmpty);
-    final single = turns.first;
-    words[2]![single.start] = 'وَهُدًى';
     final mixed = scope.prompts(words, random: Random(2));
-    expect(mixed.where((p) => p.isPageTurn).single.start, single.start);
-    expect(mixed.map((p) => p.start).toSet().length, mixed.length);
-    expect(mixed.where((p) => words[2]![p.start] == 'لَا رَيْبَ'), isEmpty);
+    expect(
+      mixed.where((q) => q.isPageTurn).map((q) => q.page),
+      unorderedEquals(turns.map((q) => q.page)),
+    );
+    final regular = mixed.where((q) => !q.isPageTurn);
+    expect(regular, isNotEmpty);
+    expect(regular.where((q) => words[2]![q.start] == 'لَا رَيْبَ'), isEmpty);
+    words[2]!.updateAll((_, _) => 'لَا رَيْبَ');
+    expect(scope.prompts(words), isEmpty);
   });
 }

@@ -49,7 +49,9 @@ class _PracticeRoundState extends State<PracticeRound> {
 
   QuizPrompt get _current => _prompts[_index];
   bool get _complete => _index == _prompts.length;
-  QuizAudio? get _audio => widget.audio;
+  // In Mixed, only an ayah question can start or observe a recitation.
+  QuizAudio? get _audio =>
+      _complete || _current.isPageTurn ? null : widget.audio;
 
   @override
   void initState() {
@@ -61,7 +63,7 @@ class _PracticeRoundState extends State<PracticeRound> {
 
   @override
   void dispose() {
-    _audio?.dispose();
+    widget.audio?.dispose();
     super.dispose();
   }
 
@@ -185,11 +187,7 @@ class _PracticeRoundState extends State<PracticeRound> {
   Widget _prompt(AppPalette p) {
     final following = _current.following;
     final next = following == 1 ? 'the next ayah' : 'the next $following ayahs';
-    final instruction = !_current.isPageTurn
-        ? 'Recite this ayah and $next from memory.'
-        : _current.crossesPage
-        ? 'Recite the full ayah that continues onto the next page.'
-        : 'Recite the first ayah on the next page.';
+    final instruction = 'Recite this ayah and $next from memory.';
     final source = widget.verses[_current.surah]![_current.start]!;
     final text = widget.script == 'indopak'
         ? source.replaceAll(_numberMarks, '').trimRight()
@@ -281,7 +279,6 @@ class _PracticeRoundState extends State<PracticeRound> {
   Widget _answer(AppPalette p) {
     // Capture this question for lazy rows, including the context link.
     final prompt = _current;
-    if (prompt.isPageTurn) return _turnAnswer(p, prompt);
     final surah = prompt.surah;
     final page = widget.scansAvailable
         ? PageAyahIndex.pageOfAyah(surah, prompt.start, mushaf: widget.mushaf)
@@ -310,22 +307,12 @@ class _PracticeRoundState extends State<PracticeRound> {
     );
   }
 
-  Widget _ayahCard(
-    AppPalette p,
-    String label,
-    int surah,
-    int ayah, {
-    bool showReference = false,
-  }) => GlassPanel(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: 8,
-            runSpacing: 4,
+  Widget _ayahCard(AppPalette p, String label, int surah, int ayah) =>
+      GlassPanel(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 label,
@@ -335,96 +322,34 @@ class _PracticeRoundState extends State<PracticeRound> {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              if (showReference)
-                Text(
-                  '${widget.surahName(surah)} $surah:$ayah',
-                  style: TextStyle(
-                    color: p.surfaceText.withValues(alpha: .78),
-                    fontSize: 14,
-                  ),
-                ),
+              const SizedBox(height: 4),
+              SelectableText(
+                widget.verses[surah]![ayah]!,
+                textDirection: TextDirection.rtl,
+                style: _style(p),
+              ),
             ],
           ),
-          const SizedBox(height: 4),
-          SelectableText(
-            widget.verses[surah]![ayah]!,
-            textDirection: TextDirection.rtl,
-            style: _style(p),
-          ),
-        ],
-      ),
-    ),
-  );
+        ),
+      );
 
-  Widget _turnAnswer(AppPalette p, QuizPrompt prompt) {
-    final edition = MushafEdition.of(widget.mushaf);
-    final page = edition.printedNumber(prompt.page!);
-    final nextPage = edition.printedNumber(prompt.nextPage!);
-    final (surah, ayah) = prompt.next;
-    final cue = _ayahCard(
-      p,
-      prompt.crossesPage ? 'Page $page' : 'End of page $page',
-      prompt.surah,
-      prompt.start,
-      showReference: true,
-    );
-    final answer = _ayahCard(
-      p,
-      prompt.crossesPage
-          ? 'Across pages $page–$nextPage'
-          : 'Start of page $nextPage',
-      surah,
-      ayah,
-      showReference: true,
-    );
-    // Keep the continuation visible immediately, even after a long cue.
-    // In landscape, the cue sits on the right like the open Mushaf.
-    return _centered(
-      (wide) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (wide)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              textDirection: TextDirection.rtl,
-              children: [
-                Expanded(child: cue),
-                const SizedBox(width: 12),
-                Expanded(child: answer),
-              ],
-            )
-          else ...[
-            answer,
-            const SizedBox(height: 10),
-            cue,
-          ],
-          if (widget.scansAvailable) ...[
-            SizedBox(height: wide ? 4 : 10),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              children: [
-                TextButton.icon(
-                  onPressed: () => showPageTurn(
-                    context,
-                    mushaf: widget.mushaf,
-                    page: prompt.page!,
-                  ),
-                  icon: const Icon(Icons.menu_book_rounded),
-                  label: const Text('View page turn'),
-                ),
-                TextButton.icon(
-                  onPressed: () =>
-                      Navigator.pop(context, (surah, ayah, prompt.nextPage!)),
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  label: const Text('Read in context'),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
+  void _readTurn() {
+    final (surah, ayah) = _current.next;
+    Navigator.pop(context, (surah, ayah, _current.nextPage!));
+  }
+
+  Widget _question(AppPalette p, {required bool compact}) {
+    final prompt = _current;
+    if (prompt.page case final page?) {
+      return PageTurnView(
+        key: ValueKey(page),
+        mushaf: widget.mushaf,
+        page: page,
+        revealed: _revealed,
+        onRead: compact ? null : _readTurn,
+      );
+    }
+    return _revealed ? _answer(p) : _prompt(p);
   }
 
   Future<void> _hint() async {
@@ -479,13 +404,6 @@ class _PracticeRoundState extends State<PracticeRound> {
                                 ),
                               ),
                             ),
-                            if (prompt.page case final page?) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                'Page ${edition.printedNumber(page)} · ${edition.title}',
-                                style: TextStyle(color: p.surfaceMuted),
-                              ),
-                            ],
                           ],
                         ),
                       ),
@@ -546,6 +464,13 @@ class _PracticeRoundState extends State<PracticeRound> {
   }
 
   Widget _actions() {
+    if (!_revealed && _current.isPageTurn) {
+      return FilledButton.icon(
+        onPressed: _reveal,
+        icon: const Icon(Icons.auto_stories_outlined),
+        label: const Text('Reveal next page', textAlign: TextAlign.center),
+      );
+    }
     if (!_revealed) {
       final large = MediaQuery.textScalerOf(context).scale(16) > 22;
       return Row(
@@ -700,6 +625,15 @@ class _PracticeRoundState extends State<PracticeRound> {
             ? widget.surahName(_current.surah)
             : 'Memorisation',
         subtitle: compact && !_complete ? _progressLabel : null,
+        actions: compact && !_complete && _current.isPageTurn && _revealed
+            ? [
+                IconButton(
+                  tooltip: 'Read in context',
+                  icon: const Icon(Icons.menu_book_rounded),
+                  onPressed: _readTurn,
+                ),
+              ]
+            : null,
       ),
       body: _complete
           ? _summary()
@@ -708,7 +642,7 @@ class _PracticeRoundState extends State<PracticeRound> {
               builder: (context, _) => Column(
                 children: [
                   _progress(p, compact: compact),
-                  Expanded(child: _revealed ? _answer(p) : _prompt(p)),
+                  Expanded(child: _question(p, compact: compact)),
                   Padding(
                     padding: compact
                         ? const EdgeInsets.symmetric(

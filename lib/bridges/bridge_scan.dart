@@ -17,12 +17,12 @@ class BridgeScan extends StatelessWidget {
     required this.reveal,
     required this.directory,
     required this.inverted,
-    this.openingHeight,
+    required this.maxScanHeight,
   });
 
   final PageTurn turn;
   final bool reveal;
-  final double? openingHeight;
+  final double maxScanHeight;
   final Directory directory;
   final bool inverted;
 
@@ -47,18 +47,6 @@ class BridgeScan extends StatelessWidget {
     final alignment = portion == 1
         ? 0.0
         : (2 * window.top / (1 - portion) - 1).clamp(-1.0, 1.0);
-    final height = MediaQuery.sizeOf(context).height;
-    final compact = height <= 450;
-    // A tall ornamental opening can otherwise put the end of the cue
-    // below the reveal button in landscape. Preserve the whole text block,
-    // leaving room for both toolbars and the scan heading.
-    final fitOpening =
-        (compact || openingHeight != null) &&
-        page <= edition.firstAyahPage + 1 &&
-        window.top > 0 &&
-        window.bottom < 1;
-    final maxOpeningHeight =
-        openingHeight ?? (height - 225).clamp(135.0, 225.0);
     final ratio =
         AyahRectIndex.pageAspectRatio(edition.id, page) ?? edition.aspectRatio;
     final file = File('${directory.path}/${edition.id}/$page.webp');
@@ -78,44 +66,12 @@ class BridgeScan extends StatelessWidget {
         }
         // Keep the original scan intact. Only the viewport changes, and
         // opening it always provides access to the complete page.
-        final viewport = ClipRect(
+        return ClipRect(
           child: Align(
             alignment: Alignment(0, alignment),
             heightFactor: portion,
             child: _ink(image, inverted),
           ),
-        );
-        // Mark the open edge explicitly, outside the ink. No fade or overlay
-        // is ever placed on top of the original scan.
-        final gutter = ExcludeSemantics(
-          child: Row(
-            children: [
-              const Expanded(child: Divider()),
-              Expanded(
-                flex: 3,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  child: Text(
-                    'View full page',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: p.accent,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-              const Expanded(child: Divider()),
-            ],
-          ),
-        );
-        if (compact || fitOpening) return viewport;
-        return Column(
-          children: [if (!reveal) gutter, viewport, if (reveal) gutter],
         );
       },
     );
@@ -154,7 +110,7 @@ class BridgeScan extends StatelessWidget {
               children: [
                 ExcludeSemantics(
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(8, 4, 8, reveal ? 10 : 2),
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
                     child: Row(
                       children: [
                         Expanded(
@@ -189,17 +145,14 @@ class BridgeScan extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (fitOpening)
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: maxOpeningHeight * ratio / portion,
-                      ),
-                      child: scan,
+                Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: maxScanHeight * ratio / portion,
                     ),
-                  )
-                else
-                  scan,
+                    child: scan,
+                  ),
+                ),
               ],
             ),
           ),

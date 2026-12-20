@@ -116,12 +116,12 @@ void main() {
           ).copyWith(textScaler: TextScaler.linear(scale)),
           child: child!,
         ),
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () => showPageTurn(context, mushaf: id, page: page),
-              child: const Text('Open'),
-            ),
+        home: Scaffold(
+          body: PageTurnView(
+            mushaf: id,
+            page: page,
+            revealed: true,
+            onRead: () {},
           ),
         ),
       ),
@@ -132,7 +132,6 @@ void main() {
         await precacheImage(FileImage(scan(file)), context);
       }
     });
-    await tester.tap(find.text('Open'));
     if (page == 6) {
       // The intentionally missing scan needs real I/O before the loading
       // indicator can settle.
@@ -192,7 +191,7 @@ void main() {
       tester.view.physicalSize = const Size(390, 844);
       addTearDown(tester.view.reset);
       await open(tester);
-      expect(find.text('Pages 4–5'), findsOneWidget);
+      expect(find.text('Read in context'), findsOneWidget);
       expect(find.text('Split ayah · 2:13'), findsOneWidget);
       expect(find.text('Continues 2:13'), findsOneWidget);
       expect(find.text('Save for review'), findsNothing);
@@ -206,7 +205,6 @@ void main() {
         tester.getCenter(first).dx,
         greaterThan(tester.getCenter(second).dx),
       );
-      await tap(tester, find.byType(CloseButton));
       expect(find.byType(CloseButton), findsNothing);
     },
   );
@@ -220,7 +218,7 @@ void main() {
     expect(find.byType(InteractiveViewer), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.byType(CloseButton).hitTestable(), findsOneWidget);
+    expect(find.text('Read in context'), findsOneWidget);
   });
 
   testWidgets(
@@ -284,7 +282,7 @@ void main() {
     expect(tester.getRect(scan).contains(tester.getCenter(viewer)), isTrue);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Pages 4–5'), findsOneWidget);
+    expect(find.text('Read in context'), findsOneWidget);
     expect(find.text('Continues 2:13'), findsOneWidget);
   });
 }

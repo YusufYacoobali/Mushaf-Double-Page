@@ -142,7 +142,7 @@ class _PracticePageState extends State<PracticePage> {
       return;
     }
     setState(() => _opening = true);
-    final listen = _listen;
+    final listen = _listen && scope.mode != QuizMode.pageTurns;
     try {
       final prefs = await QuranArabicStyle.loadPrefs();
       final loaded = await Future.wait(
@@ -393,7 +393,7 @@ class _PracticePageState extends State<PracticePage> {
       ),
       QuizMode.pageTurns => (
         Icons.auto_stories_outlined,
-        'Choose surahs and Juz. Practise recalling the ayah at the top of the next page.',
+        'Choose surahs and Juz. Read the bottom of a Mushaf page, then recall how the next page begins.',
       ),
       QuizMode.mixed => (
         Icons.shuffle_rounded,
@@ -436,9 +436,9 @@ class _PracticePageState extends State<PracticePage> {
     return switch (_mode) {
       QuizMode.ayahs => '$cue. Recite it and $next from memory.',
       QuizMode.pageTurns =>
-        '$cue. Recite the full ayah at the top of the next page.',
+        'Read the bottom of the page, then recite the start of the next page from memory.',
       QuizMode.mixed =>
-        '$cue. Continue with $next or recall the ayah at the top of the next page.',
+        '$cue. Recite it and $next. Page turns use your printed Mushaf.',
     };
   }
 
@@ -553,12 +553,16 @@ class _PracticePageState extends State<PracticePage> {
     final actions = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GlassSegments(
-          labels: const ['Look', 'Listen'],
-          index: _listen ? 1 : 0,
-          onChanged: (i) => setState(() => _listen = i == 1),
-        ),
-        gap,
+        if (recall) ...[
+          GlassSegments(
+            labels: _mode == QuizMode.mixed
+                ? const ['Read ayah', 'Listen to ayah']
+                : const ['Look', 'Listen'],
+            index: _listen ? 1 : 0,
+            onChanged: (i) => setState(() => _listen = i == 1),
+          ),
+          gap,
+        ],
         RecallCover(
           child: Padding(
             padding: EdgeInsets.symmetric(
@@ -568,7 +572,9 @@ class _PracticePageState extends State<PracticePage> {
             child: Row(
               children: [
                 Icon(
-                  _listen ? Icons.headphones_rounded : Icons.menu_book_rounded,
+                  recall && _listen
+                      ? Icons.headphones_rounded
+                      : Icons.menu_book_rounded,
                   color: RecallCover.gold,
                   size: 30,
                 ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/models/quran_audio.dart';
+import 'package:mushaf_two_page/utils/ayah_rect_index.dart';
 import 'package:mushaf_two_page/practice/memorisation_picker.dart';
 import 'package:mushaf_two_page/practice/memorisation_selection.dart';
 import 'package:mushaf_two_page/practice/practice_page.dart';
@@ -71,10 +73,21 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const mushaf = 'madani_1441h_15';
   setUpAll(() async {
+    await AyahRectIndex.ensureLoaded(mushaf);
+    await AyahRectIndex.ensureLoaded('indopak_tajweed');
     await PageAyahIndex.ensureLoaded(mushaf);
     await PageAyahIndex.ensureLoaded('indopak_tajweed');
   });
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    // This suite tests setup independently of downloaded files. Real image
+    // loading, zoom and reveals are covered in page_bridges_test.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => null,
+        );
+  });
 
   Future<void> open(
     WidgetTester tester, {
@@ -223,10 +236,15 @@ void main() {
   );
 
   testWidgets(
-    'Page turns uses saved passages, question count and Listen in the same quiz',
+    'Page turns uses saved passages and count without text or audio',
     (t) async {
       final audio = _Audio();
-      await open(t, scans: true, audio: audio);
+      await open(
+        t,
+        scans: true,
+        audio: audio,
+        text: (_) => throw StateError('Page turns must not need ayah text'),
+      );
       await press(t, 'Page turns');
       await press(t, 'Choose passages');
       await chooseSurah(t, 2, 'baqarah');
@@ -239,7 +257,9 @@ void main() {
       expect(find.text('Save for review'), findsNothing);
       expect(find.text('Next ayahs'), findsNothing);
       await tap(t, find.byTooltip('Decrease Questions'));
-      await press(t, 'Listen');
+      expect(find.text('Listen'), findsNothing);
+      expect(find.text('Look'), findsNothing);
+      expect(find.byIcon(Icons.headphones_rounded), findsNothing);
       t.view.physicalSize = const Size(844, 390);
       await t.pumpAndSettle();
       expect(find.text('Start 4 questions').hitTestable(), findsOneWidget);
@@ -255,14 +275,37 @@ void main() {
         ).first;
         expect(prompt.next, (first.surah, first.ayah));
       }
-      expect(audio.played, [(prompts.first.surah, prompts.first.start)]);
+      expect(round(t).audio, isNull);
+      expect(round(t).verses, isEmpty);
+      expect(audio.played, isEmpty);
       await t.pageBack();
       await t.pumpAndSettle();
       expect(find.text('Start 4 questions'), findsOneWidget);
       expect(find.text('Next ayahs'), findsNothing);
-      expect(audio.closed, isTrue);
+      expect(audio.closed, isFalse);
     },
   );
+
+  testWidgets('switching from Listen to Page turns never creates audio', (
+    t,
+  ) async {
+    // No audio factory is supplied, so an accidental player creation fails.
+    await open(t, scans: true, saved: {2});
+    await press(t, 'Listen');
+    await press(t, 'Page turns');
+    expect(find.text('Listen'), findsNothing);
+    expect(find.text('Look'), findsNothing);
+    expect(find.textContaining('Listen'), findsNothing);
+    await press(t, 'Start 5 questions');
+    expect(round(t).audio, isNull);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await press(t, 'Mixed');
+    expect(find.text('Listen to ayah'), findsOneWidget);
+    expect(find.textContaining('Listen to one ayah'), findsOneWidget);
+    await press(t, 'Read ayah');
+    expect(find.textContaining('Read one ayah'), findsOneWidget);
+  });
 
   testWidgets(
     'Mixed requires two questions and preserves recall length across mode changes',
@@ -330,7 +373,7 @@ void main() {
   testWidgets(
     'a one-cue mixed selection recovers by reducing the recall length',
     (t) async {
-      await open(t, scans: true, edition: 'indopak_tajweed', saved: {99});
+      await open(t, scans: true, edition: 'indopak_tajweed', saved: {98});
       await press(t, 'Mixed');
       await tap(t, find.byTooltip('Increase Next ayahs'));
       await tap(t, find.byTooltip('Increase Next ayahs'));
@@ -339,7 +382,7 @@ void main() {
       await tap(t, find.byTooltip('Decrease Next ayahs'));
       await press(t, 'Start 2 questions');
       final prompts = round(t).prompts;
-      expect(prompts.map((q) => q.surah).toSet(), {99});
+      expect(prompts.map((q) => q.surah).toSet(), {98});
       expect(prompts.singleWhere((q) => q.isPageTurn).start, 1);
       expect(prompts.singleWhere((q) => !q.isPageTurn).start, 2);
     },

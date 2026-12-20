@@ -6,7 +6,8 @@ import '../utils/page_ayah_index.dart';
 
 enum QuizMode { ayahs, pageTurns, mixed }
 
-/// Each question includes its cue and the ayahs to recite after it.
+/// Ayah recall uses a starting verse. Page turns use a physical page and
+/// identify the verses on either side of its edge for navigation.
 class QuizPrompt {
   const QuizPrompt({
     required this.surah,
@@ -20,7 +21,7 @@ class QuizPrompt {
   final int surah, start, following;
 
   /// File page containing the cue, never the printed label. For a turn
-  /// within an ayah, [crossesPage] means the answer starts on this page.
+  /// within an ayah, the same verse appears on both sides of the break.
   final int? page;
   final bool crossesPage;
   bool get isPageTurn => page != null;
@@ -31,6 +32,7 @@ class QuizPrompt {
   /// Only a turn can cross a surah boundary, and it has exactly one answer.
   VerseReference verseAt(int index) {
     RangeError.checkValueInInterval(index, 0, following, 'index');
+    if (crossesPage) return (surah, start);
     if (isPageTurn && index == 1 && start == quranAyahCounts[surah - 1]) {
       return (surah + 1, 1);
     }
@@ -99,7 +101,9 @@ class QuizScope {
     if (questions < 1) throw ArgumentError.value(questions, 'questions');
 
     _passages = _union();
-    neededSurahs = Set.unmodifiable(_passages.map((p) => p.surah));
+    neededSurahs = mode == QuizMode.pageTurns
+        ? const <int>{}
+        : Set.unmodifiable(_passages.map((p) => p.surah));
     verseCount = _passages.fold(0, (n, p) => n + p.length);
     maxFollowing = _passages.fold(0, (n, p) => max(n, p.length - 1));
     this.following = min(following, maxFollowing);
@@ -118,7 +122,11 @@ class QuizScope {
     available = switch (mode) {
       QuizMode.ayahs => availableAyahs,
       QuizMode.pageTurns => availableTurns,
-      QuizMode.mixed => _mixedCapacity(availableAyahs, availableTurns, _shared),
+      QuizMode.mixed => _mixedCapacity(
+        availableAyahs,
+        availableTurns,
+        _shared.length,
+      ),
     };
     count = min(
       mode == QuizMode.mixed ? max(2, questions) : questions,
@@ -141,8 +149,10 @@ class QuizScope {
 
   /// Upper bounds before comparing the cue text for repeated ayahs.
   late final int available, count, availableAyahs;
-  final _turns = <VerseReference, QuizPrompt>{};
-  int _shared = 0;
+  // Distinct scans can end on the same ayah (e.g. 2:282 in the 11-line
+  // edition). Never key the page pool by ayah or by the words on a page.
+  final _turns = <(_Passage, QuizPrompt)>[];
+  final _shared = <VerseReference>{};
   int get availableTurns => _turns.length;
   int get turnCount => switch (mode) {
     QuizMode.ayahs => 0,
@@ -174,25 +184,22 @@ class QuizScope {
         page + 1,
         mushaf: mushaf,
       ).first;
-      final s = first[0], a = first[1];
-      if (!selected.containsKey((s, a))) continue;
-      // Most Indo-Pak turns fall inside a verse. The full verse is the
-      // answer, never the cue, so playing the cue cannot give it away.
-      final cue = a > 1 ? (s, a - 1) : (s - 1, quranAyahCounts[s - 2]);
-      final passage = selected[cue];
-      if (passage == null ||
-          !PageAyahIndex.containsAyah(page, cue.$1, cue.$2, mushaf: mushaf)) {
-        // Includes a page consisting only of 2:282 in Classic 11 lines.
-        continue;
-      }
-      _turns[cue] = QuizPrompt(
-        surah: cue.$1,
-        start: cue.$2,
-        following: 1,
-        page: page,
-        crossesPage: PageAyahIndex.containsAyah(page, s, a, mushaf: mushaf),
-      );
-      if (passage.canStart(cue.$2, following)) _shared++;
+      final last = PageAyahIndex.segmentsForPage(page, mushaf: mushaf).last;
+      final ending = (last[0], last[2]);
+      final opening = (first[0], first[1]);
+      final passage = selected[ending];
+      if (passage == null || !selected.containsKey(opening)) continue;
+      _turns.add((
+        passage,
+        QuizPrompt(
+          surah: ending.$1,
+          start: ending.$2,
+          following: 1,
+          page: page,
+          crossesPage: ending == opening,
+        ),
+      ));
+      if (passage.canStart(ending.$2, following)) _shared.add(ending);
     }
   }
 
@@ -257,6 +264,10 @@ class QuizScope {
     Map<int, Map<int, String>> verses, {
     Random? random,
   }) {
+    final rng = random ?? Random();
+    if (mode == QuizMode.pageTurns) {
+      return _ordered(_turns, rng).take(count).toList();
+    }
     // The learner may hear only the cue. A repeated prompt is ambiguous
     // even when its other continuation belongs to a different surah.
     final candidates = <String, (_Passage, int)?>{};
@@ -267,10 +278,7 @@ class QuizScope {
         if (verse == null || verse.trim().isEmpty) {
           throw StateError('Missing ayah');
         }
-        if ((mode == QuizMode.pageTurns || !p.canStart(a, following)) &&
-            !_turns.containsKey((p.surah, a))) {
-          continue;
-        }
+        if (!p.canStart(a, following)) continue;
         final key = _cueKey(verse);
         if (key.isEmpty) throw StateError('Empty cue');
         candidates[key] = candidates.containsKey(key) ? null : (p, a);
@@ -278,44 +286,27 @@ class QuizScope {
     }
 
     final ayahs = <VerseReference, (_Passage, QuizPrompt)>{};
-    final turns = <(_Passage, QuizPrompt)>[];
-    var shared = 0;
     for (final (p, a) in candidates.values.nonNulls) {
-      final ref = (p.surah, a);
-      if (mode != QuizMode.pageTurns && p.canStart(a, following)) {
-        ayahs[ref] = (
-          p,
-          QuizPrompt(
-            surah: p.surah,
-            start: a,
-            following: p.following(following),
-          ),
-        );
-      }
-      final turn = _turns[ref];
-      if (turn != null) {
-        turns.add((p, turn));
-        if (ayahs.containsKey(ref)) shared++;
-      }
+      ayahs[(p.surah, a)] = (
+        p,
+        QuizPrompt(surah: p.surah, start: a, following: p.following(following)),
+      );
     }
 
-    final rng = random ?? Random();
-    if (mode != QuizMode.mixed) {
-      return _ordered(
-        mode == QuizMode.ayahs ? ayahs.values : turns,
-        rng,
-      ).take(count).toList();
+    if (mode == QuizMode.ayahs) {
+      return _ordered(ayahs.values, rng).take(count).toList();
     }
 
+    final shared = _shared.where(ayahs.containsKey).length;
     final total = min(
       count,
-      _mixedCapacity(ayahs.length, turns.length, shared),
+      _mixedCapacity(ayahs.length, availableTurns, shared),
     );
     if (total == 0) return [];
-    final quota = _turnQuota(total, ayahs.length, turns.length);
+    final quota = _turnQuota(total, ayahs.length, availableTurns);
     final regular = total - quota;
     final chosen = <QuizPrompt>[];
-    for (final turn in _ordered(turns, rng)) {
+    for (final turn in _ordered(_turns, rng)) {
       final ref = (turn.surah, turn.start);
       // A turn and a regular prompt can start from the same ayah. Reserve
       // enough unique starts for the remainder, even near the quiz limit.

@@ -1,4 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:mushaf_two_page/bridges/bridge_scan.dart';
+import 'package:mushaf_two_page/utils/ayah_rect_index.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/practice/practice_round.dart';
 import 'package:mushaf_two_page/practice/quiz.dart';
@@ -40,7 +46,34 @@ class _Clip extends QuizAudio {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const mushaf = 'madani_1441h_15';
-  setUpAll(() => PageAyahIndex.ensureLoaded(mushaf));
+  late Directory directory;
+  File scan(String edition, int file) =>
+      File('${directory.path}/$edition/$file.webp');
+  setUpAll(() async {
+    directory = await Directory.systemTemp.createTemp('mixed-round');
+    for (final id in [mushaf, 'indopak_tajweed']) {
+      await PageAyahIndex.ensureLoaded(id);
+      await AyahRectIndex.ensureLoaded(id);
+      await scan(id, 4).parent.create();
+    }
+    await File('assets/mushaf/welcome_fatihah.png').copy(scan(mushaf, 4).path);
+    await File('assets/mushaf/welcome_baqarah.png').copy(scan(mushaf, 5).path);
+    // Stand-ins for the file loader. Page references come from the edition map.
+    for (final file in [6, 7]) {
+      await File(
+        'assets/mushaf/indopak_tajweed_preview.webp',
+      ).copy(scan('indopak_tajweed', file).path);
+    }
+  });
+  tearDownAll(() => directory.delete(recursive: true));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => directory.path,
+        );
+  });
   // Matching start numbers catch accidental reuse of a different surah's text.
   const prompts = [
     QuizPrompt(surah: 2, start: 2, following: 5),
@@ -108,6 +141,14 @@ void main() {
         ),
       ),
     );
+    final context = t.element(find.byType(Scaffold));
+    await t.runAsync(() async {
+      for (final turn in questions.where((q) => q.isPageTurn)) {
+        for (final file in [turn.page!, turn.nextPage!]) {
+          await precacheImage(FileImage(scan(edition, file)), context);
+        }
+      }
+    });
     await press(t, 'Open');
   }
 
@@ -176,138 +217,116 @@ void main() {
     },
   );
 
+  const firstTurn = QuizPrompt(surah: 1, start: 7, following: 1, page: 4);
+
   testWidgets(
-    'mixed Listen retries a turn across surahs without leaking the answer',
+    'Mixed Listen plays only ayah questions and keeps turn retries silent',
     (t) async {
       final audio = _Clip();
-      const turn = QuizPrompt(surah: 1, start: 7, following: 1, page: 4);
-      const answer = 'الٓمٓ';
       await open(
         t,
-        questions: [prompts.first, turn],
+        questions: [prompts.first, firstTurn, prompts[1]],
         audio: audio,
-        text: const {
-          1: {7: 'Last ayah of Al-Fatiha'},
-          2: {1: answer, 2: 'A', 3: 'B', 4: 'C', 5: 'D', 6: 'E', 7: 'F'},
-        },
       );
+      expect(audio.requests, [(2, 2)]);
       await press(t, 'Reveal ayahs');
       await press(t, 'Got it');
-      expect(audio.requests, [(2, 2), (1, 7)]);
-      final spoilers = RegExp('Al-Fatiha|Al-Baqarah|$answer|1:7|2:1|page 2');
-      expect(find.bySemanticsLabel(spoilers), findsNothing);
-      expect(find.text('Page turn'), findsOneWidget);
-      expect(
-        find.text('Recite the first ayah on the next page.'),
-        findsOneWidget,
-      );
-      expect(find.text('View page turn'), findsNothing);
-      await press(t, 'Hint');
-      expect(find.text('Juz 1 · Al-Fatiha'), findsOneWidget);
-      expect(find.textContaining('Page 1 · Madani 1441H'), findsOneWidget);
-      await press(t, 'Start of next ayah');
-      expect(find.text('The next ayah is one word.'), findsOneWidget);
-      expect(find.text(answer), findsNothing);
-      await t.tap(find.byTooltip('Close hint'));
-      await t.pumpAndSettle();
-      expect(audio.isPlaying, isTrue);
-      await press(t, 'Listen again');
-      await press(t, 'Reveal ayahs');
-      expect(audio.isPlaying, isFalse);
-      expect(find.text('End of page 1'), findsOneWidget);
-      expect(find.text('Start of page 2'), findsOneWidget);
-      expect(find.text('Al-Fatiha 1:7'), findsOneWidget);
-      expect(find.text('Al-Baqarah 2:1'), findsOneWidget);
-      expect(find.text(answer), findsOneWidget);
-      expect(find.text('View page turn'), findsOneWidget);
-      expect(find.text('Save for review'), findsNothing);
-      expect(find.text('Choose page'), findsNothing);
+
+      void checkTurn() {
+        expect(audio.isPlaying, isFalse);
+        expect(find.text('Page turn'), findsOneWidget);
+        expect(find.byType(BridgeScan), findsOneWidget);
+        expect(find.byTooltip('Zoom page 1'), findsOneWidget);
+        expect(find.byTooltip('Zoom page 2'), findsNothing);
+        expect(find.bySemanticsLabel(RegExp('Al-Baqarah|2:1')), findsNothing);
+        expect(find.text('Listen again'), findsNothing);
+        expect(find.text('Reveal ayahs'), findsNothing);
+        expect(find.text('Recite the opening from memory.'), findsOneWidget);
+        expect(find.text('Read in context'), findsNothing);
+      }
+
+      checkTurn();
+      expect(audio.requests, [(2, 2)]);
+      await press(t, 'Reveal next page');
+      expect(find.byType(BridgeScan), findsNWidgets(2));
+      expect(find.byTooltip('Zoom page 2'), findsOneWidget);
+      expect(find.text('Read in context'), findsOneWidget);
+      expect(find.byType(SelectableText), findsNothing);
       await press(t, 'Try later');
-      expect(find.text('1 of 2'), findsOneWidget);
-      await press(t, 'Retry 1 question');
-      expect(find.text('Page turn'), findsOneWidget);
-      expect(find.bySemanticsLabel(spoilers), findsNothing);
-      expect(audio.requests, [(2, 2), (1, 7), (1, 7), (1, 7)]);
+      expect(audio.requests, [(2, 2), (36, 2)]);
+      expect(find.text('Listen again'), findsOneWidget);
       await press(t, 'Reveal ayahs');
+      await press(t, 'Got it');
+      expect(find.text('2 of 3'), findsOneWidget);
+      await press(t, 'Retry 1 question');
+      checkTurn();
+      await press(t, 'Reveal next page');
       await press(t, 'Got it');
       expect(find.text('1 of 1'), findsOneWidget);
+      expect(audio.requests, [(2, 2), (36, 2)]);
     },
   );
 
-  testWidgets(
-    'a split turn keeps the entire answer hidden and opens its continuation page',
-    (t) async {
-      // 2:13 spans pages 6 and 7 of the 13-line Indo-Pak Tajweed print.
-      const turn = QuizPrompt(
-        surah: 2,
-        start: 12,
-        following: 1,
-        page: 6,
-        crossesPage: true,
-      );
-      const start = 'وَإِذَا قِيلَ';
-      const answer = '$start لَهُمْ ءَامِنُوا۟';
-      (int, int, int)? result;
-      await open(
-        t,
-        edition: 'indopak_tajweed',
-        questions: const [turn],
-        text: const {
-          2: {12: 'Cue', 13: answer},
-        },
-        onResult: (value) => result = value,
-      );
-      expect(find.text('Cue'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp(start)), findsNothing);
-      expect(
-        find.textContaining('continues onto the next page'),
-        findsOneWidget,
-      );
-      await press(t, 'Hint');
-      expect(find.textContaining('Page 6 · Indo-Pak Tajweed'), findsOneWidget);
-      await press(t, 'Start of next ayah');
-      expect(find.text(start), findsOneWidget);
-      expect(find.text(answer), findsNothing);
-      await t.tap(find.byTooltip('Close hint'));
-      await t.pumpAndSettle();
-      await press(t, 'Reveal ayahs');
-      expect(find.text('Across pages 6–7'), findsOneWidget);
-      expect(
-        t.getTopLeft(find.text(answer)).dy,
-        lessThan(t.getTopLeft(find.text('Cue')).dy),
-      );
-      t.view.physicalSize = const Size(844, 390);
-      await t.pumpAndSettle();
-      expect(
-        t.getTopLeft(find.text(answer)).dx,
-        lessThan(t.getTopLeft(find.text('Cue')).dx),
-      );
-      await t.ensureVisible(find.text('Read in context'));
-      await t.pumpAndSettle();
-      await press(t, 'Read in context');
-      expect(result, (2, 13, 7));
-    },
-  );
+  testWidgets('starting with a turn waits for the first ayah before playing', (
+    t,
+  ) async {
+    final audio = _Clip();
+    await open(t, questions: [firstTurn, prompts.first], audio: audio);
+    expect(audio.requests, isEmpty);
+    await press(t, 'Reveal next page');
+    expect(audio.requests, isEmpty);
+    await press(t, 'Got it');
+    expect(audio.requests, [(2, 2)]);
+  });
+
+  testWidgets('a split turn uses only scans and opens the continuation page', (
+    t,
+  ) async {
+    const turn = QuizPrompt(
+      surah: 2,
+      start: 13,
+      following: 1,
+      page: 6,
+      crossesPage: true,
+    );
+    (int, int, int)? result;
+    await open(
+      t,
+      edition: 'indopak_tajweed',
+      questions: const [turn],
+      text: const {},
+      onResult: (value) => result = value,
+    );
+    expect(find.text('Continue the ayah from memory.'), findsOneWidget);
+    expect(find.text('Split ayah · 2:13'), findsOneWidget);
+    expect(find.text('Continues 2:13'), findsNothing);
+    await press(t, 'Reveal next page');
+    expect(find.text('Continues 2:13'), findsOneWidget);
+    expect(find.byType(SelectableText), findsNothing);
+    final cue = find.byTooltip('Zoom page 6');
+    final answer = find.byTooltip('Zoom page 7');
+    expect(t.getCenter(cue).dy, lessThan(t.getCenter(answer).dy));
+    t.view.physicalSize = const Size(844, 390);
+    await t.pumpAndSettle();
+    expect(t.getCenter(answer).dx, lessThan(t.getCenter(cue).dx));
+    final read = find.byTooltip('Read in context');
+    expect(read.hitTestable(), findsOneWidget);
+    await t.tap(read);
+    await t.pumpAndSettle();
+    expect(result, (2, 13, 7));
+  });
 
   testWidgets(
-    'a short screen with large type can grade a turn without downloaded scans',
+    'a short screen with large type can reveal and grade a printed turn',
     (t) async {
       final platform = t.binding.platformDispatcher;
       platform.textScaleFactorTestValue = 2;
       addTearDown(platform.clearTextScaleFactorTestValue);
-      await open(
-        t,
-        scansAvailable: false,
-        questions: const [
-          QuizPrompt(surah: 2, start: 5, following: 1, page: 5),
-        ],
-      );
+      await open(t, questions: const [firstTurn], text: const {});
       t.view.physicalSize = const Size(568, 280);
       await t.pumpAndSettle();
-      await press(t, 'Reveal ayahs');
-      expect(find.text('View page turn'), findsNothing);
-      expect(find.text('Read in context'), findsNothing);
-      expect(find.text('Start of page 3'), findsOneWidget);
+      await press(t, 'Reveal next page');
+      expect(find.byType(BridgeScan), findsNWidgets(2));
       expect(find.text('Got it').hitTestable(), findsOneWidget);
       await press(t, 'Got it');
       expect(find.text('1 of 1'), findsOneWidget);

@@ -240,7 +240,7 @@ void main() {
         find.text(
           'May Allah make the Quran a constant companion in our lives.\n\n'
           'If you’ve found the app beneficial, please consider leaving a rating '
-          'to help others discover it. I’d love to hear any suggestions you have, too.',
+          'to help others discover it. I’d love to hear any suggestions you have as well.',
         ),
         findsOneWidget,
       );
