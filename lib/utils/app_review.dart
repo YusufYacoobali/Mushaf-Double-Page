@@ -100,8 +100,9 @@ class AppReview {
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         title: const Text('Enjoying the Quran app?'),
         content: const Text(
-          'I’ve put my heart into making this feel like opening your Mushaf at home.\n\n'
-          'Your rating helps others find the app. I’d love to hear what I could improve.',
+          'May Allah make the Quran a constant companion in our lives.\n\n'
+          'If you’ve found the app beneficial, please consider leaving a rating '
+          'to help others discover it. I’d love to hear any suggestions you have, too.',
         ),
         actions: [
           TextButton(

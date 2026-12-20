@@ -308,7 +308,7 @@ class _SettingsState extends State<Settings> {
             Icons.star_rounded,
             'Rate the app',
             hint:
-                'Your rating helps others find the app. Your feedback helps me improve it.',
+                'Your rating helps others discover the app. Suggestions are always welcome.',
             onTap: AppReview.requestFromUser,
           ),
         ], key: _supportKey),

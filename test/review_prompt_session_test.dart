@@ -236,8 +236,14 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.text('Enjoying the Quran app?'), findsOneWidget);
-      expect(find.textContaining('your Mushaf at home'), findsOneWidget);
-      expect(find.textContaining('what I could improve'), findsOneWidget);
+      expect(
+        find.text(
+          'May Allah make the Quran a constant companion in our lives.\n\n'
+          'If you’ve found the app beneficial, please consider leaving a rating '
+          'to help others discover it. I’d love to hear any suggestions you have, too.',
+        ),
+        findsOneWidget,
+      );
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       for (final size in [const Size(320, 568), const Size(568, 320)]) {

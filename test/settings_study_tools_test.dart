@@ -31,7 +31,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Help'), findsNothing);
       expect(find.text('Rate the app').hitTestable(), findsOneWidget);
-      expect(find.textContaining('Your feedback'), findsOneWidget);
+      expect(
+        find.text(
+          'Your rating helps others discover the app. Suggestions are always welcome.',
+        ),
+        findsOneWidget,
+      );
       final pick = tester.getCenter(find.text('Pick Mushaf'));
       final support = tester.getCenter(find.text('Support'));
       final rate = tester.getCenter(find.text('Rate the app'));
