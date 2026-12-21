@@ -166,20 +166,21 @@ class _MushafCompanionState extends State<MushafCompanion> {
   }
 
   @override
-  Widget build(BuildContext context) => AdaptiveSurface(
-    maxWidth: 1160,
-    child: FutureBuilder<void>(
-      future: _ready,
-      builder: (context, snap) {
-        final window = MediaQuery.sizeOf(context);
-        final ready =
-            !snap.hasError && snap.connectionState == ConnectionState.done;
-        // On short screens use the title row for paging, freeing the full
-        // height of both columns.
-        final inline = ready && window.height < 520 && window.width >= 500;
-        return Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: glassAppBar(
+  Widget build(BuildContext context) {
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    return AdaptiveSurface(
+      maxWidth: 1160,
+      child: FutureBuilder<void>(
+        future: _ready,
+        builder: (context, snap) {
+          final window = MediaQuery.sizeOf(context);
+          final ready =
+              !snap.hasError && snap.connectionState == ConnectionState.done;
+          // Use the safe pane width for the controls, even if a fold or a
+          // cutout leaves less room than the landscape window suggests.
+          final inline = ready && landscape && window.width >= 420;
+          final bar = glassAppBar(
             context,
             'Mushaf & meaning',
             titleContent: inline
@@ -200,26 +201,41 @@ class _MushafCompanionState extends State<MushafCompanion> {
                 onPressed: () => setState(() => _text = !_text),
               ),
             ],
-          ),
-          body: snap.hasError
-              ? Center(
-                  child: TextButton.icon(
-                    onPressed: () => setState(() {
-                      _ready = _load();
-                    }),
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Could not open this page. Try again'),
+          );
+          return Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: landscape ? null : bar,
+            bottomNavigationBar: landscape
+                ? SizedBox(height: bar.preferredSize.height, child: bar)
+                : null,
+            body: snap.hasError
+                ? Center(
+                    child: TextButton.icon(
+                      onPressed: () => setState(() {
+                        _ready = _load();
+                      }),
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Could not open this page. Try again'),
+                    ),
+                  )
+                : !ready
+                ? const Center(child: CircularProgressIndicator())
+                : _body(
+                    context,
+                    inlineNavigation: inline,
+                    landscape: landscape,
                   ),
-                )
-              : !ready
-              ? const Center(child: CircularProgressIndicator())
-              : _body(context, inlineNavigation: inline),
-        );
-      },
-    ),
-  );
+          );
+        },
+      ),
+    );
+  }
 
-  Widget _body(BuildContext context, {required bool inlineNavigation}) {
+  Widget _body(
+    BuildContext context, {
+    required bool inlineNavigation,
+    required bool landscape,
+  }) {
     final p = AppPalette.of(context);
     final page = _at.page;
     final window = MediaQuery.sizeOf(context);
@@ -255,7 +271,12 @@ class _MushafCompanionState extends State<MushafCompanion> {
     );
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(wide ? 16 : 12, 4, wide ? 16 : 12, 10),
+      padding: EdgeInsets.fromLTRB(
+        wide ? 16 : 12,
+        landscape ? 10 : 4,
+        wide ? 16 : 12,
+        landscape ? 4 : 10,
+      ),
       child: wide
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -384,7 +405,9 @@ class _MushafCompanionState extends State<MushafCompanion> {
                       children: [
                         Flexible(
                           child: Text(
-                            _sources.first,
+                            _sources.length > 1
+                                ? '${_sources.first}  +1'
+                                : _sources.first,
                             style: TextStyle(
                               color: p.accent,
                               fontSize: 14,
@@ -392,14 +415,6 @@ class _MushafCompanionState extends State<MushafCompanion> {
                             ),
                           ),
                         ),
-                        if (_sources.length > 1)
-                          Text(
-                            '  +1',
-                            style: TextStyle(
-                              color: p.accent,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
                         const SizedBox(width: 4),
                         Icon(
                           Icons.keyboard_arrow_down_rounded,

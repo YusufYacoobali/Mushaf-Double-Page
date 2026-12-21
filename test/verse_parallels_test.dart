@@ -28,14 +28,8 @@ const _verses = <int, Map<int, String>>{
     161:
         'وَإِذْ قِيلَ لَهُمُ ٱسْكُنُوا۟ هَـٰذِهِ ٱلْقَرْيَةَ وَكُلُوا۟ مِنْهَا حَيْثُ شِئْتُمْ وَقُولُوا۟ حِطَّةٌ وَٱدْخُلُوا۟ ٱلْبَابَ سُجَّدًا نَّغْفِرْ لَكُمْ خَطِيٓـَٔـٰتِكُمْ ۚ سَنَزِيدُ ٱلْمُحْسِنِينَ',
   },
-  15: {
-    5: 'مَّا تَسْبِقُ مِنْ أُمَّةٍ أَجَلَهَا وَمَا يَسْتَـْٔخِرُونَ',
-    6: 'وَقَالُوا۟ يَـٰٓأَيُّهَا ٱلَّذِى نُزِّلَ عَلَيْهِ ٱلذِّكْرُ إِنَّكَ لَمَجْنُونٌ',
-  },
-  23: {
-    43: 'مَا تَسْبِقُ مِنْ أُمَّةٍ أَجَلَهَا وَمَا يَسْتَـْٔخِرُونَ',
-    44: 'ثُمَّ أَرْسَلْنَا رُسُلَنَا تَتْرَا ۖ كُلَّ مَا جَآءَ أُمَّةً رَّسُولُهَا كَذَّبُوهُ ۚ فَأَتْبَعْنَا بَعْضَهُم بَعْضًا وَجَعَلْنَـٰهُمْ أَحَادِيثَ ۚ فَبُعْدًا لِّقَوْمٍ لَّا يُؤْمِنُونَ',
-  },
+  15: {5: 'مَّا تَسْبِقُ مِنْ أُمَّةٍ أَجَلَهَا وَمَا يَسْتَـْٔخِرُونَ'},
+  23: {43: 'مَا تَسْبِقُ مِنْ أُمَّةٍ أَجَلَهَا وَمَا يَسْتَـْٔخِرُونَ'},
   18: {
     67: 'قَالَ إِنَّكَ لَن تَسْتَطِيعَ مَعِىَ صَبْرًا',
     72: 'قَالَ أَلَمْ أَقُلْ إِنَّكَ لَن تَسْتَطِيعَ مَعِىَ صَبْرًا',
@@ -46,65 +40,35 @@ const _verses = <int, Map<int, String>>{
     13: _refrain,
     14: 'خَلَقَ ٱلْإِنسَـٰنَ مِن صَلْصَـٰلٍ كَٱلْفَخَّارِ',
     16: _refrain,
-    17: 'رَبُّ ٱلْمَشْرِقَيْنِ وَرَبُّ ٱلْمَغْرِبَيْنِ',
     18: _refrain,
-    19: 'مَرَجَ ٱلْبَحْرَيْنِ يَلْتَقِيَانِ',
     21: _refrain,
-    22: 'يَخْرُجُ مِنْهُمَا ٱللُّؤْلُؤُ وَٱلْمَرْجَانُ',
     23: _refrain,
-    24: 'وَلَهُ ٱلْجَوَارِ ٱلْمُنشَـَٔاتُ فِى ٱلْبَحْرِ كَٱلْأَعْلَـٰمِ',
     25: _refrain,
-    26: 'كُلُّ مَنْ عَلَيْهَا فَانٍ',
     28: _refrain,
-    29: 'يَسْـَٔلُهُۥ مَن فِى ٱلسَّمَـٰوَٰتِ وَٱلْأَرْضِ ۚ كُلَّ يَوْمٍ هُوَ فِى شَأْنٍ',
     30: _refrain,
-    31: 'سَنَفْرُغُ لَكُمْ أَيُّهَ ٱلثَّقَلَانِ',
     32: _refrain,
-    33: 'يَـٰمَعْشَرَ ٱلْجِنِّ وَٱلْإِنسِ إِنِ ٱسْتَطَعْتُمْ أَن تَنفُذُوا۟ مِنْ أَقْطَارِ ٱلسَّمَـٰوَٰتِ وَٱلْأَرْضِ فَٱنفُذُوا۟ ۚ لَا تَنفُذُونَ إِلَّا بِسُلْطَـٰنٍ',
     34: _refrain,
-    35: 'يُرْسَلُ عَلَيْكُمَا شُوَاظٌ مِّن نَّارٍ وَنُحَاسٌ فَلَا تَنتَصِرَانِ',
     36: _refrain,
-    37: 'فَإِذَا ٱنشَقَّتِ ٱلسَّمَآءُ فَكَانَتْ وَرْدَةً كَٱلدِّهَانِ',
     38: _refrain,
-    39: 'فَيَوْمَئِذٍ لَّا يُسْـَٔلُ عَن ذَنۢبِهِۦٓ إِنسٌ وَلَا جَآنٌّ',
     40: _refrain,
-    41: 'يُعْرَفُ ٱلْمُجْرِمُونَ بِسِيمَـٰهُمْ فَيُؤْخَذُ بِٱلنَّوَٰصِى وَٱلْأَقْدَامِ',
     42: _refrain,
-    43: 'هَـٰذِهِۦ جَهَنَّمُ ٱلَّتِى يُكَذِّبُ بِهَا ٱلْمُجْرِمُونَ',
     45: _refrain,
-    46: 'وَلِمَنْ خَافَ مَقَامَ رَبِّهِۦ جَنَّتَانِ',
     47: _refrain,
-    48: 'ذَوَاتَآ أَفْنَانٍ',
     49: _refrain,
-    50: 'فِيهِمَا عَيْنَانِ تَجْرِيَانِ',
     51: _refrain,
-    52: 'فِيهِمَا مِن كُلِّ فَـٰكِهَةٍ زَوْجَانِ',
     53: _refrain,
-    54: 'مُتَّكِـِٔينَ عَلَىٰ فُرُشٍۭ بَطَآئِنُهَا مِنْ إِسْتَبْرَقٍ ۚ وَجَنَى ٱلْجَنَّتَيْنِ دَانٍ',
     55: _refrain,
-    56: 'فِيهِنَّ قَـٰصِرَٰتُ ٱلطَّرْفِ لَمْ يَطْمِثْهُنَّ إِنسٌ قَبْلَهُمْ وَلَا جَآنٌّ',
     57: _refrain,
-    58: 'كَأَنَّهُنَّ ٱلْيَاقُوتُ وَٱلْمَرْجَانُ',
     59: _refrain,
-    60: 'هَلْ جَزَآءُ ٱلْإِحْسَـٰنِ إِلَّا ٱلْإِحْسَـٰنُ',
     61: _refrain,
-    62: 'وَمِن دُونِهِمَا جَنَّتَانِ',
     63: _refrain,
-    64: 'مُدْهَآمَّتَانِ',
     65: _refrain,
-    66: 'فِيهِمَا عَيْنَانِ نَضَّاخَتَانِ',
     67: _refrain,
-    68: 'فِيهِمَا فَـٰكِهَةٌ وَنَخْلٌ وَرُمَّانٌ',
     69: _refrain,
-    70: 'فِيهِنَّ خَيْرَٰتٌ حِسَانٌ',
     71: _refrain,
-    72: 'حُورٌ مَّقْصُورَٰتٌ فِى ٱلْخِيَامِ',
     73: _refrain,
-    74: 'لَمْ يَطْمِثْهُنَّ إِنسٌ قَبْلَهُمْ وَلَا جَآنٌّ',
     75: _refrain,
-    76: 'مُتَّكِـِٔينَ عَلَىٰ رَفْرَفٍ خُضْرٍ وَعَبْقَرِىٍّ حِسَانٍ',
     77: _refrain,
-    78: 'تَبَـٰرَكَ ٱسْمُ رَبِّكَ ذِى ٱلْجَلَـٰلِ وَٱلْإِكْرَامِ',
   },
   113: {1: 'قُلْ أَعُوذُ بِرَبِّ ٱلْفَلَقِ'},
   114: {1: 'قُلْ أَعُوذُ بِرَبِّ ٱلنَّاسِ'},
@@ -268,55 +232,63 @@ void main() {
   );
 
   testWidgets(
-    'one list reaches every refrain, keeps each answer and reads the surah once',
+    '55:42 shows the complete Arabic for all 30 matches in Quran order',
     (tester) async {
       var loads = 0;
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
       addTearDown(tester.view.reset);
+      final refrains = Map.of(_verses[55]!)
+        ..removeWhere((_, text) => text != _refrain);
+      final ranked = index.matches((55, 42)).toList();
       await tester.pumpWidget(
         _app(
           VerseParallels(
-            start: (55, 13),
-            loadSurah: (s) {
+            start: (55, 42),
+            mushaf: _edition,
+            loadSurah: (s) async {
               loads++;
-              return _load(s);
+              expect(s, 55);
+              return refrains;
             },
           ),
         ),
       );
       await _settleIndex(tester);
-      expect(_displayed((55, 13)), findsOneWidget);
-      expect(find.byIcon(Icons.menu_book_rounded), findsNothing);
-      expect(find.text('Test my recall'), findsNothing);
-      expect(find.text('55:13 · 30 matches'), findsOneWidget);
+      expect(find.text('55:42 · 30 matches'), findsOneWidget);
+      expect(find.text('These ayahs share the same wording.'), findsOneWidget);
+      expect(find.text('Test my recall'), findsOneWidget);
+      expect(find.text('Reveal next ayah'), findsNothing);
+      expect(find.text('First word'), findsNothing);
       expect(find.byType(Scrollable), findsOneWidget);
-      expect(find.byTooltip('Next comparison'), findsNothing);
-      expect(find.byTooltip('Previous comparison'), findsNothing);
-      await _tap(tester, find.bySemanticsLabel('First word for 55:13'));
-      final hint = find.text(_verse((55, 14)).split(' ').first);
-      expect(hint, findsOneWidget);
-      expect(find.text(_verse((55, 14))), findsNothing);
-      await _tap(tester, find.bySemanticsLabel('Reveal next ayah for 55:13'));
-      expect(hint, findsNothing);
-      expect(find.text(_verse((55, 14))), findsOneWidget);
-      expect(find.text(_verse((55, 17))), findsNothing);
-      await _tap(tester, find.bySemanticsLabel('Reveal next ayah for 55:16'));
-      expect(find.text(_verse((55, 17))), findsOneWidget);
-      final last = find.bySemanticsLabel('Reveal next ayah for 55:77');
-      await tester.scrollUntilVisible(last, 320);
-      await _tap(tester, last);
-      expect(find.text(_verse((55, 78))), findsOneWidget);
-      tester.view.physicalSize = const Size(844, 390);
-      await tester.pumpAndSettle();
-      expect(find.text(_verse((55, 78))).hitTestable(), findsOneWidget);
-      tester.view.physicalSize = const Size(390, 844);
-      await tester.pumpAndSettle();
-      expect(find.text(_verse((55, 78))).hitTestable(), findsOneWidget);
-      await tester.scrollUntilVisible(find.text(_verse((55, 14))), -320);
-      await tester.pumpAndSettle();
-      expect(find.text(_verse((55, 17))), findsOneWidget);
+      final source = find.byTooltip('Read 55:42 in context');
+      final first = find.byTooltip('Read 55:13 in context');
+      expect(
+        tester.getTopLeft(source).dy,
+        lessThan(tester.getTopLeft(first).dy),
+      );
+      final order = [42, ...refrains.keys.where((a) => a != 42)];
+      expect(order, hasLength(31));
+      for (final ayah in order) {
+        final link = find.byTooltip('Read 55:$ayah in context');
+        await tester.scrollUntilVisible(link, 180);
+        await tester.pumpAndSettle();
+        final card = find
+            .ancestor(of: link, matching: find.byType(Column))
+            .first;
+        final text = tester.widget<Text>(
+          find.descendant(of: card, matching: _displayed((55, ayah))),
+        );
+        expect(text.textDirection, TextDirection.rtl);
+        final words = (text.textSpan! as TextSpan).children!
+            .whereType<TextSpan>();
+        expect(
+          words.any((word) => word.style?.backgroundColor != null),
+          isFalse,
+        );
+      }
       expect(loads, 1);
+      expect(index.matches((55, 42)), ranked);
     },
   );
 
@@ -372,30 +344,39 @@ void main() {
     expect(_verse((15, 5)), isNot(_verse((23, 43))));
     expect(_displayed((15, 5)), findsOneWidget);
     expect(_displayed((23, 43)), findsOneWidget);
-    expect(find.text('Reveal next ayah'), findsNWidgets(2));
+    expect(find.text('Reveal next ayah'), findsNothing);
+    expect(find.text('Test my recall'), findsOneWidget);
   });
 
-  testWidgets('continuations and changed wording can be studied together', (
+  testWidgets('exact matches and variants share the same recall controls', (
     tester,
   ) async {
     await tester.pumpWidget(
       _app(const VerseParallels(start: (2, 47), loadSurah: _load)),
     );
     await _settleIndex(tester);
-    expect(_displayed((2, 47)), findsOneWidget);
-    expect(find.text('Same wording as 2:47'), findsOneWidget);
+    expect(_displayed((2, 47)), findsNWidgets(2));
     expect(_displayed((2, 40)), findsOneWidget);
+    expect(
+      find.text('Gold marks changes in wording or order.'),
+      findsOneWidget,
+    );
+    expect(find.text('Reveal next ayah'), findsNothing);
     await _tap(tester, find.text('Test my recall'));
+    expect(_displayed((2, 47)), findsNothing);
     expect(_displayed((2, 40)), findsNothing);
-    await _tap(tester, find.bySemanticsLabel('Reveal next ayah for 2:122'));
-    expect(find.text(_verse((2, 123))), findsOneWidget);
+    await _tap(tester, find.bySemanticsLabel('Reveal ayah for 2:122'));
+    expect(_displayed((2, 122)), findsOneWidget);
+    expect(find.text(_verse((2, 123)), findRichText: true), findsNothing);
     expect(find.text('Try again'), findsNothing);
     await _tap(tester, find.bySemanticsLabel('Reveal ayah for 2:40'));
     expect(_displayed((2, 40)), findsOneWidget);
+    await _tap(tester, find.bySemanticsLabel('Reveal ayah for 2:47'));
+    expect(_displayed((2, 47)), findsNWidgets(2));
     await tester.scrollUntilVisible(find.text('Try again'), -120);
     await _tap(tester, find.text('Try again'));
     expect(_displayed((2, 40)), findsNothing);
-    expect(find.text(_verse((2, 123))), findsOneWidget);
+    expect(_displayed((2, 47)), findsNothing);
   });
 
   testWidgets('small display with large type allows recall through rotation', (
@@ -446,7 +427,7 @@ void main() {
   );
 
   testWidgets(
-    'missing continuation is recoverable without showing the wrong answer',
+    'missing or blank matches are recoverable without a partial list',
     (tester) async {
       var loads = 0;
       await tester.pumpWidget(
@@ -456,25 +437,20 @@ void main() {
             loadSurah: (s) async {
               loads++;
               final verses = Map.of(_verses[s]!);
-              if (loads == 1) verses.remove(17);
-              if (loads == 2) verses[17] = '  ';
-              if (loads == 3) verses[17] = verses[14]!;
+              if (loads == 1) verses.remove(16);
+              if (loads == 2) verses[16] = '  ';
               return verses;
             },
           ),
         ),
       );
       await _settleIndex(tester);
-      expect(find.text('Reveal next ayah'), findsNothing);
+      expect(_displayed((55, 13)), findsNothing);
       await _tap(tester, find.textContaining('Try again'));
-      expect(find.text('Reveal next ayah'), findsNothing);
       expect(_displayed((55, 13)), findsNothing);
       await _tap(tester, find.textContaining('Try again'));
       expect(loads, 3);
-      expect(find.text('Reveal next ayah'), findsNothing);
-      await _tap(tester, find.textContaining('Try again'));
-      expect(loads, 4);
-      expect(find.text('Reveal next ayah'), findsWidgets);
+      expect(_displayed((55, 13)), findsWidgets);
       expect(find.text('55:13 · 30 matches'), findsOneWidget);
     },
   );
@@ -535,27 +511,41 @@ void main() {
   });
 
   testWidgets(
-    'landscape keeps the first word and revealed continuation in reach',
+    'repeated ayahs support independent recall and stay in reach after rotation',
     (tester) async {
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(844, 390);
+      tester.view.physicalSize = const Size(390, 844);
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         _app(
           const VerseParallels(
-            start: (55, 13),
+            start: (55, 42),
             mushaf: _edition,
             loadSurah: _load,
           ),
         ),
       );
       await _settleIndex(tester);
-      await _tap(tester, find.bySemanticsLabel('First word for 55:13'));
-      expect(find.text('Hide hint').hitTestable(), findsOneWidget);
-      await _tap(tester, find.bySemanticsLabel('Reveal next ayah for 55:13'));
-      expect(find.text(_verse((55, 14))).hitTestable(), findsOneWidget);
-      expect(find.text('Hide').hitTestable(), findsOneWidget);
-      expect(find.text(_verse((55, 17))), findsNothing);
+      await _tap(tester, find.text('Test my recall'));
+      expect(find.text('Show openings'), findsNothing);
+      expect(_displayed((55, 42)), findsNothing);
+      await _tap(tester, find.bySemanticsLabel('Reveal ayah for 55:42'));
+      expect(_displayed((55, 42)), findsOneWidget);
+      final last = find.bySemanticsLabel('Reveal ayah for 55:77');
+      await tester.scrollUntilVisible(last, 320);
+      await _tap(tester, last);
+      for (final size in [const Size(844, 390), const Size(390, 844)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(_displayed((55, 77)).hitTestable(), findsOneWidget);
+        expect(find.text('Hide').hitTestable(), findsOneWidget);
+      }
+      await tester.scrollUntilVisible(find.text('Show all'), -320);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Hide for 55:42'), findsOneWidget);
+      await _tap(tester, find.text('Show all'));
+      expect(_displayed((55, 42)), findsAtLeastNWidgets(2));
+      expect(find.text('Reveal ayah'), findsNothing);
     },
   );
 

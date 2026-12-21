@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../components/adaptive_surface.dart';
@@ -28,15 +27,10 @@ class VerseParallels extends StatefulWidget {
 
 typedef _Span = ({String text, bool different});
 
-typedef _Entry = ({
-  VerseReference verse,
-  List<_Span> spans,
-  String? next,
-  String? opening,
-});
+typedef _Entry = ({VerseReference verse, List<_Span> spans, String? opening});
 
 class _VerseParallelsState extends State<VerseParallels> {
-  ParallelIndex? _index;
+  List<VerseReference>? _matches;
   Future<List<_Entry>>? _entries;
   late final Future<double> _size = QuranArabicStyle.loadPrefs().then(
     (prefs) => QuranArabicStyle.ayahSize(prefs.fontSize),
@@ -69,7 +63,7 @@ class _VerseParallelsState extends State<VerseParallels> {
         // A change between one and two columns can move the current card
         // outside the lazy viewport. Seek to its row, then align precisely.
         if (afterRotation) {
-          final matches = _index!.matches(widget.start);
+          final matches = _matches!;
           final fraction = (matches.indexOf(verse) + 1) / matches.length;
           _scroll.jumpTo(_scroll.position.maxScrollExtent * fraction);
           _showAnswer(verse);
@@ -97,7 +91,6 @@ class _VerseParallelsState extends State<VerseParallels> {
 
   bool _recall = false;
   bool _prompt = false;
-  final _hinted = <VerseReference>{};
   final _revealed = <VerseReference>{};
 
   @override
@@ -109,71 +102,58 @@ class _VerseParallelsState extends State<VerseParallels> {
   Future<List<_Entry>> _load() async {
     final source = widget.start;
     final load = widget.loadSurah;
-    final index = _index ??= await ParallelIndex.load();
-    final matches = index.matches(source);
+    final matches = _matches ??= (await ParallelIndex.load())
+        .matches(source)
+        .toList();
     if (matches.isEmpty) return const [];
 
-    // Many matches can belong to the same surah. Read it just once, including
-    // the continuations, and never mix a partial result with the previous list.
+    // Several matches can belong to the same surah. Read it just once.
     final surahs = {source.$1, for (final v in matches) v.$1};
     final verses = Map.fromEntries(
       await Future.wait(surahs.map((s) async => MapEntry(s, await load(s)))),
     );
-    String read(VerseReference verse, {int offset = 0}) {
-      final text = verses[verse.$1]?[verse.$2 + offset];
+    String read(VerseReference verse) {
+      final text = verses[verse.$1]?[verse.$2];
       if (text == null || text.trim().isEmpty) throw StateError('Missing ayah');
       return text;
     }
 
     final original = read(source);
+    // When all matches are identical, list them in Quran order after the
+    // selected ayah. Otherwise keep the index's ranking by shared wording.
+    if (matches.length > 1 && matches.every((v) => read(v) == original)) {
+      matches.sort(
+        (a, b) => a.$1 == b.$1 ? a.$2.compareTo(b.$2) : a.$1.compareTo(b.$1),
+      );
+    }
     final comparisons = <_Entry>[];
     final sourceChanges = <int>{};
-    String? nextSource;
     String? sourceOpening;
     for (final verse in matches) {
       final (left, right) = ComparedText.align(original, read(verse));
-      final same = listEquals(left.tokens, right.tokens);
-      String? next;
-      String? opening;
-      if (same) {
-        nextSource ??= read(source, offset: 1);
-        next = read(verse, offset: 1);
-        if (listEquals(
-          ComparedText(nextSource).tokens,
-          ComparedText(next).tokens,
-        )) {
-          throw StateError('The continuation does not match the index');
-        }
-      } else {
-        // Each alternative is compared with the source. The source itself
-        // highlights each word that differs in at least one comparison.
-        int offset = 0;
-        for (final span in left.spans) {
-          if (span.different) sourceChanges.add(offset);
-          offset += span.text.length;
-        }
-        final hint = ComparedText.commonOpening(left, right);
-        if (hint != null) {
-          opening = hint.$2;
-          if (sourceOpening == null || hint.$1.length < sourceOpening.length) {
-            sourceOpening = hint.$1;
-          }
-        }
+      // Each alternative is compared with the source. The source itself
+      // highlights each word that differs in at least one comparison.
+      int offset = 0;
+      for (final span in left.spans) {
+        if (span.different) sourceChanges.add(offset);
+        offset += span.text.length;
       }
+      final hint = ComparedText.commonOpening(left, right);
+      if (hint != null &&
+          (sourceOpening == null || hint.$1.length < sourceOpening.length)) {
+        sourceOpening = hint.$1;
+      }
+      // Keep each reference's own text, even when the words repeat.
       comparisons.add((
         verse: verse,
-        // Identical refrains only need printing once. Preserve even small
-        // differences in vocalisation and pause marks verbatim.
-        spans: right.text == original ? <_Span>[] : right.spans.toList(),
-        next: next,
-        opening: opening,
+        spans: right.spans.toList(),
+        opening: hint?.$2,
       ));
     }
     return [
       (
         verse: source,
         spans: _sourceSpans(original, sourceChanges).toList(),
-        next: nextSource,
         opening: sourceOpening,
       ),
       ...comparisons,
@@ -245,18 +225,7 @@ class _VerseParallelsState extends State<VerseParallels> {
     final lead = wide && entries.length > 2 ? 1 : 0;
     final columns = wide ? 2 : 1;
     final rows = lead + ((entries.length - lead) / columns).ceil();
-    final hasVariants = entries.any((e) => e.next == null);
-    Widget card(int i) {
-      final entry = entries[i];
-      return _card(
-        entry.verse,
-        entry.spans,
-        entry.next,
-        size,
-        _prompt ? entry.opening : null,
-        labelRepeat: hasVariants && entry.spans.isEmpty,
-      );
-    }
+    Widget card(int i) => _card(entries[i], size);
 
     return ListView.builder(
       controller: _scroll,
@@ -286,15 +255,14 @@ class _VerseParallelsState extends State<VerseParallels> {
 
   Widget _instructions(BuildContext context, List<_Entry> entries, bool wide) {
     final palette = AppPalette.of(context);
-    final variants = entries.where((e) => e.next == null);
-    final repeated = variants.isEmpty;
     final paired = entries.length == 2;
     final complete =
-        _recall && variants.every((e) => _revealed.contains(e.verse));
-    final instruction = repeated
-        ? 'What follows each repeated ayah?'
-        : !_recall || complete
-        ? 'Gold marks changes in wording or order.'
+        _recall && entries.every((e) => _revealed.contains(e.verse));
+    final hasChanges = entries.any((e) => e.spans.any((s) => s.different));
+    final instruction = !_recall || complete
+        ? hasChanges
+              ? 'Gold marks changes in wording or order.'
+              : 'These ayahs share the same wording.'
         : _prompt
         ? 'Continue each opening from memory.'
         : paired
@@ -324,9 +292,7 @@ class _VerseParallelsState extends State<VerseParallels> {
               _focus = null;
               _recall = !_recall || complete;
               _prompt = false;
-              for (final entry in variants) {
-                _revealed.remove(entry.verse);
-              }
+              _revealed.clear();
             });
           },
           icon: Icon(
@@ -348,7 +314,7 @@ class _VerseParallelsState extends State<VerseParallels> {
             textAlign: TextAlign.center,
           ),
         ),
-        if (_recall && !complete && variants.any((e) => e.opening != null))
+        if (_recall && !complete && entries.any((e) => e.opening != null))
           TextButton(
             style: TextButton.styleFrom(foregroundColor: palette.accent),
             onPressed: () => setState(() => _prompt = !_prompt),
@@ -358,13 +324,8 @@ class _VerseParallelsState extends State<VerseParallels> {
     );
     return GlassPanel(
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: wide && !repeated ? 6 : 12,
-        ),
-        child: repeated
-            ? message
-            : wide
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: wide ? 6 : 12),
+        child: wide
             ? Row(
                 children: [
                   Expanded(child: message),
@@ -394,28 +355,16 @@ class _VerseParallelsState extends State<VerseParallels> {
         : 'Highlighted words · ${words.join('، ')}';
   }
 
-  Widget _card(
-    VerseReference verse,
-    List<_Span> spans,
-    String? next,
-    double size,
-    String? opening, {
-    required bool labelRepeat,
-  }) {
+  Widget _card(_Entry entry, double size) {
     final p = AppPalette.of(context);
-    final (surah, ayah) = verse;
+    final (:verse, :spans, :opening) = entry;
+    final surah = verse.$1;
     final mushaf = widget.mushaf;
     final revealed = _revealed.contains(verse);
     final compact = MediaQuery.sizeOf(context).height < 440;
     final card = _cards.putIfAbsent(verse, GlobalKey.new);
     final answer = _answers.putIfAbsent(verse, GlobalKey.new);
-    final nextWords = next == null
-        ? const <RegExpMatch>[]
-        : ComparedText(next).words;
-    final hinted = _hinted.contains(verse);
-    final hint = next != null && nextWords.length > 1 && hinted
-        ? next.substring(0, nextWords[1].start).trimRight()
-        : null;
+    final label = revealed ? 'Hide' : 'Reveal ayah';
     final style = TextStyle(
       fontFamily: QuranArabicStyle.fontFamily('uthmani'),
       height: 1.85,
@@ -461,12 +410,7 @@ class _VerseParallelsState extends State<VerseParallels> {
                   ),
               ],
             ),
-            if (labelRepeat)
-              Text(
-                'Same wording as ${reference(widget.start)}',
-                style: TextStyle(color: p.surfaceMuted, fontSize: 14),
-              ),
-            if (spans.isNotEmpty && (next != null || !_recall || revealed)) ...[
+            if (!_recall || revealed) ...[
               Text.rich(
                 TextSpan(
                   children: [
@@ -477,117 +421,42 @@ class _VerseParallelsState extends State<VerseParallels> {
                       ),
                   ],
                 ),
-                key: next == null && revealed ? answer : null,
+                key: revealed ? answer : null,
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.right,
                 style: style,
               ),
-              if (next == null || spans.any((s) => s.different))
-                Semantics(label: _differentWords(spans)),
-            ],
-            if (next == null && _recall && !revealed && opening != null) ...[
+              Semantics(label: _differentWords(spans)),
+            ] else if (_prompt && opening != null)
               Text(
                 opening,
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.right,
                 style: style,
               ),
-            ],
-            if (next != null && !revealed && hint != null) ...[
-              const Divider(height: 16),
-              Text(
-                'First word · $surah:${ayah + 1}',
-                style: TextStyle(color: p.accent),
-              ),
-              Text(
-                hint,
-                key: answer,
-                textDirection: TextDirection.rtl,
-                textAlign: TextAlign.right,
-                style: style,
-              ),
-            ],
-            if (next != null && revealed) ...[
-              Divider(height: compact ? 10 : 24),
-              Text('$surah:${ayah + 1}', style: TextStyle(color: p.accent)),
-              Text(
-                next,
-                key: answer,
-                textDirection: TextDirection.rtl,
-                style: style,
-              ),
-            ],
-            if (next != null || _recall) ...[
+            if (_recall) ...[
               SizedBox(height: compact ? 4 : 10),
-              LayoutBuilder(
-                builder: (context, box) {
-                  final revealButton = OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: p.accent,
-                      backgroundColor: revealed ? null : p.accentSoft,
-                      side: BorderSide(color: p.border),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 10,
-                      ),
-                    ),
-                    onPressed: () => setState(() {
-                      _hinted.remove(verse);
-                      if (revealed) {
-                        _revealed.remove(verse);
-                        if (_focus == verse) _focus = null;
-                      } else {
-                        _revealed.add(verse);
-                        _showAnswer(verse);
-                      }
-                    }),
-                    child: Builder(
-                      builder: (_) {
-                        final label = revealed
-                            ? 'Hide'
-                            : next != null
-                            ? 'Reveal next ayah'
-                            : 'Reveal ayah';
-                        return Text(
-                          label,
-                          textAlign: TextAlign.center,
-                          semanticsLabel: '$label for ${reference(verse)}',
-                        );
-                      },
-                    ),
-                  );
-                  if (nextWords.length < 2 || revealed) return revealButton;
-                  final hintButton = TextButton(
-                    onPressed: () => setState(() {
-                      if (hinted) {
-                        _hinted.remove(verse);
-                        if (_focus == verse) _focus = null;
-                      } else {
-                        _hinted.add(verse);
-                        _showAnswer(verse);
-                      }
-                    }),
-                    child: Text(
-                      hinted ? 'Hide hint' : 'First word',
-                      semanticsLabel:
-                          '${hinted ? 'Hide hint' : 'First word'} for ${reference(verse)}',
-                    ),
-                  );
-                  if (box.maxWidth >= 310 &&
-                      MediaQuery.textScalerOf(context).scale(16) <= 17) {
-                    return Row(
-                      children: [
-                        Expanded(flex: 2, child: revealButton),
-                        const SizedBox(width: 6),
-                        Expanded(child: hintButton),
-                      ],
-                    );
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: p.accent,
+                  backgroundColor: revealed ? null : p.accentSoft,
+                  side: BorderSide(color: p.border),
+                  padding: const EdgeInsets.all(10),
+                ),
+                onPressed: () => setState(() {
+                  if (revealed) {
+                    _revealed.remove(verse);
+                    if (_focus == verse) _focus = null;
+                  } else {
+                    _revealed.add(verse);
+                    _showAnswer(verse);
                   }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [revealButton, hintButton],
-                  );
-                },
+                }),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  semanticsLabel: '$label for ${reference(verse)}',
+                ),
               ),
             ],
           ],

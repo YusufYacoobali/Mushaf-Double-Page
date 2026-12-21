@@ -104,6 +104,26 @@ void main() {
     return Size(data.getUint32(16).toDouble(), data.getUint32(20).toDouble());
   }
 
+  Future<void> expectFooterLogo(Map args) async {
+    final bytes = await File(args['paths'].single as String).readAsBytes();
+    final card = await decodeImageFromList(bytes);
+    try {
+      // The icon is the only emerald artwork on either card. Check the
+      // actual PNG left of the app name, allowing for both name widths.
+      final pixels = (await card.toByteData())!;
+      var emerald = 0;
+      for (var y = card.height - 144; y < card.height - 88; y++) {
+        for (var x = 350; x < 450; x++) {
+          final i = (y * card.width + x) * 4;
+          if (pixels.getUint8(i + 1) > pixels.getUint8(i) + 30) emerald++;
+        }
+      }
+      expect(emerald, greaterThan(100), reason: 'Missing app logo in footer');
+    } finally {
+      card.dispose();
+    }
+  }
+
   testWidgets('Study menu opens one image share from the ayah button', (
     t,
   ) async {
@@ -150,6 +170,7 @@ void main() {
     expect(args['originX'], bounds.left);
     expect(args['originY'], bounds.top);
     expect(pngSize(args), const Size.square(1080));
+    await t.runAsync(() => expectFooterLogo(args));
     expect(t.takeException(), isNull);
   });
 
@@ -165,6 +186,7 @@ void main() {
         expect(args['text'], '${args['subject']}\n${AppReview.iosAppStoreUrl}');
         expect(args['paths'].single, endsWith('/Quran-94-5.png'));
         expect(pngSize(args), const Size.square(1080));
+        await t.runAsync(() => expectFooterLogo(args));
         expect(args['originX'], 350);
         expect(args['originY'], 0);
         expect(args['originWidth'], 40);
@@ -199,6 +221,7 @@ void main() {
       final size = pngSize(calls.single);
       expect(size.width, 1080);
       expect(size.height, inInclusiveRange(1800, 4096));
+      await t.runAsync(() => expectFooterLogo(calls.single));
       expect(
         calls.single['text'],
         'Quran 2:282 · Al-Baqarah\n${AppReview.androidPlayStoreUrl}',

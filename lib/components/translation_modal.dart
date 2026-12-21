@@ -107,6 +107,7 @@ class _TranslationModalState extends State<TranslationModal> {
   final Set<String> _bookmarkedAyahs = {}; // 'surah:ayah' keys
   bool _savingBookmark = false;
   final _scrollController = ScrollController(keepScrollOffset: false);
+  double _swipeStartX = 0;
   final _rows = <TranslationAyah, GlobalKey>{};
   VerseReference? _displayAnchor;
   late int? _focusSurah = widget.focusSurah;
@@ -615,6 +616,39 @@ class _TranslationModalState extends State<TranslationModal> {
         .join('   •   ');
   }
 
+  Widget _withPageSwipes({required Widget child}) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        // Recognize horizontal drags before SelectableText claims them.
+        // Taps, long presses and vertical scrolling still reach the list.
+        GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          excludeFromSemantics: true,
+          supportedDevices: ScrollConfiguration.of(context).dragDevices,
+          onHorizontalDragDown: (details) =>
+              _swipeStartX = details.globalPosition.dx,
+          onHorizontalDragEnd: _finishPageSwipe,
+        ),
+      ],
+    );
+  }
+
+  void _finishPageSwipe(DragEndDetails details) {
+    final speed = details.primaryVelocity ?? 0;
+    final fling = speed.abs() > 200;
+    final distance = details.globalPosition.dx - _swipeStartX;
+    if (!fling && distance.abs() < 80) return;
+    // Pull the next page in from the left, as indicated by the left arrow.
+    final rightward = fling ? speed > 0 : distance > 0;
+    if (rightward) {
+      _goToNextPage();
+    } else {
+      _goToPreviousPage();
+    }
+  }
+
   void _goToNextPage() {
     if (_pageMode) {
       if (_viewPages.last >= PageAyahIndex.lastContentPageFor(_mushaf)) return;
@@ -777,10 +811,18 @@ class _TranslationModalState extends State<TranslationModal> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      AdaptiveSurface(maxWidth: 1100, child: Builder(builder: _buildScaffold));
+  Widget build(BuildContext context) {
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    return AdaptiveSurface(
+      maxWidth: 1100,
+      child: Builder(
+        builder: (context) => _buildScaffold(context, landscape: landscape),
+      ),
+    );
+  }
 
-  Widget _buildScaffold(BuildContext context) {
+  Widget _buildScaffold(BuildContext context, {required bool landscape}) {
     final palette = AppPalette.of(context);
 
     final items = _visibleItems;
@@ -793,109 +835,117 @@ class _TranslationModalState extends State<TranslationModal> {
         MediaQuery.textScalerOf(context).scale(14) > 18;
     final heading = _headerSurah;
     final size = MediaQuery.sizeOf(context);
-    final toolbar = size.width >= 680 && !compact && !_loading && !_failed;
+    final narrowLandscape = landscape && size.width < 680;
+    final toolbar =
+        size.width >= (landscape ? 560 : 680) &&
+        !compact &&
+        !_loading &&
+        !_failed;
+    final navigation = AppBar(
+      primary: !landscape,
+      leadingWidth: 64,
+      leading: const Center(child: GlassPanel(radius: 24, child: BackButton())),
+      titleSpacing: 0,
+      centerTitle: false,
+      toolbarHeight:
+          (MediaQuery.textScalerOf(context).scale(20) +
+                  MediaQuery.textScalerOf(context).scale(12) +
+                  16)
+              .clamp(56.0, 104.0),
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      iconTheme: IconThemeData(color: palette.muted),
+      title: Semantics(
+        button: true,
+        label: 'Choose surah',
+        child: GestureDetector(
+          onTap: _loading ? null : _showSurahPicker,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      heading.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.text,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      heading.english,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: palette.muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: palette.muted,
+                size: 20,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        if (toolbar)
+          SizedBox(
+            width: (size.width * .44).clamp(270.0, 380.0),
+            height: 48,
+            child: _buildPageNav(palette, toolbar: true),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: compact || narrowLandscape
+              ? GlassPanel(
+                  radius: 24,
+                  child: IconButton(
+                    tooltip: 'Study tools',
+                    onPressed: _loading ? null : _tools,
+                    icon: const Icon(Icons.grid_view_rounded),
+                  ),
+                )
+              : TextButton.icon(
+                  onPressed: _loading ? null : _tools,
+                  icon: const Icon(Icons.grid_view_rounded, size: 18),
+                  label: const Text('Tools'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: palette.onAccent,
+                    backgroundColor: palette.accent,
+                    minimumSize: const Size(48, 44),
+                  ),
+                ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(right: 10),
+          child: GlassPanel(
+            radius: 24,
+            child: IconButton(
+              tooltip: 'Translation settings',
+              onPressed: _loading ? null : _showSettings,
+              icon: Icon(Icons.tune_rounded, color: palette.muted, size: 22),
+            ),
+          ),
+        ),
+      ],
+    );
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        leadingWidth: 64,
-        leading: const Center(
-          child: GlassPanel(radius: 24, child: BackButton()),
-        ),
-        titleSpacing: 0,
-        centerTitle: false,
-        toolbarHeight:
-            (MediaQuery.textScalerOf(context).scale(20) +
-                    MediaQuery.textScalerOf(context).scale(12) +
-                    16)
-                .clamp(56.0, 104.0),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        iconTheme: IconThemeData(color: palette.muted),
-        title: Semantics(
-          button: true,
-          label: 'Choose surah',
-          child: GestureDetector(
-            onTap: _loading ? null : _showSurahPicker,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        heading.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.text,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        heading.english,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: palette.muted, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  color: palette.muted,
-                  size: 20,
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          if (toolbar)
-            SizedBox(
-              width: (size.width * .44).clamp(300.0, 380.0),
-              height: 48,
-              child: _buildPageNav(palette, toolbar: true),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: compact
-                ? GlassPanel(
-                    radius: 24,
-                    child: IconButton(
-                      tooltip: 'Study tools',
-                      onPressed: _loading ? null : _tools,
-                      icon: const Icon(Icons.grid_view_rounded),
-                    ),
-                  )
-                : TextButton.icon(
-                    onPressed: _loading ? null : _tools,
-                    icon: const Icon(Icons.grid_view_rounded, size: 18),
-                    label: const Text('Tools'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: palette.onAccent,
-                      backgroundColor: palette.accent,
-                      minimumSize: const Size(48, 44),
-                    ),
-                  ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: GlassPanel(
-              radius: 24,
-              child: IconButton(
-                tooltip: 'Translation settings',
-                onPressed: _loading ? null : _showSettings,
-                icon: Icon(Icons.tune_rounded, color: palette.muted, size: 22),
-              ),
-            ),
-          ),
-        ],
-      ),
+      appBar: landscape ? null : navigation,
+      bottomNavigationBar: landscape
+          ? SizedBox(height: navigation.preferredSize.height, child: navigation)
+          : null,
       body: SafeArea(
         top: false,
         child: _failed
@@ -916,16 +966,7 @@ class _TranslationModalState extends State<TranslationModal> {
             : Column(
                 children: [
                   Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onHorizontalDragEnd: (details) {
-                        final velocity = details.primaryVelocity ?? 0;
-                        if (velocity < -200) {
-                          _goToNextPage();
-                        } else if (velocity > 200) {
-                          _goToPreviousPage();
-                        }
-                      },
+                    child: _withPageSwipes(
                       child: Scrollbar(
                         controller: _scrollController,
                         thumbVisibility: true,
@@ -939,7 +980,7 @@ class _TranslationModalState extends State<TranslationModal> {
                             return Padding(
                               padding: EdgeInsets.fromLTRB(
                                 2,
-                                toolbar ? 2 : 12,
+                                toolbar && !landscape ? 2 : 12,
                                 2,
                                 6,
                               ),

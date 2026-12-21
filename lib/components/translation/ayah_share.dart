@@ -3,11 +3,13 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:share_plus/share_plus.dart';
 
 import '../../models/quran_audio.dart' show quranSurahs, quranAyahCounts;
 import '../../utils/app_palette.dart';
 import '../../utils/app_review.dart';
+import '../../utils/audio_artwork.dart' show audioArtworkAsset;
 import '../../utils/quran_arabic_style.dart';
 import '../../utils/translation_preferences.dart';
 import 'translation_content.dart';
@@ -133,6 +135,7 @@ class _Card {
     final meaning = TextPainter();
     final source = TextPainter();
     final footer = TextPainter();
+    ui.Image? logo;
     try {
       _layout(
         title,
@@ -142,7 +145,7 @@ class _Card {
         weight: FontWeight.w600,
         spacing: 3,
       );
-      _layout(footer, app, 26, _soft, weight: FontWeight.w500, spacing: 1);
+      _layout(footer, app, 28, _soft, weight: FontWeight.w500, spacing: 1);
       if (translation != null) {
         _layout(source, translation.key, 30, _gold, weight: FontWeight.w500);
       }
@@ -193,6 +196,7 @@ class _Card {
       final height = math.max(1080, (content + 420).ceil());
       if (height > 4096) return null;
 
+      logo = await _loadLogo();
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
       _paper(canvas, height.toDouble());
@@ -210,7 +214,7 @@ class _Card {
         meaning.paint(canvas, Offset(_margin, y));
         source.paint(canvas, Offset(_margin, y + meaning.height + 30));
       }
-      footer.paint(canvas, Offset(_margin, height - 116 - footer.height / 2));
+      _footer(canvas, height - 116.0, footer, logo);
       final picture = recorder.endRecording();
       try {
         final image = await picture.toImage(_width.toInt(), height);
@@ -227,10 +231,49 @@ class _Card {
         picture.dispose();
       }
     } finally {
+      logo?.dispose();
       for (final painter in [title, verse, meaning, source, footer]) {
         painter.dispose();
       }
     }
+  }
+
+  Future<ui.Image?> _loadLogo() async {
+    try {
+      // The bundled media artwork is the full-resolution app icon.
+      final data = await rootBundle.load(audioArtworkAsset);
+      return await decodeImageFromList(Uint8List.sublistView(data));
+    } catch (_) {
+      // Keep the complete card and app name if the icon cannot be decoded.
+      return null;
+    }
+  }
+
+  void _footer(Canvas canvas, double y, TextPainter name, ui.Image? logo) {
+    // The name is already centered. Shift it half the icon and gap to center
+    // the pair with either platform's app name.
+    const size = 56.0;
+    final shift = logo == null ? 0.0 : (size + 14) / 2;
+    if (logo != null) {
+      final bounds = Rect.fromLTWH(
+        (_width - name.maxIntrinsicWidth) / 2 - shift,
+        y - size / 2,
+        size,
+        size,
+      );
+      canvas.save();
+      canvas.clipRRect(
+        RRect.fromRectAndRadius(bounds, const Radius.circular(12)),
+      );
+      paintImage(
+        canvas: canvas,
+        rect: bounds,
+        image: logo,
+        fit: BoxFit.contain,
+      );
+      canvas.restore();
+    }
+    name.paint(canvas, Offset(_margin + shift, y - name.height / 2));
   }
 
   void _layout(

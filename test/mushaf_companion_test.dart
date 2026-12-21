@@ -136,6 +136,8 @@ void main() {
       matching: find.byTooltip('Next ayah'),
     );
     expect(headerNext, findsNothing);
+    final bar = find.byType(AppBar);
+    expect(tester.getTopLeft(bar).dy, 0);
     final translation = TranslationManager.getSurah(2);
     expect(find.text(translation[7]!), findsOneWidget);
     final frame = tester.getRect(scan);
@@ -161,9 +163,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(translation[8]!), findsNothing);
     expect(find.text(urdu[8]!), findsNothing);
-    tester.view.physicalSize = const Size(844, 390);
+    for (final size in [const Size(1024, 768), const Size(844, 390)]) {
+      tester.view.physicalSize = size;
+      tester.view.padding = const FakeViewPadding(
+        left: 59,
+        right: 59,
+        bottom: 21,
+      );
+      await tester.pumpAndSettle();
+      expect(headerNext, findsOneWidget);
+      final bounds = tester.getRect(bar);
+      expect(bounds.bottom, size.height - 21);
+      expect(bounds.left, greaterThanOrEqualTo(59));
+      expect(bounds.right, lessThanOrEqualTo(size.width - 59));
+      for (final tooltip in [
+        'Back',
+        'Next ayah',
+        'Previous ayah',
+        'Show full Arabic text',
+      ]) {
+        final button = find.byTooltip(tooltip).hitTestable();
+        expect(button, findsOneWidget);
+        expect(bounds.contains(tester.getCenter(button)), isTrue);
+      }
+    }
+    await tester.tap(headerNext);
     await tester.pumpAndSettle();
-    expect(headerNext, findsOneWidget);
+    expect(find.byTooltip('Open 2:9 in Mushaf'), findsOneWidget);
+    await tester.tap(find.byTooltip('Previous ayah'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Open 2:8 in Mushaf'), findsOneWidget);
+    tester.view.resetPadding();
+    await tester.pumpAndSettle();
     final nextIcon = find.descendant(
       of: headerNext,
       matching: find.byIcon(Icons.chevron_left_rounded),
@@ -200,13 +231,19 @@ void main() {
     await tester.pumpAndSettle();
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(bar).dy, 0);
+    expect(headerNext, findsNothing);
     expect(meaning().pixels, closeTo(80, 1));
     await tester.tap(find.byTooltip('Next ayah'));
     await tester.pumpAndSettle();
     expect(meaning().pixels, 0);
     expect(find.text(translation[9]!), findsNothing);
     expect(find.text('Reveal translation'), findsOneWidget);
-    for (final size in [const Size(320, 568), const Size(568, 280)]) {
+    for (final size in [
+      const Size(320, 568),
+      const Size(420, 320),
+      const Size(568, 280),
+    ]) {
       tester.view.physicalSize = size;
       scale.value = 2;
       await tester.pumpAndSettle();
