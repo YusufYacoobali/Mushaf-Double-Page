@@ -261,18 +261,23 @@ void main() {
       expect(find.text('Reveal next ayah'), findsNothing);
       expect(find.text('First word'), findsNothing);
       expect(find.byType(Scrollable), findsOneWidget);
-      final source = find.byTooltip('Read 55:42 in context');
-      final first = find.byTooltip('Read 55:13 in context');
       expect(
-        tester.getTopLeft(source).dy,
-        lessThan(tester.getTopLeft(first).dy),
+        find.byTooltip('Read 55:13 in context').hitTestable(),
+        findsOneWidget,
       );
-      final order = [42, ...refrains.keys.where((a) => a != 42)];
+      expect(find.byTooltip('Read 55:42 in context'), findsNothing);
+      final order = refrains.keys.toList()..sort();
       expect(order, hasLength(31));
+      var previous = -1.0;
       for (final ayah in order) {
         final link = find.byTooltip('Read 55:$ayah in context');
         await tester.scrollUntilVisible(link, 180);
         await tester.pumpAndSettle();
+        final top =
+            tester.getTopLeft(link).dy +
+            Scrollable.of(tester.element(link)).position.pixels;
+        expect(top, greaterThan(previous), reason: '55:$ayah');
+        previous = top;
         final card = find
             .ancestor(of: link, matching: find.byType(Column))
             .first;
@@ -313,6 +318,13 @@ void main() {
         findsOneWidget,
       );
     }
+    // The selected ayah belongs between the others. Wide screens read
+    // right to left on the first row, then continue on the next row.
+    final first = tester.getRect(_displayed((18, 67)));
+    final second = tester.getRect(_displayed((18, 72)));
+    final last = tester.getRect(_displayed((18, 75)));
+    expect(first.left, greaterThan(second.right));
+    expect(last.top, greaterThan(first.bottom));
     final source = tester.widget<Text>(_displayed(verses.first));
     final spans = (source.textSpan! as TextSpan).children!
         .whereType<TextSpan>();
@@ -332,6 +344,33 @@ void main() {
     for (final verse in verses) {
       expect(_displayed(verse), findsOneWidget);
     }
+  });
+
+  testWidgets('opening the later surah still puts the earlier surah first', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        const VerseParallels(
+          start: (26, 37),
+          mushaf: _edition,
+          loadSurah: _load,
+        ),
+      ),
+    );
+    await _settleIndex(tester);
+    expect(find.text('26:37 · 1 match'), findsOneWidget);
+    expect(
+      tester.getRect(_displayed((7, 112))).bottom,
+      lessThan(tester.getRect(_displayed((26, 37))).top),
+    );
+    await _tap(tester, find.text('Test my recall'));
+    await _tap(tester, find.bySemanticsLabel('Reveal ayah for 26:37'));
+    expect(_displayed((26, 37)), findsOneWidget);
+    expect(_displayed((7, 112)), findsNothing);
   });
 
   testWidgets('verbatim vocalisation is preserved for matching tokens', (
@@ -379,6 +418,28 @@ void main() {
     expect(_displayed((2, 47)), findsNothing);
   });
 
+  testWidgets('recall offers opening hints only for remaining eligible ayahs', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(const VerseParallels(start: (2, 47), loadSurah: _load)),
+    );
+    await _settleIndex(tester);
+    await _tap(tester, find.text('Test my recall'));
+    await _tap(tester, find.text('Show openings'));
+    for (final ref in ['2:40', '2:47']) {
+      await _tap(tester, find.bySemanticsLabel('Reveal ayah for $ref'));
+    }
+    // The remaining match is identical and cannot offer a partial hint.
+    await tester.scrollUntilVisible(find.text('Show all'), -150);
+    await tester.pumpAndSettle();
+    expect(find.text('Hide openings'), findsNothing);
+    expect(find.text('Show openings'), findsNothing);
+    expect(find.text('Recite the missing ayahs from memory.'), findsOneWidget);
+    await _tap(tester, find.bySemanticsLabel('Hide for 2:40'));
+    expect(find.text('Hide openings'), findsOneWidget);
+  });
+
   testWidgets('small display with large type allows recall through rotation', (
     tester,
   ) async {
@@ -400,11 +461,11 @@ void main() {
       ),
     );
     await _settleIndex(tester);
-    final arabic = tester.widget<Text>(_displayed((114, 1)));
+    final arabic = tester.widget<Text>(_displayed((113, 1)));
     expect(arabic.style!.fontFamily, 'Uthmani2');
     expect(arabic.style!.fontSize, greaterThanOrEqualTo(26));
     await _tap(tester, find.text('Test my recall'));
-    await _tap(tester, find.text('Reveal ayah').last);
+    await _tap(tester, find.bySemanticsLabel('Reveal ayah for 113:1'));
     expect(_displayed((113, 1)), findsOneWidget);
     expect(_displayed((114, 1)), findsNothing);
     tester.view.physicalSize = const Size(568, 320);
@@ -529,7 +590,9 @@ void main() {
       await _tap(tester, find.text('Test my recall'));
       expect(find.text('Show openings'), findsNothing);
       expect(_displayed((55, 42)), findsNothing);
-      await _tap(tester, find.bySemanticsLabel('Reveal ayah for 55:42'));
+      final selected = find.bySemanticsLabel('Reveal ayah for 55:42');
+      await tester.scrollUntilVisible(selected, 320);
+      await _tap(tester, selected);
       expect(_displayed((55, 42)), findsOneWidget);
       final last = find.bySemanticsLabel('Reveal ayah for 55:77');
       await tester.scrollUntilVisible(last, 320);
@@ -540,9 +603,11 @@ void main() {
         expect(_displayed((55, 77)).hitTestable(), findsOneWidget);
         expect(find.text('Hide').hitTestable(), findsOneWidget);
       }
-      await tester.scrollUntilVisible(find.text('Show all'), -320);
+      final saved = find.bySemanticsLabel('Hide for 55:42');
+      await tester.scrollUntilVisible(saved, -320);
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Hide for 55:42'), findsOneWidget);
+      expect(saved, findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Show all'), -320);
       await _tap(tester, find.text('Show all'));
       expect(_displayed((55, 42)), findsAtLeastNWidgets(2));
       expect(find.text('Reveal ayah'), findsNothing);

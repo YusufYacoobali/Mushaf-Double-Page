@@ -73,9 +73,12 @@ See [Dua source checks](dua-sources.md) for the comparisons and limitations.
 ## Similar ayahs
 
 The shipped index contains only references. The reader lists all qualifying
-matches on one page. Each pair can be opened from either side, and each
-ayah's list is ranked by shared wording. The criteria are selective and
-make no claim of equivalent meaning. The index covers 1,733 source ayahs
+matches on one page. The selected ayah and its matches appear in ascending
+surah and ayah order. The selected ayah keeps its place in the list and
+remains the basis for highlighting. Each card shows its own full Uthmani
+text until the reader chooses recall mode. Each pair can be opened from
+either side. The criteria are selective and make no claim of equivalent
+meaning. The index covers 1,733 source ayahs
 and 4,398 directed suggestions (2,199 distinct pairs). Of these, 1,370
 directed suggestions require matching normalised words and two different
 next ayahs within the respective surahs. Five pairs have different raw text despite
@@ -110,9 +113,10 @@ The Python tests regenerate the index in memory and compare it to the shipped
 file. The Dart audit checks every selection against independently recorded
 boundaries, including a checksum of the source passages in both scripts.
 It compares Python and Dart tokens for all 6,236 Uthmani ayahs, validates
-each continuation, rejoins every pair of displayed texts and checks the
-highlight count with a separate edit-distance algorithm. The widget tests
-also check source availability and navigation.
+each continuation, checks the order and full text of all 6,131 cards across
+the 1,733 comparison lists, and verifies the highlight count with a separate
+edit-distance algorithm. The widget tests also check source availability
+and navigation.
 
 After intentional matching changes, run `python3 -B tool/build_verse_parallels.py`
 to regenerate the index. If the passage checksum changes, review the affected

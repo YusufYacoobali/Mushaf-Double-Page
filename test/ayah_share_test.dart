@@ -111,14 +111,19 @@ void main() {
       // The icon is the only emerald artwork on either card. Check the
       // actual PNG left of the app name, allowing for both name widths.
       final pixels = (await card.toByteData())!;
-      var emerald = 0;
-      for (var y = card.height - 144; y < card.height - 88; y++) {
-        for (var x = 350; x < 450; x++) {
+      var emeraldWidth = 0;
+      for (var x = 340; x < 460; x++) {
+        for (var y = card.height - 153; y < card.height - 79; y++) {
           final i = (y * card.width + x) * 4;
-          if (pixels.getUint8(i + 1) > pixels.getUint8(i) + 30) emerald++;
+          if (pixels.getUint8(i + 1) > pixels.getUint8(i) + 30) {
+            emeraldWidth++;
+            break;
+          }
         }
       }
-      expect(emerald, greaterThan(100), reason: 'Missing app logo in footer');
+      // The green book spans about 60% of the 73px icon, allowing for
+      // antialiasing. The old 56px icon had only 34 green columns.
+      expect(emeraldWidth, inInclusiveRange(40, 46));
     } finally {
       card.dispose();
     }

@@ -61,6 +61,63 @@ void main() {
   });
 
   test(
+    'every Similar ayahs list shows the full, ordered Uthmani text',
+    () async {
+      final index = await ParallelIndex.load();
+      final verses = data['verses'] as Map<String, dynamic>;
+      final corpus = <int, Map<int, String>>{};
+      for (var s = 1; s <= quranAyahCounts.length; s++) {
+        corpus[s] = {
+          for (var a = 1; a <= quranAyahCounts[s - 1]; a++)
+            a: (verses['$s:$a'] as List).first as String,
+        };
+      }
+      int lists = 0, cards = 0;
+      for (final s in corpus.keys) {
+        for (final a in corpus[s]!.keys) {
+          final source = (s, a);
+          final matches = index.matches(source);
+          final group = await index.comparison(source, (s) async => corpus[s]!);
+          final reason = reference(source);
+          if (matches.isEmpty) {
+            expect(group, isEmpty, reason: reason);
+            continue;
+          }
+          lists++;
+          cards += group.length;
+          expect(
+            group.map((card) => card.verse),
+            unorderedEquals([source, ...matches]),
+            reason: reason,
+          );
+          var last = 0;
+          for (final card in group) {
+            final (surah, ayah) = card.verse;
+            // Each surah has fewer than 1000 ayahs. Check numeric order
+            // independently of the comparison's sorting implementation.
+            final position = surah * 1000 + ayah;
+            expect(position, greaterThan(last), reason: reason);
+            last = position;
+            final original = corpus[surah]![ayah]!;
+            expect(original.trim(), isNotEmpty, reason: reason);
+            expect(
+              card.spans.map((span) => span.text).join(),
+              original,
+              reason: '$reason / ${reference(card.verse)}',
+            );
+            if (card.opening case final hint?) {
+              expect(original, startsWith(hint), reason: reason);
+              expect(hint, isNot(original), reason: reason);
+            }
+          }
+        }
+      }
+      expect(lists, 1733);
+      expect(cards, 1733 + 4398);
+    },
+  );
+
+  test(
     'all Uthmani tokens, comparison spans, continuation bounds and minimal edits',
     () async {
       final index = await ParallelIndex.load();

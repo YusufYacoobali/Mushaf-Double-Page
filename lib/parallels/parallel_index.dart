@@ -6,6 +6,14 @@ import '../utils/juz_quarters.dart';
 
 String reference(VerseReference verse) => '${verse.$1}:${verse.$2}';
 
+typedef ComparisonSpan = ({String text, bool different});
+
+typedef ParallelAyah = ({
+  VerseReference verse,
+  List<ComparisonSpan> spans,
+  String? opening,
+});
+
 /// A small index of textual parallels, never a source of Quran text.
 class ParallelIndex {
   ParallelIndex._(this._entries);
@@ -13,6 +21,78 @@ class ParallelIndex {
 
   List<VerseReference> matches(VerseReference verse) =>
       _entries[verse] ?? const [];
+
+  /// Build every card from its own text. The selected ayah remains the
+  /// comparison baseline regardless of where it appears in Quran order.
+  Future<List<ParallelAyah>> comparison(
+    VerseReference source,
+    Future<Map<int, String>> Function(int surah) load,
+  ) async {
+    final matches = this.matches(source);
+    if (matches.isEmpty) return const [];
+
+    // Several matches can belong to the same surah. Read it just once.
+    final surahs = {source.$1, for (final v in matches) v.$1};
+    final verses = Map.fromEntries(
+      await Future.wait(surahs.map((s) async => MapEntry(s, await load(s)))),
+    );
+    String read(VerseReference verse) {
+      final text = verses[verse.$1]?[verse.$2];
+      if (text == null || text.trim().isEmpty) throw StateError('Missing ayah');
+      return text;
+    }
+
+    final original = read(source);
+    final comparisons = <ParallelAyah>[];
+    final sourceChanges = <int>{};
+    String? sourceOpening;
+    for (final verse in matches) {
+      final (left, right) = ComparedText.align(original, read(verse));
+      // Each alternative is compared with the source. The source itself
+      // highlights each word that differs in at least one comparison.
+      int offset = 0;
+      for (final span in left.spans) {
+        if (span.different) sourceChanges.add(offset);
+        offset += span.text.length;
+      }
+      final hint = ComparedText.commonOpening(left, right);
+      if (hint != null &&
+          (sourceOpening == null || hint.$1.length < sourceOpening.length)) {
+        sourceOpening = hint.$1;
+      }
+      // Keep each reference's own text, even when the words repeat.
+      comparisons.add((
+        verse: verse,
+        spans: right.spans.toList(),
+        opening: hint?.$2,
+      ));
+    }
+    comparisons.add((
+      verse: source,
+      spans: _sourceSpans(original, sourceChanges).toList(),
+      opening: sourceOpening,
+    ));
+    comparisons.sort((a, b) {
+      final surah = a.verse.$1.compareTo(b.verse.$1);
+      return surah != 0 ? surah : a.verse.$2.compareTo(b.verse.$2);
+    });
+    return comparisons;
+  }
+
+  Iterable<ComparisonSpan> _sourceSpans(String text, Set<int> changes) sync* {
+    var offset = 0;
+    for (final word in ComparedText(text).words) {
+      if (!changes.contains(word.start)) continue;
+      if (offset < word.start) {
+        yield (text: text.substring(offset, word.start), different: false);
+      }
+      yield (text: word[0]!, different: true);
+      offset = word.end;
+    }
+    if (offset < text.length) {
+      yield (text: text.substring(offset), different: false);
+    }
+  }
 
   static Future<ParallelIndex>? _loading;
   static Future<ParallelIndex> load() => _loading ??= _read();
@@ -61,7 +141,7 @@ class ComparedText {
   final _common = <int>{};
 
   /// Span boundaries are computed on whole words, never inside a ligature.
-  Iterable<({String text, bool different})> get spans sync* {
+  Iterable<ComparisonSpan> get spans sync* {
     var last = 0;
     for (var i = 0; i < words.length; i++) {
       if (_common.contains(i)) continue;

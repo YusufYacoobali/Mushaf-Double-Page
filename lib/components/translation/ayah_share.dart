@@ -252,7 +252,7 @@ class _Card {
   void _footer(Canvas canvas, double y, TextPainter name, ui.Image? logo) {
     // The name is already centered. Shift it half the icon and gap to center
     // the pair with either platform's app name.
-    const size = 56.0;
+    const size = 73.0;
     final shift = logo == null ? 0.0 : (size + 14) / 2;
     if (logo != null) {
       final bounds = Rect.fromLTWH(
@@ -263,7 +263,7 @@ class _Card {
       );
       canvas.save();
       canvas.clipRRect(
-        RRect.fromRectAndRadius(bounds, const Radius.circular(12)),
+        RRect.fromRectAndRadius(bounds, const Radius.circular(16)),
       );
       paintImage(
         canvas: canvas,

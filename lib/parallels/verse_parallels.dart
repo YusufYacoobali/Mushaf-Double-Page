@@ -25,13 +25,10 @@ class VerseParallels extends StatefulWidget {
   State<VerseParallels> createState() => _VerseParallelsState();
 }
 
-typedef _Span = ({String text, bool different});
-
-typedef _Entry = ({VerseReference verse, List<_Span> spans, String? opening});
-
 class _VerseParallelsState extends State<VerseParallels> {
-  List<VerseReference>? _matches;
-  Future<List<_Entry>>? _entries;
+  ParallelIndex? _index;
+  late List<VerseReference> _order;
+  Future<List<ParallelAyah>>? _entries;
   late final Future<double> _size = QuranArabicStyle.loadPrefs().then(
     (prefs) => QuranArabicStyle.ayahSize(prefs.fontSize),
   );
@@ -63,8 +60,7 @@ class _VerseParallelsState extends State<VerseParallels> {
         // A change between one and two columns can move the current card
         // outside the lazy viewport. Seek to its row, then align precisely.
         if (afterRotation) {
-          final matches = _matches!;
-          final fraction = (matches.indexOf(verse) + 1) / matches.length;
+          final fraction = _order.indexOf(verse) / (_order.length - 1);
           _scroll.jumpTo(_scroll.position.maxScrollExtent * fraction);
           _showAnswer(verse);
         }
@@ -99,80 +95,11 @@ class _VerseParallelsState extends State<VerseParallels> {
     super.dispose();
   }
 
-  Future<List<_Entry>> _load() async {
-    final source = widget.start;
-    final load = widget.loadSurah;
-    final matches = _matches ??= (await ParallelIndex.load())
-        .matches(source)
-        .toList();
-    if (matches.isEmpty) return const [];
-
-    // Several matches can belong to the same surah. Read it just once.
-    final surahs = {source.$1, for (final v in matches) v.$1};
-    final verses = Map.fromEntries(
-      await Future.wait(surahs.map((s) async => MapEntry(s, await load(s)))),
-    );
-    String read(VerseReference verse) {
-      final text = verses[verse.$1]?[verse.$2];
-      if (text == null || text.trim().isEmpty) throw StateError('Missing ayah');
-      return text;
-    }
-
-    final original = read(source);
-    // When all matches are identical, list them in Quran order after the
-    // selected ayah. Otherwise keep the index's ranking by shared wording.
-    if (matches.length > 1 && matches.every((v) => read(v) == original)) {
-      matches.sort(
-        (a, b) => a.$1 == b.$1 ? a.$2.compareTo(b.$2) : a.$1.compareTo(b.$1),
-      );
-    }
-    final comparisons = <_Entry>[];
-    final sourceChanges = <int>{};
-    String? sourceOpening;
-    for (final verse in matches) {
-      final (left, right) = ComparedText.align(original, read(verse));
-      // Each alternative is compared with the source. The source itself
-      // highlights each word that differs in at least one comparison.
-      int offset = 0;
-      for (final span in left.spans) {
-        if (span.different) sourceChanges.add(offset);
-        offset += span.text.length;
-      }
-      final hint = ComparedText.commonOpening(left, right);
-      if (hint != null &&
-          (sourceOpening == null || hint.$1.length < sourceOpening.length)) {
-        sourceOpening = hint.$1;
-      }
-      // Keep each reference's own text, even when the words repeat.
-      comparisons.add((
-        verse: verse,
-        spans: right.spans.toList(),
-        opening: hint?.$2,
-      ));
-    }
-    return [
-      (
-        verse: source,
-        spans: _sourceSpans(original, sourceChanges).toList(),
-        opening: sourceOpening,
-      ),
-      ...comparisons,
-    ];
-  }
-
-  Iterable<_Span> _sourceSpans(String text, Set<int> changes) sync* {
-    var offset = 0;
-    for (final word in ComparedText(text).words) {
-      if (!changes.contains(word.start)) continue;
-      if (offset < word.start) {
-        yield (text: text.substring(offset, word.start), different: false);
-      }
-      yield (text: word[0]!, different: true);
-      offset = word.end;
-    }
-    if (offset < text.length) {
-      yield (text: text.substring(offset), different: false);
-    }
+  Future<List<ParallelAyah>> _load() async {
+    final index = _index ??= await ParallelIndex.load();
+    final cards = await index.comparison(widget.start, widget.loadSurah);
+    _order = [for (final card in cards) card.verse];
+    return cards;
   }
 
   @override
@@ -181,7 +108,7 @@ class _VerseParallelsState extends State<VerseParallels> {
     child: FutureBuilder(
       future: _entries ??= _load(),
       builder: (context, result) {
-        final entries = result.data ?? const <_Entry>[];
+        final entries = result.data ?? const <ParallelAyah>[];
         final count = entries.length - 1;
         return Scaffold(
           backgroundColor: Colors.transparent,
@@ -215,16 +142,14 @@ class _VerseParallelsState extends State<VerseParallels> {
     ),
   );
 
-  Widget _list(BuildContext context, List<_Entry> entries, double size) {
+  Widget _list(BuildContext context, List<ParallelAyah> entries, double size) {
     final compact = MediaQuery.sizeOf(context).height < 440;
     final width = MediaQuery.sizeOf(context).width - 32;
     final wide =
         width >= 610 && MediaQuery.textScalerOf(context).scale(16) <= 20;
-    // The original is full-width above a grid of matches. A single pair
-    // still fits side-by-side on a landscape phone.
-    final lead = wide && entries.length > 2 ? 1 : 0;
+    // Read each row from right to left, starting with the earliest ayah.
     final columns = wide ? 2 : 1;
-    final rows = lead + ((entries.length - lead) / columns).ceil();
+    final rows = (entries.length / columns).ceil();
     Widget card(int i) => _card(entries[i], size);
 
     return ListView.builder(
@@ -233,11 +158,10 @@ class _VerseParallelsState extends State<VerseParallels> {
       itemCount: rows + 1,
       itemBuilder: (_, i) {
         if (i == 0) return _instructions(context, entries, wide);
-        final row = i - 1;
-        final first = row < lead ? row : lead + (row - lead) * columns;
+        final first = (i - 1) * columns;
         return Padding(
           padding: EdgeInsets.only(top: compact ? 8 : 12),
-          child: !wide || row < lead || first == entries.length - 1
+          child: !wide || first == entries.length - 1
               ? card(first)
               : Row(
                   textDirection: TextDirection.rtl,
@@ -253,17 +177,24 @@ class _VerseParallelsState extends State<VerseParallels> {
     );
   }
 
-  Widget _instructions(BuildContext context, List<_Entry> entries, bool wide) {
+  Widget _instructions(
+    BuildContext context,
+    List<ParallelAyah> entries,
+    bool wide,
+  ) {
     final palette = AppPalette.of(context);
     final paired = entries.length == 2;
     final complete =
         _recall && entries.every((e) => _revealed.contains(e.verse));
     final hasChanges = entries.any((e) => e.spans.any((s) => s.different));
+    final canPrompt =
+        _recall &&
+        entries.any((e) => e.opening != null && !_revealed.contains(e.verse));
     final instruction = !_recall || complete
         ? hasChanges
               ? 'Gold marks changes in wording or order.'
               : 'These ayahs share the same wording.'
-        : _prompt
+        : _prompt && canPrompt
         ? 'Continue each opening from memory.'
         : paired
         ? 'Recite both ayahs from memory.'
@@ -314,7 +245,7 @@ class _VerseParallelsState extends State<VerseParallels> {
             textAlign: TextAlign.center,
           ),
         ),
-        if (_recall && !complete && entries.any((e) => e.opening != null))
+        if (canPrompt)
           TextButton(
             style: TextButton.styleFrom(foregroundColor: palette.accent),
             onPressed: () => setState(() => _prompt = !_prompt),
@@ -346,7 +277,7 @@ class _VerseParallelsState extends State<VerseParallels> {
     );
   }
 
-  String _differentWords(List<_Span> spans) {
+  String _differentWords(List<ComparisonSpan> spans) {
     final words = spans
         .where((span) => span.different)
         .map((span) => span.text);
@@ -355,11 +286,12 @@ class _VerseParallelsState extends State<VerseParallels> {
         : 'Highlighted words · ${words.join('، ')}';
   }
 
-  Widget _card(_Entry entry, double size) {
+  Widget _card(ParallelAyah entry, double size) {
     final p = AppPalette.of(context);
     final (:verse, :spans, :opening) = entry;
     final surah = verse.$1;
     final mushaf = widget.mushaf;
+    final selected = verse == widget.start;
     final revealed = _revealed.contains(verse);
     final compact = MediaQuery.sizeOf(context).height < 440;
     final card = _cards.putIfAbsent(verse, GlobalKey.new);
@@ -382,7 +314,7 @@ class _VerseParallelsState extends State<VerseParallels> {
       decoration: BoxDecoration(
         color: p.surfaceRaised,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: p.border),
+        border: Border.all(color: selected ? p.accent : p.border),
       ),
       child: Padding(
         padding: compact
@@ -394,11 +326,14 @@ class _VerseParallelsState extends State<VerseParallels> {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    '${surahNameFromNumber(surah, mushaf ?? 'madani')}  ${reference(verse)}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: p.accent,
+                  child: Semantics(
+                    selected: selected,
+                    child: Text(
+                      '${surahNameFromNumber(surah, mushaf ?? 'madani')}  ${reference(verse)}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: p.accent,
+                      ),
                     ),
                   ),
                 ),
