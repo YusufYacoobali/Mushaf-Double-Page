@@ -17,23 +17,36 @@ final class RunnerTests: XCTestCase {
     }
 
     func testStereoPlaybackPreservesTheOriginalFrames() throws {
-        for (name, affected) in [("abdullah_juhany-112002", true), ("abdullah_juhany", false)] {
+        let fixtures: [(String, StereoCorrection)] = [
+            ("abdullah_juhany-037164", .inverted), // Missed between clear neighbours.
+            ("abdullah_juhany-004088", .inverted), // 22.05 kHz, 11.33 dB cancellation.
+            ("abdullah_juhany-006094", .leftOnly), // Changes polarity after the opening.
+            ("abdullah_juhany-112002", .inverted),
+            ("abdullah_juhany", .original)
+        ]
+        for (name, expected) in fixtures {
             let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "mp3"))
-            let invert = StereoPolarity.needsCorrection(url: url)
-            XCTAssertEqual(invert, affected)
+            let correction = try StereoPolarity.correction(url: url)
+            XCTAssertEqual(correction, expected, name)
             var channels = [[Float](), [Float]()]
-            try PcmDecoder.decode(path: url.path, invert: false, cancelled: { false }) { buffer in
+            try PcmDecoder.decode(path: url.path, cancelled: { false }) { buffer in
                 for channel in 0..<2 {
                     channels[channel].append(contentsOf: UnsafeBufferPointer(start: buffer.floatChannelData![channel],
                                                                             count: Int(buffer.frameLength)))
                 }
             }
             var position = 0
-            try PcmDecoder.decode(path: url.path, invert: invert, cancelled: { false }) { buffer in
+            try PcmDecoder.decode(path: url.path, correction: correction, cancelled: { false }) { buffer in
                 for frame in 0..<Int(buffer.frameLength) {
-                    guard position < channels[0].count,
-                          buffer.floatChannelData![0][frame] == channels[0][position],
-                          buffer.floatChannelData![1][frame] == (affected ? -channels[1][position] : channels[1][position])
+                    guard position < channels[0].count else { XCTFail("Extra frames in \(name)"); return }
+                    let right: Float
+                    switch expected {
+                    case .original: right = channels[1][position]
+                    case .inverted: right = -channels[1][position]
+                    case .leftOnly: right = channels[0][position]
+                    }
+                    guard buffer.floatChannelData![0][frame] == channels[0][position],
+                          buffer.floatChannelData![1][frame] == right
                     else { XCTFail("Wrong sample at frame \(position) in \(name)"); return }
                     position += 1
                 }

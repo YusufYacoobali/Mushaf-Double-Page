@@ -4,11 +4,25 @@ The listener confirmed that polarity correction cleared Al-Juhany’s recitation
 
 ## Earbud playback on v2
 
-The reader now checks local Al-Juhany MP3s on both Android and iOS. The Android measurements below describe the earlier Android-only release. An iPhone listener later reported muffling with earbuds. The source contains opposing channels, but there is no capture of the earbuds’ output.
+The old iOS probe sampled three 400 ms excerpts. Replaying that decision on the decoded originals of 37:159–166 selected the first five ayahs, missed 37:164, then selected the next two. At 37:164 the excerpts together lost only 11.21 dB when downmixed. The complete file lost 15.46 dB. Correcting the right channel reduced the loss to 0.13 dB.
 
-On iOS a separate AVAudioFile reads the probe windows off the playback thread. The reader sends one decision to both the continuous decoder and the just_audio fallback. The decoder corrects stereo PCM before caching or seeking. The fallback uses a pre-effects tap on the selected local AVPlayerItem. A missing decision leaves the source unchanged. Neither backend changes the session, output route or saved recording.
+The iOS probe now measures up to 12 seconds on a separate AVAudioFile. It reads short files sequentially and measures six seconds at each end of longer recordings. It removes DC, excludes quiet or very short samples and checks for at least 10 dB of cancellation. This includes 4:88–99, whose whole-file losses range from 11.33 to 11.96 dB. For 6:94, the first six seconds lose 0.09 dB and the final six lose 14.03 dB. The detector recognises this change and sends the original left channel to both ears for that recording. A failed probe gets one retry and cannot leave an unverified decision in the cache.
 
-For a device check, select Al-Juhany in the reader and play 112:1–4 on the speaker. Connect earbuds during playback, repeat 112:2 and seek within it. Check for clear voice, smooth transitions and an accurate position. Compare Al-Juhany 1:1 and Alafasy 112:2 on both outputs, then disconnect the earbuds. Repeat on iPhone and Android, including fallback where available.
+The same decision reaches continuous PCM, single-ayah playback, fallback and quiz playback. Corrected sources bypass MP3 joins. Both iOS players preserve the original sample sequence and duration. Downloaded files, audio routes and the Android detector are unchanged.
+
+### Offline verification
+
+All 6,236 numbered MP3s matched the [pinned mirror manifest](https://github.com/Abdalla-Eldoumani/maqra/blob/cf6f004bfb5fa24017db479d39676a4a908f518a/manifests/audio/abdullah-awad-al-juhani-128kbps.json). This excludes the 114 files numbered 000. The direct EveryAyah copy of 37:164 also matched byte for byte. The offline check decoded float PCM with libsndfile, ran the production Swift StereoEnergy classifier in 4,096-frame blocks and measured whole-file power before and after applying its decisions.
+
+| Decision | Numbered ayahs |
+| --- | ---: |
+| Original stereo | 572 |
+| Reverse the right channel | 5,663 |
+| Left channel in both ears | 1 |
+
+The old rule selected 5,488 files in the offline simulation. The new rule picked up 175 additional consistent reversals and the mixed recording. No corrected or unmodified file lost more than 0.34 dB on a whole-file mono downmix. FFmpeg independently confirmed the source cancellation on the regression fixtures. These figures describe decoded audio. Physical iPhone headphone playback remains to be checked.
+
+For a device check, play 37:159–166 continuously with earbuds, repeat 37:164 alone and seek within 6:94 across 12 seconds. Compare 4:88, 109:2 and 109:4 with 1:1, which should stay unchanged. Check both connected and disconnected routes.
 
 ## Earlier verification with the restored speech profile
 

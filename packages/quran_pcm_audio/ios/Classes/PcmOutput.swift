@@ -179,9 +179,9 @@ final class PcmOutput {
                         self.poll()
                     }
                 }
-                let invert = source["polarity"] == "inverted"
-                let cacheKey = invert ? "inverted:" + path : path
-                let verse: Int32 = invert ? 0 : (Int32(source["verse"] ?? "") ?? 0)
+                let correction = StereoCorrection(rawValue: source["polarity"] ?? "") ?? .original
+                let cacheKey = correction.rawValue + ":" + path
+                let verse: Int32 = correction == .original ? (Int32(source["verse"] ?? "") ?? 0) : 0
                 if let stream = stream, mushaf_mp3_begin(stream, path, verse, source["previous"] ?? "") == 1 {
                     // An identical tail/head belongs to the new ayah's timeline.
                     // Its samples are already scheduled, so never enqueue it twice.
@@ -204,7 +204,7 @@ final class PcmOutput {
                     for buffer in reusable { append(buffer) }
                 } else {
                     var reusable: [AVAudioPCMBuffer] = [], reusableFrames: Int64 = 0
-                    try PcmDecoder.decode(path: path, invert: invert, cancelled: stopped) { buffer in
+                    try PcmDecoder.decode(path: path, correction: correction, cancelled: stopped) { buffer in
                         reusableFrames += Int64(buffer.frameLength)
                         if reusableFrames <= 88200 { reusable.append(buffer) } else { reusable.removeAll() }
                         append(buffer)

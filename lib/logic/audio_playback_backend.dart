@@ -233,17 +233,17 @@ class ContinuousPcmBackend implements AudioPlaybackBackend {
     final item = occurrence.item;
     final plan = occurrence.cursor.plan;
     final uri = (source as UriAudioSource).uri;
-    final invert =
-        source is ProgressiveAudioSource &&
-        source.options?.invertRightChannel == true;
+    final correction = source is ProgressiveAudioSource
+        ? source.options?.stereoCorrection ?? StereoCorrection.original
+        : StereoCorrection.original;
     final result = <String, Object>{
       'id': occurrence.occurrenceId,
       'path': uri.toFilePath(),
-      if (invert) 'polarity': 'inverted',
+      if (correction != StereoCorrection.original) 'polarity': correction.name,
     };
     final ayah = item.ayah;
     if (ayah == null ||
-        invert ||
+        correction != StereoCorrection.original ||
         plan.uniqueAyahCount < 2 ||
         (plan.repeatMode == AudioRepeatMode.ayah && plan.repeatCount != 1)) {
       return result;

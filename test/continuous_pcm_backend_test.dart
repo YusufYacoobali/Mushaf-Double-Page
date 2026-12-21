@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
-import 'package:just_audio/just_audio.dart' show ProgressiveAudioSource;
+import 'package:just_audio/just_audio.dart'
+    show ProgressiveAudioSource, StereoCorrection;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mushaf_two_page/components/adaptive_quran_pages.dart';
@@ -567,6 +568,59 @@ void main() {
       await flush();
       expect(native.count('play'), plays + 1);
       await handler.dispose();
+    },
+  );
+
+  test('iOS preserves corrections across a rolling eight-ayah queue', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final reciter = quranReciters.firstWhere((r) => r.id == 'abdullah_juhany');
+    final paths = [
+      for (var i = 159; i <= 166; i++) '/audio/${reciter.id}/37-$i.mp3',
+    ];
+    repository.invertedFiles.addAll(paths);
+    await controller.playPlan(
+      plan(surah: 37, from: 159, to: 166, reciter: reciter),
+    );
+    await flush();
+    for (var i = 0; i < paths.length; i++) {
+      native.clock(i * 44100);
+      await flush();
+      expect(controller.currentAyah, i + 159);
+      final source = native.sources.singleWhere((s) => s['path'] == paths[i]);
+      expect(source['polarity'], 'inverted');
+      expect(source.containsKey('verse'), isFalse);
+    }
+    expect(native.count('enqueue'), greaterThan(0));
+    expect(native.count('prepare'), 1);
+    expect(repository.stereoChecks, paths);
+  });
+
+  test(
+    'iOS isolates the mixed-polarity ayah on PCM and standalone playback',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final reciter = quranReciters.firstWhere(
+        (r) => r.id == 'abdullah_juhany',
+      );
+      repository.leftOnlyFiles.add('/audio/${reciter.id}/6-94.mp3');
+      await controller.playPlan(
+        plan(surah: 6, from: 93, to: 95, reciter: reciter),
+      );
+      await flush();
+      expect(native.sources.map((s) => s['polarity']), [
+        null,
+        'leftOnly',
+        null,
+      ]);
+      expect(native.sources[1].containsKey('verse'), isFalse);
+      await controller.playPlan(
+        plan(surah: 6, from: 94, to: 94, reciter: reciter),
+      );
+      await flush();
+      final source = legacy.queue.single as ProgressiveAudioSource;
+      expect(source.options?.stereoCorrection, StereoCorrection.leftOnly);
     },
   );
 

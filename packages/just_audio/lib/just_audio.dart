@@ -2449,22 +2449,25 @@ class AndroidAudioOffloadPreferences {
       );
 }
 
+/// Playback-only treatment of a local stereo source.
+enum StereoCorrection { original, inverted, leftOnly }
+
 class ProgressiveAudioSourceOptions {
   final AndroidExtractorOptions? androidExtractorOptions;
   final DarwinAssetOptions? darwinAssetOptions;
+  final StereoCorrection stereoCorrection;
 
-  /// Reverse the right PCM channel for a recording with verified opposite polarity.
-  final bool invertRightChannel;
+  bool get invertRightChannel => stereoCorrection == StereoCorrection.inverted;
 
   const ProgressiveAudioSourceOptions({
-    this.invertRightChannel = false,
+    this.stereoCorrection = StereoCorrection.original,
     this.androidExtractorOptions,
     this.darwinAssetOptions,
   });
 
   ProgressiveAudioSourceOptionsMessage _toMessage() =>
       _StereoSourceOptionsMessage(
-        invertRightChannel: invertRightChannel,
+        stereoCorrection: stereoCorrection,
         androidExtractorOptions: androidExtractorOptions?._toMessage(),
         darwinAssetOptions: darwinAssetOptions?._toMessage(),
       );
@@ -2472,17 +2475,18 @@ class ProgressiveAudioSourceOptions {
 
 class _StereoSourceOptionsMessage extends ProgressiveAudioSourceOptionsMessage {
   const _StereoSourceOptionsMessage({
-    required this.invertRightChannel,
+    required this.stereoCorrection,
     super.androidExtractorOptions,
     super.darwinAssetOptions,
   });
 
-  final bool invertRightChannel;
+  final StereoCorrection stereoCorrection;
 
   @override
   Map<dynamic, dynamic> toMap() => {
     ...super.toMap(),
-    if (invertRightChannel) 'invertRightChannel': true,
+    if (stereoCorrection == StereoCorrection.inverted) 'invertRightChannel': true,
+    if (stereoCorrection == StereoCorrection.leftOnly) 'useLeftChannel': true,
   };
 }
 

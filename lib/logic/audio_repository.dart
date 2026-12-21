@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:just_audio/just_audio.dart' show StereoCorrection;
 import 'package:path_provider/path_provider.dart';
 import '../models/quran_audio.dart';
 import '../utils/bismillah_sources.dart';
@@ -22,7 +23,7 @@ class AudioFailure implements Exception {
 }
 
 abstract class AudioRecordingRepository {
-  Future<bool> needsStereoCorrection(String path);
+  Future<StereoCorrection> stereoCorrection(String path);
   Future<String> recording(
     Reciter reciter,
     QuranAudioItem item,
@@ -58,7 +59,7 @@ class _DownloadJob {
 class AudioRepository implements AudioRecordingRepository {
   RecordingStereoProbe? _stereo;
   @override
-  Future<bool> needsStereoCorrection(String path) =>
+  Future<StereoCorrection> stereoCorrection(String path) =>
       (_stereo ??= RecordingStereoProbe()).inspect(path);
 
   AudioRepository({Dio? dio, Future<Directory> Function()? directory})

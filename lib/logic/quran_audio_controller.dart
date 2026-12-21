@@ -35,7 +35,7 @@ class _QueueEntry {
   // Preparing a replacement decoder clears its clock. Retain the last
   // confirmed point on this occurrence in case preparation itself fails.
   Duration? pcmRetryPosition;
-  bool invertRightChannel = false;
+  StereoCorrection correction = StereoCorrection.original;
   int attempts = 0, decoderRestarts = 0, alternative = 0;
   QuranPlaybackCursor get cursor => occurrence.cursor;
   QuranAudioItem get item => occurrence.item;
@@ -682,9 +682,7 @@ class QuranAudioController extends ChangeNotifier {
           (defaultTargetPlatform == TargetPlatform.android ||
               defaultTargetPlatform == TargetPlatform.iOS) &&
           reciter.id == 'abdullah_juhany') {
-        entry.invertRightChannel = await _repository.needsStereoCorrection(
-          path,
-        );
+        entry.correction = await _repository.stereoCorrection(path);
       }
       return path;
     }();
@@ -692,12 +690,12 @@ class QuranAudioController extends ChangeNotifier {
 
   AudioSource _source(_QueueEntry entry, String path) {
     final uri = _legacyPreparer == null ? Uri.file(path) : Uri.parse(path);
-    return entry.source ??= entry.invertRightChannel
+    return entry.source ??= entry.correction != StereoCorrection.original
         ? ProgressiveAudioSource(
             uri,
             tag: entry.occurrence,
-            options: const ProgressiveAudioSourceOptions(
-              invertRightChannel: true,
+            options: ProgressiveAudioSourceOptions(
+              stereoCorrection: entry.correction,
             ),
           )
         : AudioSource.uri(uri, tag: entry.occurrence);

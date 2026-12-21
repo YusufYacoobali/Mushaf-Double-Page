@@ -1,4 +1,5 @@
 #import <AVFoundation/AVFoundation.h>
 
-/// Install only for local recordings with a verified right-channel polarity reversal.
-void JAInstallStereoPolarityMix(AVPlayerItem *item);
+/// For verified cancellation, invert the right channel or copy the left to both
+/// outputs when polarity changes within the recording.
+void JAInstallStereoPolarityMix(AVPlayerItem *item, BOOL useLeftChannel);

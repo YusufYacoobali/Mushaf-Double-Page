@@ -228,11 +228,15 @@ class FakePlayer implements AudioPlayer {
 
 class ControlledRepository implements AudioRecordingRepository {
   final invertedFiles = <String>{};
+  final leftOnlyFiles = <String>{};
   final stereoChecks = <String>[];
   @override
-  Future<bool> needsStereoCorrection(String path) async {
+  Future<StereoCorrection> stereoCorrection(String path) async {
     stereoChecks.add(path);
-    return invertedFiles.contains(path);
+    if (leftOnlyFiles.contains(path)) return StereoCorrection.leftOnly;
+    return invertedFiles.contains(path)
+        ? StereoCorrection.inverted
+        : StereoCorrection.original;
   }
 
   final sourceIds = <String>[];

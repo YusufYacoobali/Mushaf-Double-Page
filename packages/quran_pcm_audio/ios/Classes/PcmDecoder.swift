@@ -30,7 +30,7 @@ enum PcmDecoder {
         }
         return result
     }
-    static func decode(path: String, invert: Bool = false, cancelled: @escaping () -> Bool, emit: (AVAudioPCMBuffer) -> Void) throws {
+    static func decode(path: String, correction: StereoCorrection = .original, cancelled: @escaping () -> Bool, emit: (AVAudioPCMBuffer) -> Void) throws {
         let file = try AVAudioFile(forReading: URL(fileURLWithPath: path), commonFormat: .pcmFormatFloat32, interleaved: false)
         let source = file.processingFormat
         guard source.channelCount == 1 || source.channelCount == 2 else { throw PcmError.invalidRecording }
@@ -58,10 +58,10 @@ enum PcmDecoder {
             receivedAudio = true
             return buffer
         }
-        // Only the queue probe opts a recording in. Never invert upmixed mono.
-        let restore = invert && source.channelCount == 2
+        // Only the queue probe opts a recording in. Never modify upmixed mono.
+        let restore = correction != .original && source.channelCount == 2
         func deliver(_ buffer: AVAudioPCMBuffer) {
-            if restore { StereoPolarity.restore(buffer) }
+            if restore { StereoPolarity.restore(buffer, correction: correction) }
             emit(buffer)
         }
         let target = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!

@@ -24,6 +24,7 @@ class _Native extends AudioPlayerPlatform {
   _Native(super.id);
   final events = StreamController<PlaybackEventMessage>.broadcast();
   int index = 0;
+  late LoadRequest lastLoad;
   @override
   Stream<PlaybackEventMessage> get playbackEventMessageStream => events.stream;
   void emit() => events.add(
@@ -40,6 +41,7 @@ class _Native extends AudioPlayerPlatform {
   );
   @override
   Future<LoadResponse> load(LoadRequest r) async {
+    lastLoad = r;
     index = r.initialIndex ?? 0;
     emit();
     return LoadResponse(duration: const Duration(seconds: 1));
@@ -102,6 +104,47 @@ class _Native extends AudioPlayerPlatform {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'the native playlist gets one exclusive correction per source',
+    () async {
+      final original = JustAudioPlatform.instance;
+      final platform = _Platform();
+      JustAudioPlatform.instance = platform;
+      const session = MethodChannel('com.ryanheise.audio_session');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(session, (_) async => null);
+      final player = AudioPlayer(
+        handleInterruptions: false,
+        handleAudioSessionActivation: false,
+      );
+      addTearDown(() async {
+        await player.dispose();
+        messenger.setMockMethodCallHandler(session, null);
+        JustAudioPlatform.instance = original;
+      });
+      await player.setAudioSources([
+        for (final mode in StereoCorrection.values)
+          ProgressiveAudioSource(
+            Uri.file('/audio/${mode.name}.mp3'),
+            options: ProgressiveAudioSourceOptions(stereoCorrection: mode),
+          ),
+      ]);
+      final root = platform.native.lastLoad.audioSourceMessage.toMap();
+      final children = root['children'] as List;
+      expect(children.map((c) => c['options']['invertRightChannel']), [
+        null,
+        true,
+        null,
+      ]);
+      expect(children.map((c) => c['options']['useLeftChannel']), [
+        null,
+        null,
+        true,
+      ]);
+    },
+  );
+
   test(
     'real player releases retired definitions and preserves identity while removing prefix',
     () async {

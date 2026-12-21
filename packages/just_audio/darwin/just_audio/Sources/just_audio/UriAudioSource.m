@@ -46,8 +46,11 @@
         NSURL *fileURL = [NSURL fileURLWithPath:[[uri stringByRemovingPercentEncoding] substringFromIndex:7]];
         AVURLAsset *asset = [AVURLAsset URLAssetWithURL:fileURL options:assetOptions];
         item = [[IndexedPlayerItem alloc] initWithAsset:asset];
-        if ([_options isKindOfClass:[NSDictionary class]] && [_options[@"invertRightChannel"] boolValue]) {
-            JAInstallStereoPolarityMix(item);
+        if ([_options isKindOfClass:[NSDictionary class]]) {
+            BOOL useLeftChannel = [_options[@"useLeftChannel"] boolValue];
+            if (useLeftChannel || [_options[@"invertRightChannel"] boolValue]) {
+                JAInstallStereoPolarityMix(item, useLeftChannel);
+            }
         }
     } else {
         if (_headers) {

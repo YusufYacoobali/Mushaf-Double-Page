@@ -59,8 +59,8 @@ public final class QuranPcmAudioPlugin: NSObject, FlutterPlugin, FlutterStreamHa
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         if call.method == "needsStereoCorrection", let args = call.arguments as? [String: Any], let path = args["path"] as? String {
             probes.async {
-                let restore = StereoPolarity.needsCorrection(url: URL(fileURLWithPath: path))
-                DispatchQueue.main.async { result(restore) }
+                let correction = try? StereoPolarity.correction(url: URL(fileURLWithPath: path))
+                DispatchQueue.main.async { result(correction?.rawValue) }
             }
             return
         }

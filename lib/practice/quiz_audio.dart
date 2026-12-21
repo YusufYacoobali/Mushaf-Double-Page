@@ -129,12 +129,13 @@ class QuizAudio extends ChangeNotifier with WidgetsBindingObserver {
         attempt.token,
       );
       if (attempt != _attempt) return;
-      final invert =
+      final correction =
           reciter.id == 'abdullah_juhany' &&
-          !kIsWeb &&
-          (defaultTargetPlatform == TargetPlatform.android ||
-              defaultTargetPlatform == TargetPlatform.iOS) &&
-          await _repository.needsStereoCorrection(path);
+              !kIsWeb &&
+              (defaultTargetPlatform == TargetPlatform.android ||
+                  defaultTargetPlatform == TargetPlatform.iOS)
+          ? await _repository.stereoCorrection(path)
+          : StereoCorrection.original;
       await _closing;
       if (attempt != _attempt) return;
 
@@ -160,11 +161,11 @@ class QuizAudio extends ChangeNotifier with WidgetsBindingObserver {
         );
       final duration = await player
           .setAudioSources([
-            if (invert)
+            if (correction != StereoCorrection.original)
               ProgressiveAudioSource(
                 Uri.file(path),
-                options: const ProgressiveAudioSourceOptions(
-                  invertRightChannel: true,
+                options: ProgressiveAudioSourceOptions(
+                  stereoCorrection: correction,
                 ),
               )
             else

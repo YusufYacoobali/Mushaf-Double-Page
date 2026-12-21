@@ -249,6 +249,7 @@ void main() {
       'audio_reciter': 'abdullah_juhany',
     });
     clips.invertedFiles.add('/audio/abdullah_juhany/112-2.mp3');
+    clips.leftOnlyFiles.add('/audio/abdullah_juhany/6-94.mp3');
     try {
       for (final os in [TargetPlatform.android, TargetPlatform.iOS]) {
         debugDefaultTargetPlatformOverride = os;
@@ -259,6 +260,10 @@ void main() {
           expect(players.last.starts, 1);
         }
       }
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      await quiz.play(6, 94);
+      final mixed = players.last.sequence.single as ProgressiveAudioSource;
+      expect(mixed.options?.stereoCorrection, StereoCorrection.leftOnly);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
